@@ -1,0 +1,7 @@
+name=HeliAttack
+author=Trent Robison
+description=TODO
+bundleID=com.trent.heliattack
+version=1.0
+buildNumber=1
+imagePath=assets/
