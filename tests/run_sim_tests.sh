@@ -2,6 +2,7 @@
 # Runs the Simulator tests in tests/sim against the real game code.
 #
 #   tests/run_sim_tests.sh [output-dir]
+#   SIM_TEST_FILTER=bomber tests/run_sim_tests.sh   (only tests whose name contains "bomber")
 #
 # 1. Copies src/ to a temporary build folder, swaps in tests/sim/main.lua,
 #    adds tests/sim/*.lua under simtests/, and gives the build its own
@@ -44,7 +45,7 @@ fi
 # fresh data folder: no leftover saves, settings or results
 rm -rf "$DATA_DIR"
 
-"$SIM" "$WORK/ChopperDownTests.pdx" "$OUT_DIR" > "$WORK/sim.log" 2>&1 &
+"$SIM" "$WORK/ChopperDownTests.pdx" "$OUT_DIR" "${SIM_TEST_FILTER:-}" > "$WORK/sim.log" 2>&1 &
 SIM_PID=$!
 
 elapsed=0

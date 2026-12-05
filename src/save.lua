@@ -1,8 +1,9 @@
 -- Persistent settings and high score, stored with playdate.datastore.
 
 local DEFAULTS <const> = {
-    highScore = 0,
-    soundEnabled = true,
+    highScore = 0,       -- most helicopters downed (before scoring existed)
+    bestScore = 0,       -- most points
+    soundOn = false,     -- sound effects (off by default; turn on in the system menu)
 }
 
 Save = {}
@@ -25,10 +26,12 @@ function Save.set(key, value)
     end
 end
 
--- Records a score; returns true when it is a new best.
-function Save.submitScore(score)
-    if score > data.highScore then
-        Save.set("highScore", score)
+-- Records a score under `key` (default "bestScore"); returns true when it
+-- is a new best.
+function Save.submitScore(score, key)
+    key = key or "bestScore"
+    if score > (data[key] or 0) then
+        Save.set(key, score)
         return true
     end
     return false

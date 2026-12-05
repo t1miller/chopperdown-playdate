@@ -154,19 +154,22 @@ SimTest.add("scoreboard: a strip along the bottom that never covers the player",
     SimTest.release(H.RIGHT)
 end)
 
-SimTest.add("scoreboard: shows health, gun, ammo, reload, perk and kills", function()
+SimTest.add("scoreboard: shows health, gun, ammo, reload, perk and score", function()
     local game = H.freshGame()
     resetPerks()
     H.pinHelicopter(game)
     game.player.health = 65
-    game.helisDestroyed = 7
+    game.score.total = 12450
+    game.score.combo = 3
     H.equip(game, "RPG")
     PERKS.TIME_SLOW:activate()
     SimTest.tap(H.B)
     SimTest.waitFrames(12)
     local v = game.hud.values
     SimTest.expectEq(v.health, 65, "health")
-    SimTest.expectEq(v.helis, 7, "kills")
+    SimTest.expectEq(v.score, 12450, "score")
+    SimTest.expectEq(v.combo, 3, "combo")
+    SimTest.expectEq(v.wave, 1, "wave")
     SimTest.expectEq(v.ammo, GUN_TYPE.RPG.ammo - 1, "ammo")
     SimTest.expect(v.progress > 0, "reload bar filling")
     SimTest.expect(v.perkText ~= nil, "perk countdown shown")

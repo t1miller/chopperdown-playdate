@@ -10,7 +10,7 @@ local FRAME_MS <const> = 1000 / 30
 local MUZZLE_FORWARD <const>, MUZZLE_SIDE <const> = 22, -5
 local BARREL_X <const>, BARREL_Y <const> = 10, 5
 
--- where the gun hangs under the helicopter, relative to its top-left corner
+-- where the gun hangs under a full-size helicopter, from its top-left
 local MOUNT <const> = {
     left = {x = 40, y = 60},
     right = {x = 95, y = 60},
@@ -18,18 +18,23 @@ local MOUNT <const> = {
     rightTilted = {x = 85, y = 67},
 }
 
--- The helicopter's gun. It always aims at the player and fires on a fixed
--- interval set by the difficulty.
+-- The helicopter's gun. By default it aims at its target (the player) and
+-- fires on the interval set by the difficulty. Attack patterns can fix its
+-- angle (strafing), change the fire rate, or fire single shots (sniper).
+-- `scale` shrinks it for smaller helicopters.
 class("MiniGun").extends(AnimatedSprite)
 
-function MiniGun:init(fireIntervalMS, ammo)
-    MiniGun.super.init(self, Assets.imagetable("images/guns/minigun"))
+function MiniGun:init(fireIntervalMS, ammo, scale)
+    self.scale = scale or 1
+    MiniGun.super.init(self, Assets.scaledImagetable("images/guns/minigun", self.scale))
 
-    self.fireIntervalFrames = fireIntervalMS / FRAME_MS
+    self.baseIntervalFrames = fireIntervalMS / FRAME_MS
+    self.fireIntervalFrames = self.baseIntervalFrames
     self.ammo = ammo
     self.shooting = false
     self.sinceShot = 0
     self.angle = 90
+    self.fixedAngle = nil
     self.shownAngle = nil
 
     self:addState("shoot", nil, nil, {frames = {1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6}, loop = true})
@@ -38,33 +43,40 @@ function MiniGun:init(fireIntervalMS, ammo)
     self:changeState("shoot", true)
 end
 
-function MiniGun:startShooting()
+function MiniGun:startShooting(intervalFrames)
     self.shooting = true
     self.sinceShot = 0
+    self.fireIntervalFrames = intervalFrames or self.baseIntervalFrames
 end
 
 function MiniGun:stopShooting()
     self.shooting = false
 end
 
+-- nil = aim at the target; otherwise always point this way
+function MiniGun:setFixedAngle(angle)
+    self.fixedAngle = angle
+end
+
 function MiniGun:flashHit()
     self:changeState("hit", true)
 end
 
--- heliX/heliY: helicopter's top-left corner
-function MiniGun:track(heliX, heliY, facingLeft, tilted, playerX, playerY)
+-- heliX/heliY: helicopter's top-left corner; (targetX, targetY): what to aim at
+function MiniGun:track(heliX, heliY, facingLeft, tilted, targetX, targetY)
     local mount
     if facingLeft then
         mount = tilted and MOUNT.leftTilted or MOUNT.left
     else
         mount = tilted and MOUNT.rightTilted or MOUNT.right
     end
+    local s = self.scale
     self:moveTo(
-        heliX + mount.x + BARREL_X * cos(rad(self.angle)),
-        heliY + mount.y + BARREL_Y * sin(rad(self.angle))
+        heliX + mount.x * s + BARREL_X * s * cos(rad(self.angle)),
+        heliY + mount.y * s + BARREL_Y * s * sin(rad(self.angle))
     )
 
-    self.angle = angleTo(self.x, self.y, playerX, playerY)
+    self.angle = self.fixedAngle or angleTo(self.x, self.y, targetX, targetY)
     local snapped = floor(self.angle / ROTATION_STEP + 0.5) * ROTATION_STEP
     if snapped ~= self.shownAngle then
         self.shownAngle = snapped
@@ -76,8 +88,15 @@ end
 function MiniGun:muzzle()
     local a = rad(self.angle)
     local c, s = cos(a), sin(a)
-    return self.x + MUZZLE_FORWARD * c - MUZZLE_SIDE * s,
-           self.y + MUZZLE_FORWARD * s + MUZZLE_SIDE * c
+    local f, side = MUZZLE_FORWARD * self.scale, MUZZLE_SIDE * self.scale
+    return self.x + f * c - side * s, self.y + f * s + side * c
+end
+
+-- one shot now with the given ammo (the sniper's heavy round)
+function MiniGun:fireOnce(ammo)
+    local mx, my = self:muzzle()
+    Bullet(mx, my, self.angle, ammo or self.ammo)
+    Sfx.enemyGun()
 end
 
 function MiniGun:update()
@@ -87,9 +106,7 @@ function MiniGun:update()
         self.sinceShot += enemyTimeScale()
         if self.sinceShot >= self.fireIntervalFrames then
             self.sinceShot -= self.fireIntervalFrames
-            local mx, my = self:muzzle()
-            Bullet(mx, my, self.angle, self.ammo)
-            Sfx.enemyGun()
+            self:fireOnce()
         end
     end
     updateEnemyAnimation(self)

@@ -23,13 +23,27 @@ local PASSABLE_TILES <const> = {
    129, 130, 145, 146, 147, 148, 161, 162, 163, 186, -- vine
 }
 
+-- Scenery that big explosions flatten: plants, bushes, grass, vines and the
+-- bridge's rails and posts. The ground and the bridge deck stay, so nobody
+-- can fall out of the level.
+local DESTRUCTIBLE = {}
+for _, id in ipairs({
+     6,   7,   8,   9,  10,  11,  12,  13,  14,  22,  23,  24,  25,  26,  27,  28,  29,  30,
+    33,  34,  49,  50,  65,  66,  81,  82,  97,  98,  99, 113, 114, 115,
+    90,  91, 106, 107, 122, 123, 103, 119, 120, 105, 121, 102, 118, 84,  85, 100, 101,
+    86,  87,  88, 131, 132,   1,   2,   3,   4,  19,  20,  21,  35,  36,  37,
+    93, 108, 109, 110, 124, 125, 126, 129, 130, 145, 146, 147, 148, 161, 162, 163, 186,
+}) do DESTRUCTIBLE[id] = true end
+local BLANK_TILE <const> = 5
+
 -- The jungle level: a scrolling tilemap, its wall colliders, and toucans.
 class("Map").extends(gfx.sprite)
 
 function Map:init()
     Map.super.init(self)
+    Map.current = self   -- explosions find the map through this
 
-    local tiles = {
+    self.tiles = {
          5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
          5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
          5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
@@ -47,7 +61,8 @@ function Map:init()
 
     self.tilemap = gfx.tilemap.new()
     self.tilemap:setImageTable(Assets.imagetable("images/map/map"))
-    self.tilemap:setTiles(tiles, TILE_PER_ROW - 1)
+    self.columns = TILE_PER_ROW - 1
+    self.tilemap:setTiles(self.tiles, self.columns)
 
     self:setCenter(0, 0)
     self:setZIndex(Z.MAP)
@@ -71,4 +86,32 @@ function Map:spawnToucans()
     playdate.timer.keyRepeatTimerWithDelay(delay, delay, function()
         Toucan(-30, rand(10, 90), rand(3, 7))
     end)
+end
+
+-- Flattens destructible scenery within `radius` of (x, y). Only see-through
+-- tiles are affected, so the walls don't change. Returns how many tiles
+-- were destroyed.
+function Map:blast(x, y, radius)
+    local destroyed = 0
+    local c1, c2 = math.floor((x - radius) / TILE_SIZE) + 1, math.floor((x + radius) / TILE_SIZE) + 1
+    local r1, r2 = math.floor((y - radius) / TILE_SIZE) + 1, math.floor((y + radius) / TILE_SIZE) + 1
+    local rows = #self.tiles // self.columns
+    for row = math.max(r1, 1), math.min(r2, rows) do
+        for col = math.max(c1, 1), math.min(c2, self.columns) do
+            local cx, cy = (col - 0.5) * TILE_SIZE, (row - 0.5) * TILE_SIZE
+            local index = (row - 1) * self.columns + col
+            if (cx - x) ^ 2 + (cy - y) ^ 2 <= radius * radius and DESTRUCTIBLE[self.tiles[index]] then
+                self.tiles[index] = BLANK_TILE
+                self.tilemap:setTileAtPosition(col, row, BLANK_TILE)
+                destroyed += 1
+            end
+        end
+    end
+    if destroyed > 0 then self:markDirty() end
+    return destroyed
+end
+
+function Map:tileAt(x, y)
+    local col, row = math.floor(x / TILE_SIZE) + 1, math.floor(y / TILE_SIZE) + 1
+    return self.tiles[(row - 1) * self.columns + col]
 end

@@ -28,6 +28,7 @@ HELICOPTER_WIDTH = 136
 -- z-order (higher draws on top)
 Z = {
     MAP = 0,
+    SKY = 1,          -- dusk and night shading over the map
     HELICOPTER = 500,
     CRATE = 700,
     PLAYER = 1000,
@@ -36,6 +37,8 @@ Z = {
     PROJECTILE = 1100,
     BLOOD = 1200,
     EFFECT = 1300,
+    WEATHER = 4000,
+    POPUP = 4500,
     HUD = 5000,
     HUD_OVERLAY = 6000,
     DIALOG = 10000,

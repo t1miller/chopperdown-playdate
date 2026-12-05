@@ -14,8 +14,34 @@ local SRC = "src/"
 
 -- ---------------------------------------------------------------- loader
 
+-- "if a then n += 1 end" -> "if a then n = n + (1) end" (one-line blocks)
+local function translateInline(line)
+    local pos = 1
+    while true do
+        -- next "then|else|do <target> <op>= " on the line
+        local best
+        for _, kw in ipairs({"then", "else", "do"}) do
+            local s, e, target, op = line:find(kw .. "%s+([%w_%.%[%]]+)%s*([%+%-%*/])=%s*", pos)
+            if s and (not best or s < best.s) then best = {s = s, e = e, kw = kw, target = target, op = op} end
+        end
+        if not best then return line end
+        -- the expression runs to the next " else" or " end", whichever is first
+        local stop
+        for _, word in ipairs({"%s+else", "%s+end"}) do
+            local s = line:find(word, best.e + 1)
+            if s and (not stop or s < stop) then stop = s end
+        end
+        if not stop then return line end
+        local expr = line:sub(best.e + 1, stop - 1)
+        local replacement = best.kw .. " " .. best.target .. " = " .. best.target .. " " .. best.op .. " (" .. expr .. ")"
+        line = line:sub(1, best.s - 1) .. replacement .. line:sub(stop)
+        pos = best.s + #replacement
+    end
+end
+
 -- "  self.x += 3 -- note" -> "  self.x = self.x + (3) -- note"
 local function translateLine(line)
+    line = translateInline(line)
     local indent, target, op, rest = line:match("^(%s*)([%w_%.%[%]\"']+)%s*([%+%-%*/%%])=%s*(.*)$")
     if not indent or op == "=" then
         return line

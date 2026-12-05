@@ -52,7 +52,7 @@ SimTest.add("helicopter: shots flash it, and lethal damage makes it crash, explo
     SimTest.waitUntil(function() return heli.exploded end, 60, "it to hit the ground and explode")
     SimTest.waitFrames(1)
     SimTest.expectEq(game.helisDestroyed, 1, "kill counted")
-    SimTest.expect(game.helicopter ~= heli, "a new helicopter replaces it")
+    SimTest.waitUntil(function() return game.helicopter ~= heli end, 90, "a new helicopter after a short breather")
     SimTest.expectEq(H.countTagged("crate"), 1, "one crate dropped")
     SimTest.screenshot("08_explosion")
 end)
@@ -64,7 +64,7 @@ SimTest.add("helicopter: each kill makes the next one tougher", function()
     for i = 1, 3 do
         local heli = game.helicopter
         heli:takeDown()
-        SimTest.waitUntil(function() return game.helisDestroyed == i end, 120, "kill " .. i)
+        SimTest.waitUntil(function() return game.helicopter ~= heli end, 150, "replacement " .. i)
         healths[#healths + 1] = game.helicopter.health
     end
     SimTest.expectEq(table.concat(healths, ","), "100,120,140,160", "health per helicopter")

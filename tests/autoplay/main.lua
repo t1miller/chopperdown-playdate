@@ -45,6 +45,7 @@ import 'utils'
 import 'constants'
 import 'save'
 import 'sfx'
+Sfx.muteAll()   -- never make noise while testing or watching
 import 'game'
 
 local OPTIONS = {}
@@ -184,7 +185,7 @@ function playdate.update()
         end
         Bot.deadFrames += 1
         if Bot.deadFrames == 90 and not manual() then
-            game.gameOverDialog.inputHandler.AButtonDown()
+            game.gameOverScreen.inputHandler.AButtonDown()
             games += 1
         end
     end

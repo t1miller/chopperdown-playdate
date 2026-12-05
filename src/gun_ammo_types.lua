@@ -47,6 +47,7 @@ GUN_TYPE = {
         fire = "projectile",
         sound = "launcher",
         ammoType = "ABOMB",
+        manualAim = true, chargeable = true,
     },
     RPG = gun{
         label = "rpg",
@@ -57,6 +58,7 @@ GUN_TYPE = {
         fire = "projectile",
         sound = "launcher",
         ammoType = "RPG",
+        manualAim = true,
     },
     GRENADE = gun{
         label = "grenades",
@@ -67,6 +69,7 @@ GUN_TYPE = {
         fire = "projectile",
         sound = "launcher",
         ammoType = "GRENADE",
+        manualAim = true,
     },
     RAIL = gun{
         label = "rail",
@@ -77,6 +80,7 @@ GUN_TYPE = {
         fire = "rail",
         sound = "rail",
         ammoType = "RAIL",
+        manualAim = true, chargeable = true,
     },
     SPEAR = gun{
         label = "harpoon",
@@ -88,6 +92,7 @@ GUN_TYPE = {
         fire = "spear",
         sound = "spear",
         ammoType = "SPEAR",
+        manualAim = true,
     },
     MACHINE_GUN = gun{
         label = "machine gun",
@@ -131,6 +136,7 @@ GUN_TYPE = {
 AMMO_TYPE = {
     ABOMB = {
         blastSize = 40,   -- explosion radius when it hits
+        terrainRadius = 55,   -- flattens scenery this close
         imgTable = Assets.imagetable("images/guns/abomb"),
         damage = 100,
         frames = {1,1,2,2,3,3,4,4,5,5,6,6},
@@ -159,6 +165,7 @@ AMMO_TYPE = {
     },
     RPG = {
         blastSize = 16,   -- explosion radius when it hits
+        terrainRadius = 26,
         imgTable = Assets.imagetable("images/guns/rocket"),
         damage = 33,
         frames = {1,1,2,2,3,3,4,4,5,5,6,6},

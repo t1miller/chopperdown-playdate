@@ -1,6 +1,8 @@
+import 'crank'
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
 local min <const>, max <const>, abs <const> = math.min, math.max, math.abs
+local REEL_DEGREES <const> = 30   -- each 30 degrees of crank pulls the fall 1 frame further
 
 -- Rope drawn from the harpoon gun to the spear. Its bounds are kept to the
 -- line's bounding box so only that area is redrawn each frame.
@@ -59,11 +61,20 @@ function Spear:update()
             return
         end
         self:moveTo(heli.x + self.hookX, heli.y + self.hookY)
+        -- crank to reel it in faster
+        if heli.reel and Crank.change ~= 0 then
+            heli:reel(math.abs(Crank.change) / REEL_DEGREES)
+        end
     else
         local _, _, collisions, count = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
         for i = 1, count do
             local other = collisions[i].other
-            if other.tag == "helicopter" and other:takeDown() then
+            if other.tag == "soldier" or other.tag == "bosspart" then
+                other:hit({ammo = {damage = 100}})   -- skewered, no hooking
+            elseif other.tag == "boss" then
+                self:destroy()   -- glances off the armour
+                return
+            elseif other.tag == "helicopter" and other:takeDown("harpoon") then
                 self.hookedHelicopter = other
                 self.hookX, self.hookY = self.x - other.x, self.y - other.y
                 self:clearCollideRect()

@@ -54,13 +54,20 @@ function Bullet:update()
         if tag == "wall" then
             self:destroy(true)
             return
-        elseif playerShot and tag == "helicopter" then
+        elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart") then
             if other:hit(self) then
                 self:destroy(true)
                 return
             end
+        elseif playerShot and tag == "boss" then
+            self:destroy(true)   -- bounces off the armoured hull
+            return
         elseif not playerShot and tag == "player" then
             other:hit(self)
+            self:destroy(true)
+            return
+        elseif not playerShot and tag == "crate" and other.landed then
+            other:shatter()   -- helicopters shoot the loot
             self:destroy(true)
             return
         end

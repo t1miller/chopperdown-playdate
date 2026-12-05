@@ -10,6 +10,7 @@ H.A, H.B = playdate.kButtonA, playdate.kButtonB
 -- Starts a new round (the Game is created once: it adds system menu items).
 function H.freshGame()
     SimTest.releaseAll()
+    Crank.override = {docked = true}   -- tests that use the crank set it themselves
     if SimTest.game then
         SimTest.game:newGame()
     else
@@ -27,6 +28,7 @@ function H.pinHelicopter(game, keepShooting)
     heli.phase = "hover"
     heli.hoverLeft = math.huge
     heli.facingLeft = false
+    heli.gunTarget = nil
     heli:showPose("fly")
     local p = game.player.position
     heli:moveTo(p.x - HELICOPTER_WIDTH / 2, 0)
@@ -67,4 +69,31 @@ end
 -- a stand-in for a shot, for calling Helicopter:hit directly
 function H.fakeShot(damage)
     return {ammo = {damage = damage}}
+end
+
+-- Replaces whatever is flying with one helicopter of the given kind and
+-- pattern, and stops new ones arriving, so a test can watch it alone.
+function H.spawnOnly(game, kind, pattern)
+    for _, heli in ipairs(game.helicopters) do heli:destroy() end
+    game.helicopters = {}
+    game.spawnDelay = math.huge
+    local p = game.player.position
+    local heli = Helicopter{kind = kind, pattern = pattern, level = 0, playerX = p.x, playerY = p.y}
+    heli.onDowned = function(h, cause) game:onHelicopterDowned(h, cause) end
+    table.insert(game.helicopters, heli)
+    game.helicopter = heli
+    return heli
+end
+
+function H.countClass(cls)
+    local n = 0
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if s:isa(cls) then n += 1 end
+    end
+    return n
+end
+
+-- crank out at `position` degrees, turning `change` degrees per frame
+function H.crank(position, change)
+    Crank.override = {docked = false, position = position or 0, change = change or 0}
 end

@@ -51,12 +51,13 @@ function Projectile:update()
         local _, _, collisions, count = self:moveWithCollisions(nx, ny)
         for i = 1, count do
             local other = collisions[i].other
-            if other.tag == "helicopter" then
+            local tag = other.tag
+            if tag == "helicopter" or tag == "soldier" or tag == "bosspart" then
                 if other:hit(self) then
                     self:explode()
                     return
                 end
-            elseif other.tag == "wall" then
+            elseif tag == "wall" or tag == "boss" then
                 self:explode()
                 return
             end
@@ -74,8 +75,12 @@ end
 function Projectile:explode()
     local size = self.ammo.blastSize
     if size then
+        size *= 1 + (self.charge or 0) * 0.5   -- a charged a-bomb blasts wider
         Effects.blast(self.x, self.y, size)
         if size >= 30 then Sfx.explosion() else Sfx.smallBlast() end
+    end
+    if self.ammo.terrainRadius and Map.current then
+        Map.current:blast(self.x, self.y, self.ammo.terrainRadius)
     end
     self:destroy()
 end

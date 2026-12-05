@@ -17,6 +17,7 @@ import 'utils'
 import 'constants'
 import 'save'
 import 'sfx'
+Sfx.muteAll()   -- never make noise while testing or watching
 import 'game'
 
 import 'simtests/helpers'
@@ -26,6 +27,10 @@ import 'simtests/helicopter_simtest'
 import 'simtests/perks_simtest'
 import 'simtests/feedback_simtest'
 import 'simtests/round3_simtest'
+import 'simtests/phase1_simtest'
+import 'simtests/phase2_simtest'
+import 'simtests/phase3_simtest'
+import 'simtests/phase4_simtest'
 import 'simtests/round_simtest'
 
 local spriteUpdate <const> = playdate.graphics.sprite.update

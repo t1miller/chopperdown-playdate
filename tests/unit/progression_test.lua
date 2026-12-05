@@ -1,0 +1,112 @@
+-- Rng, Score and Director: the rules behind waves, scoring and spawning.
+--   lua tests/unit/progression_test.lua   (from the repo root)
+
+package.path = "tests/unit/?.lua;" .. package.path
+local T = require("support")
+
+T.load("rng.lua")
+T.load("score.lua")
+T.load("director.lua")
+
+-- -------------------------------------------------------------------- rng
+
+local a, b = Rng.new(20261204), Rng.new(20261204)
+local same = true
+for _ = 1, 200 do
+    if a:random(1000) ~= b:random(1000) then same = false end
+end
+T.check(same, "same seed, same sequence")
+T.check(Rng.new(1):random(1000000) ~= Rng.new(2):random(1000000), "different seeds differ")
+
+local r = Rng.new(7)
+local counts, inRange = {0, 0, 0}, true
+for _ = 1, 3000 do
+    local v = r:random(3)
+    if v < 1 or v > 3 then inRange = false else counts[v] = counts[v] + 1 end
+    local f = r:random()
+    if f < 0 or f >= 1 then inRange = false end
+    local ab = r:random(5, 8)
+    if ab < 5 or ab > 8 then inRange = false end
+end
+T.check(inRange, "results stay in range")
+for i = 1, 3 do
+    T.check(counts[i] > 850 and counts[i] < 1150, "roughly uniform (" .. i .. ": " .. counts[i] .. ")")
+end
+T.check(Rng.new(0):random() >= 0, "seed 0 works")
+
+-- ------------------------------------------------------------------ score
+
+local s = Score.new()
+local points, lines = s:kill("gunship", {})
+T.eq(points, 100, "first kill: base points")
+T.eq(lines[1], "+100", "pop-up shows the points")
+T.eq(s.combo, 2, "combo grows")
+points, lines = s:kill("gunship", {"AIRBORNE"})
+T.eq(points, (100 + 250) * 2, "bonus and combo multiply")
+T.eq(lines[1], "+200  x2", "pop-up shows the multiplier")
+T.eq(lines[2], "+500 AIRBORNE", "bonus pop-up")
+for _ = 1, 10 do s:kill("gunship", {}) end
+T.eq(s.combo, Score.MAX_COMBO, "combo caps")
+s:playerHurt()
+T.eq(s.combo, 1, "getting hit resets the combo")
+T.eq(s.bestCombo, Score.MAX_COMBO, "best combo remembered")
+T.eq(s.kills, 12, "kills counted")
+T.eq(Score.new():kill("scout", {}), 150, "scouts are worth more")
+T.eq(Score.new():kill("boss", {}), 2000, "boss")
+
+T.eq(Score.format(0), "0", "format 0")
+T.eq(Score.format(999), "999", "format 999")
+T.eq(Score.format(1000), "1,000", "format 1,000")
+T.eq(Score.format(12450), "12,450", "format 12,450")
+T.eq(Score.format(1234567), "1,234,567", "format 1,234,567")
+
+-- --------------------------------------------------------------- director
+
+local d = Director.new(Rng.new(3))
+T.eq(d.wave, 1, "starts at wave 1")
+T.eq(d:maxHelicopters(), 1, "one helicopter in wave 1")
+T.eq(d:sky(), "clear", "clear sky in wave 1")
+local onlyHover, onlyGunships = true, true
+for _ = 1, 50 do
+    local h = d:nextHelicopter()
+    if h.pattern ~= "hover" then onlyHover = false end
+    if h.kind ~= "gunship" then onlyGunships = false end
+end
+T.check(onlyHover and onlyGunships, "wave 1 is all hovering gunships")
+
+for i = 1, 4 do T.eq(d:onKill("gunship"), false, "kill " .. i .. " stays in wave 1") end
+T.eq(d:onKill("gunship"), true, "5th kill starts wave 2")
+T.eq(d.wave, 2, "wave 2")
+T.eq(d:sky(), "dusk", "dusk in wave 2")
+T.eq(#d:patternsUnlocked(), 2, "strafing unlocked in wave 2")
+
+for _ = 1, 5 do d:onKill("gunship") end
+T.eq(d.wave, 3, "wave 3")
+T.eq(d:maxHelicopters(), 2, "two at once from wave 3")
+local kinds = {}
+for _ = 1, 100 do kinds[d:nextHelicopter().kind] = true end
+T.check(kinds.scout and kinds.gunship, "scouts appear from wave 3")
+
+for _ = 1, 30 do d:onKill("gunship") end
+T.eq(d.wave, 9, "wave 9 after 40 kills")
+T.eq(#d:patternsUnlocked(), 4, "all patterns by now")
+for _ = 1, 5 do d:onKill("gunship") end
+T.eq(d.wave, 10, "wave 10")
+T.check(d:isBossWave(), "wave 10 is a boss wave")
+T.eq(d:maxHelicopters(), 1, "boss fights alone")
+T.eq(d:nextHelicopter().kind, "boss", "spawns the boss")
+T.eq(d:onKill("gunship"), false, "only the boss ends a boss wave")
+T.eq(d:onKill("boss"), true, "killing the boss starts wave 11")
+T.check(not d:isBossWave(), "wave 11 is normal")
+
+-- same seed, same helicopters (daily challenge)
+local d1, d2 = Director.new(Rng.new(99)), Director.new(Rng.new(99))
+for _ = 1, 15 do d1:onKill("gunship") d2:onKill("gunship") end
+local match = true
+for _ = 1, 30 do
+    local h1, h2 = d1:nextHelicopter(), d2:nextHelicopter()
+    if h1.kind ~= h2.kind or h1.pattern ~= h2.pattern then match = false end
+end
+T.check(match, "same seed gives the same helicopters")
+
+T.done()

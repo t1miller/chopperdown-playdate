@@ -48,3 +48,22 @@ function Assets.imagetable(path)
     end
     return tbl
 end
+
+-- An imagetable scaled down (or up) for smaller variants such as the scout
+-- helicopter. Built once per path and scale.
+local scaledCache = {}
+
+function Assets.scaledImagetable(path, scale)
+    if scale == 1 then return Assets.imagetable(path) end
+    local key = path .. "@" .. scale
+    local tbl = scaledCache[key]
+    if not tbl then
+        local source = Assets.imagetable(path)
+        tbl = gfx.imagetable.new(#source)
+        for i = 1, #source do
+            tbl:setImage(i, source[i]:scaledImage(scale))
+        end
+        scaledCache[key] = tbl
+    end
+    return tbl
+end

@@ -22,6 +22,8 @@ SimTest = {
     results = {},
     log = {},
     outDir = playdate.argv and playdate.argv[2] or nil,
+    -- run only tests whose name contains this (SIM_TEST_FILTER in the runner)
+    filter = playdate.argv and playdate.argv[3] ~= "" and playdate.argv[3] or nil,
     finished = false,
     game = nil,   -- the Game being driven; main.lua updates it each frame
     held = {},    -- buttons held down
@@ -65,6 +67,7 @@ end
 -- ------------------------------------------------------------------ tests
 
 function SimTest.add(name, fn)
+    if SimTest.filter and not name:find(SimTest.filter, 1, true) then return end
     table.insert(SimTest.tests, {name = name, fn = fn})
 end
 

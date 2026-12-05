@@ -26,7 +26,8 @@ local voices <const> = {
     gameOver = voice(snd.kWaveTriangle, 0.01, 0.3, 0.4, 0.3, 0.35),
 }
 
-local enabled = true
+local enabled = false
+local muted = false
 
 Sfx = {}
 
@@ -34,8 +35,13 @@ function Sfx.setEnabled(value)
     enabled = value
 end
 
+-- silences everything for good, whatever the sound setting (tests, autoplay)
+function Sfx.muteAll()
+    muted = true
+end
+
 local function play(name, pitch, length, delay)
-    if not enabled then return end
+    if muted or not enabled then return end
     local when = delay and (snd.getCurrentTime() + delay) or nil
     voices[name]:playNote(pitch, 1, length, when)
 end

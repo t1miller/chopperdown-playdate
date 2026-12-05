@@ -1,0 +1,69 @@
+import 'effects'
+
+local gfx <const> = playdate.graphics
+
+local GRAVITY <const> = 0.3
+local DRIFT <const> = 0.6         -- share of the helicopter's speed a bomb keeps
+local GROUND_Y <const> = 210      -- roughly where bombs land (for aiming)
+local BLAST_SIZE <const> = 14
+local BLAST_RADIUS <const> = 30   -- hurts the player this close to the impact
+local DAMAGE <const> = 12
+
+-- Dropped by the bomber. Falls with gravity (carrying the helicopter's
+-- speed) and explodes on the ground, hurting the player if they're close.
+class("Bomb").extends(gfx.sprite)
+
+-- Where a bomb dropped now from (x, y) at helicopter speed vx would land.
+function Bomb.landingX(x, y, vx)
+    local fallFrames = math.sqrt(2 * math.max(GROUND_Y - y, 0) / GRAVITY)
+    return x + vx * DRIFT * fallFrames
+end
+
+function Bomb:init(x, y, vx)
+    Bomb.super.init(self)
+    self.tag = "bomb"
+    self.vx, self.vy = (vx or 0) * DRIFT, 0
+    local img = gfx.image.new(6, 8, gfx.kColorClear)
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.fillEllipseInRect(0, 2, 6, 6)
+        gfx.fillRect(1, 0, 4, 2)   -- tail fin
+    gfx.popContext()
+    self:setImage(img)
+    self:setCollideRect(0, 0, 6, 8)
+    self:setZIndex(Z.PROJECTILE)
+    self:moveTo(x, y)
+    self:add()
+end
+
+function Bomb:update()
+    local scale = enemyTimeScale()
+    self.vy += GRAVITY * scale
+    local _, _, collisions, count = self:moveWithCollisions(self.x + self.vx * scale, self.y + self.vy * scale)
+    for i = 1, count do
+        local tag = collisions[i].other.tag
+        if tag == "wall" or tag == "player" then
+            self:explode()
+            return
+        end
+    end
+    if self.y > DISPLAY_HEIGHT or isOutOfWorld(self.x, math.max(self.y, 0)) then
+        self:remove()
+    end
+end
+
+function Bomb:explode()
+    Effects.blast(self.x, self.y, BLAST_SIZE)
+    Sfx.smallBlast()
+    local r = BLAST_RADIUS
+    for _, s in ipairs(gfx.sprite.querySpritesInRect(self.x - r, self.y - r, r * 2, r * 2)) do
+        if s.tag == "player" then
+            s:hit({ammo = {damage = DAMAGE}})
+        end
+    end
+    self:remove()
+end
+
+function Bomb:collisionResponse()
+    return gfx.sprite.kCollisionTypeOverlap
+end

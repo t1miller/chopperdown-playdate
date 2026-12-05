@@ -1,13 +1,17 @@
 import 'gun_ammo_types'
 import 'perk_types'
+import 'rng'
+import 'effects'
+import 'progress'
 
 local gfx <const> = playdate.graphics
 local frameTimer <const> = playdate.frameTimer
-local rand <const> = math.random
 
 local START_Y <const> = -50
 local FALL_FRAMES <const> = 200
 local CRATE_SIZE <const> = 30
+local LIFETIME_FRAMES <const> = 8 * 30     -- a landed crate disappears after 8 s
+local BLINK_FRAMES <const> = 2 * 30        -- and blinks for the last 2
 
 -- What a crate can contain, with its parachute (falling) and landed images.
 -- Every entry is equally likely.
@@ -26,21 +30,45 @@ local CRATE_TYPES <const> = {
     {item = PERK_NAMES.TIME_SLOW, parachute = "parachuteSlow", crate = "slowcrate"},
 }
 
+-- What crates can contain right now. A-bomb crates are an unlock (except
+-- in the daily challenge, where everyone gets the same crates).
+function Crate_pool()
+    local stats = Save.get("stats") or {}
+    local daily = Crate.daily
+    local pool = {}
+    for _, kind in ipairs(CRATE_TYPES) do
+        if daily or Progress.isUnlocked(kind.item, stats) then pool[#pool + 1] = kind end
+    end
+    return pool
+end
+
 local function crateImage(name)
     return Assets.image("images/crates/" .. name)
 end
 
--- Dropped where a helicopter went down. Floats down on a parachute, then
--- sits on the ground until the player walks into it.
+-- Floats down on a parachute, then sits on the ground until the player
+-- walks into it, it expires (blinking first), or a helicopter shoots it.
 class("Crate").extends(gfx.sprite)
 
--- centerX: where to drop it (kept inside the map)
-function Crate:init(centerX)
+Crate.pool = Crate_pool
+Crate.daily = false
+
+-- centerX: where to drop it (kept inside the map). itemName: what it holds;
+-- nil picks one from the seeded crate sequence.
+function Crate:init(centerX, itemName)
     Crate.super.init(self)
 
     self.tag = "crate"
-    self.kind = CRATE_TYPES[rand(#CRATE_TYPES)]
+    if itemName then
+        for _, kind in ipairs(CRATE_TYPES) do
+            if kind.item == itemName then self.kind = kind end
+        end
+        assert(self.kind, "no crate for " .. itemName)
+    else
+        self.kind = Rngs.crates:pick(Crate.pool())
+    end
     self.itemName = self.kind.item
+    self.landed = false
 
     local image = crateImage(self.kind.parachute)
     local w, h = image:getSize()
@@ -56,7 +84,16 @@ function Crate:init(centerX)
 end
 
 function Crate:update()
-    if not self.fallTimer then return end   -- landed
+    if self.landed then
+        self.lifeLeft -= 1
+        if self.lifeLeft <= 0 then
+            self:shatter()
+        elseif self.lifeLeft < BLINK_FRAMES then
+            self:setVisible(self.lifeLeft % 8 >= 4)
+        end
+        return
+    end
+    if not self.fallTimer then return end
 
     local _, _, collisions, count = self:moveWithCollisions(self.x, self.fallTimer.value)
     for i = 1, count do
@@ -78,6 +115,14 @@ function Crate:land()
     self:setCenter(0.5, 0.5)
     self:moveTo(boxX, boxY)
     self:setCollideRect(0, 0, self.width, self.height)
+    self.landed = true
+    self.lifeLeft = LIFETIME_FRAMES
+end
+
+-- gone with a puff: expired, or shot by a helicopter
+function Crate:shatter()
+    Effects.impact(self.x, self.y)
+    self:pickUp()
 end
 
 function Crate:pickUp()

@@ -2,43 +2,58 @@ import 'library/AnimatedSprite'
 import 'gun/minigun'
 import 'helicopter/explosion'
 import 'helicopter/pilot'
+import 'helicopter/patterns'
+import 'helicopter/wreck'
 import 'difficulty'
 
 local gfx <const> = playdate.graphics
 local easing <const> = playdate.easingFunctions
-local abs <const>, min <const>, rand <const> = math.abs, math.min, math.random
+local min <const> = math.min
 local FRAME_MS <const> = 1000 / 30
 
 local HOVER_Y <const> = 0
 local OFFSCREEN_Y <const> = -50
 local OFFSCREEN_X_OFFSET <const> = 600     -- how far past the player it flies when leaving
 local PASS_FRAMES <const> = 50             -- frames to fly in or out
-local FOLLOW_MAX_DISTANCE_X <const> = 150  -- re-centers over the player beyond this
 local CRASH_FRAMES <const> = 30
 local CRASH_DRIFT_X <const> = 60
+
+-- full-size gunship, or a smaller, faster, weaker scout
+local KINDS <const> = {
+    gunship = {scale = 1, health = 1, speed = 1, pilot = true},
+    scout = {scale = 0.6, health = 0.5, speed = 1.4, pilot = false},
+}
 
 -- frames in images/helicopter (art faces left; right is the flipped image)
 --   1-4 rotor spin, 5 hit flash, 7-11 tilting nose-up, 12 crashing
 local LEVEL_IN_LEFT <const> = {7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,8,9,10,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11}
 local LEVEL_IN_RIGHT <const> = {7,8,9,10,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11}
 
--- Phases:
+-- A helicopter: a kind (how big and tough) and an attack pattern (how it
+-- moves and shoots; see patterns.lua). Common phases:
 --   "enter"  swooping in from off screen
---   "hover"  over the player, following them, shooting
---   "exit"   swooping out the far side (then enters again from that side)
+--   "hover"  over the player, following them, shooting (hover pattern)
+--   "exit"   swooping out the far side
 --   "crash"  shot down or harpooned, falling until it explodes
+-- Patterns add their own phases ("strafe", "bomb", "aim", ...).
 class("Helicopter").extends(AnimatedSprite)
 
-function Helicopter:init(playerX, playerY, level)
-    Helicopter.super.init(self, Assets.imagetable("images/helicopter"))
+-- opts: kind, pattern, level (kills so far), playerX, playerY
+function Helicopter:init(opts)
+    self.kind = opts.kind or "gunship"
+    local kind = KINDS[self.kind]
+    self.scale = kind.scale
+    Helicopter.super.init(self, Assets.scaledImagetable("images/helicopter", kind.scale))
 
-    local difficulty = Difficulty.forLevel(level or 0)
+    local difficulty = Difficulty.forLevel(opts.level or 0)
     self.tag = "helicopter"
-    self.health = difficulty.health
+    self.health = difficulty.health * kind.health
+    self.speed = kind.speed
     self.hoverFrames = difficulty.hoverMS / FRAME_MS
     self.exploded = false
     self.frozenFrames = 0
-    self.playerX, self.playerY = playerX, playerY
+    self.ageFrames = 0
+    self.playerX, self.playerY = opts.playerX or PLAYER_START_X, opts.playerY or PLAYER_START_Y
 
     self:addState("fly_left", 1, 4, {loop = true})
     self:addState("fly_right", 1, 4, {loop = true, flip = gfx.kImageFlippedX})
@@ -54,22 +69,36 @@ function Helicopter:init(playerX, playerY, level)
     self:changeState("fly_right", true)   -- sets the sprite size for the collide rect
     self:setZIndex(Z.HELICOPTER)
     self:setCenter(0, 0)
-    self:setCollideRect(0, 5, self.width, self.height - 10)
+    self:setCollideRect(0, 5 * self.scale, self.width, self.height - 10 * self.scale)
     self:moveTo(-200, OFFSCREEN_Y)
 
     local bullet = {damage = AMMO_TYPE.MINIGUN_BULLET.damage, speed = difficulty.bulletSpeed, isPlayerShooting = false}
-    -- it only shoots while hovering: swooping in and out would spray bullets
-    -- sideways across the level
-    self.gun = MiniGun(difficulty.fireIntervalMS, bullet)
-    self.pilot = Pilot()
+    self.gun = MiniGun(difficulty.fireIntervalMS, bullet, self.scale)
+    self.pilot = kind.pilot and Pilot() or nil
 
-    -- come in from a random side
-    self:enter(rand(2) == 1)
+    self.patternName = opts.pattern or "hover"
+    self.pattern = Patterns[self.patternName]
+    assert(self.pattern, "unknown attack pattern: " .. tostring(self.patternName))
+    self.pattern.start(self)
+end
+
+-- the point the player's gun aims at
+function Helicopter:aimPoint()
+    return self.x + self.width / 2, self.y
+end
+
+function Helicopter:centerX()
+    return self.x + self.width / 2
 end
 
 -- Plays a state facing the current direction: pose "fly" -> "fly_left"
 function Helicopter:showPose(pose)
     self:changeState(pose .. (self.facingLeft and "_left" or "_right"), true)
+end
+
+-- frames for a swoop, shorter for faster kinds
+function Helicopter:passFrames(frames)
+    return (frames or PASS_FRAMES) / self.speed
 end
 
 -- Moves from (x1,y1) to (x2,y2) along an easing curve over `frames`, then
@@ -100,44 +129,59 @@ function Helicopter:advanceFlight()
     return x, y
 end
 
-function Helicopter:enter(fromRight)
+-- Speeds up a harpooned helicopter's fall (cranking the harpoon in).
+-- `frames` extra progress this frame, capped so it still reads as a fall.
+function Helicopter:reel(frames)
+    local f = self.flight
+    if f and self.phase == "crash" and self.killCause == "harpoon" then
+        f.t = min(f.t + min(frames, 3), f.frames)
+    end
+end
+
+-- average pixels per frame along the current flight (for things it drops)
+function Helicopter:velocity()
+    local f = self.flight
+    if not f then return 0, 0 end
+    return f.dx / f.frames * enemyTimeScale(), f.dy / f.frames * enemyTimeScale()
+end
+
+-- Swoops in from one side to (x, y) (default: over the player), then calls
+-- onArrive.
+function Helicopter:enter(fromRight, onArrive, x, y)
     self.phase = "enter"
     self.facingLeft = fromRight
     local startX = fromRight and self.playerX + OFFSCREEN_X_OFFSET or self.playerX - OFFSCREEN_X_OFFSET
     self:showPose("enter")
-    self:flyTo(startX, OFFSCREEN_Y, self.playerX, HOVER_Y, easing.inOutBack, PASS_FRAMES, function()
-        self.phase = "hover"
-        self.hoverLeft = self.hoverFrames
-        self.gun:startShooting()
-    end)
+    self:flyTo(startX, OFFSCREEN_Y, x or self.playerX, y or HOVER_Y, easing.inOutBack, self:passFrames(), onArrive)
 end
 
--- keeps flying the way it faces, then comes back from that side
-function Helicopter:exit()
+-- keeps flying the way it faces until off screen, then calls onGone
+function Helicopter:exit(onGone)
     self.phase = "exit"
     self.gun:stopShooting()
-    local leftward = self.facingLeft
-    local endX = leftward and self.playerX - OFFSCREEN_X_OFFSET or self.playerX + OFFSCREEN_X_OFFSET
+    local endX = self.facingLeft and self.playerX - OFFSCREEN_X_OFFSET or self.playerX + OFFSCREEN_X_OFFSET
     self:showPose("exit")
-    self:flyTo(self.x, self.y, endX, OFFSCREEN_Y, easing.inOutBack, PASS_FRAMES, function()
-        self:enter(not leftward)
-    end)
+    self:flyTo(self.x, self.y, endX, OFFSCREEN_Y, easing.inOutBack, self:passFrames(), onGone)
 end
 
--- Starts the fall. Returns false if it was already going down.
-function Helicopter:takeDown()
+-- Starts the fall. `cause` is "shot", "harpoon" or "crash" (hit by another
+-- falling helicopter). Returns false if it was already going down.
+function Helicopter:takeDown(cause)
     if self.phase == "crash" or self.exploded then
         return false
     end
     self.phase = "crash"
+    self.killCause = cause or "shot"
     self.gun:stopShooting()
     self.gun:setVisible(false)
+    if self.aimLine then self.aimLine:hide() end
     self:showPose("crash")
     Sfx.crash()
     local drift = self.facingLeft and -CRASH_DRIFT_X or CRASH_DRIFT_X
     self:flyTo(self.x, self.y, self.x + drift, DISPLAY_HEIGHT, easing.inQuad, CRASH_FRAMES, function()
         self:explode()
     end)
+    if self.onDowned then self.onDowned(self, self.killCause) end
     return true
 end
 
@@ -148,10 +192,8 @@ function Helicopter:hit(shot)
         return false
     end
 
-    local damage = shot.ammo.damage
-    if PERKS.X3_DAMAGE:isActive() then
-        damage *= PERKS.X3_DAMAGE.value
-    end
+    local damage = shot.ammo.damage * (shot.damageScale or 1)
+    damage *= playerDamageScale()
     self.health -= damage
     Sfx.heliHit()
     if shot.ammo.freezeFrames then
@@ -159,8 +201,8 @@ function Helicopter:hit(shot)
     end
 
     if self.health <= 0 then
-        self:takeDown()
-    elseif self.phase == "hover" then
+        self:takeDown("shot")
+    elseif self.phase == "hover" or self.phase == "aim" then
         -- no flash while swooping; it's too quick to notice
         self:showPose("hit")
         self.gun:flashHit()
@@ -168,14 +210,28 @@ function Helicopter:hit(shot)
     return true
 end
 
-function Helicopter:explode()
+-- onGround: it crashed into the ground (rather than falling off the map),
+-- so a gunship leaves a burning wreck behind
+function Helicopter:explode(onGround)
     if self.exploded then return end
     self.exploded = true
-    Explosion(self.x, self.y, self.facingLeft)
+    if self.kind == "gunship" then
+        Explosion(self.x, self.y, self.facingLeft)
+        if onGround then
+            Wreck(self.x + self.width / 2, self.y + self.height - 5)
+        end
+    else
+        Effects.blast(self.x + self.width / 2, self.y + self.height / 2, 24)
+    end
     Sfx.explosion()
+    self:removeParts()
+end
+
+function Helicopter:removeParts()
     self:stopFlying()
     self.gun:remove()
-    self.pilot:remove()
+    if self.pilot then self.pilot:remove() end
+    if self.aimLine then self.aimLine:remove() end
     self:remove()
 end
 
@@ -194,10 +250,7 @@ function Helicopter:update()
         self.frozenFrames -= 1
         return
     end
-
-    if self.phase == "hover" then
-        self.hoverLeft -= enemyTimeScale()
-    end
+    self.ageFrames += 1
 
     if self:isFlying() then
         local x, y = self:advanceFlight()
@@ -205,28 +258,35 @@ function Helicopter:update()
         if self.phase == "crash" then
             local _, _, collisions, count = self:moveWithCollisions(x, y)
             for i = 1, count do
-                if collisions[i].other.tag == "wall" then
-                    self:explode()
+                local other = collisions[i].other
+                if other.tag == "wall" then
+                    self:explode(true)
                     return
+                elseif other.tag == "helicopter" and other ~= self then
+                    other:takeDown("crash")   -- the falling wreck takes it down too
                 end
             end
         else
             self:moveTo(x, y)
         end
-    elseif self.phase == "hover" then
-        if self.hoverLeft <= 0 then
-            self:exit()
-        elseif abs(self.x - self.playerX) > FOLLOW_MAX_DISTANCE_X then
-            self:flyTo(self.x, self.y, self.playerX, HOVER_Y, easing.linear, PASS_FRAMES)
-        end
     end
 
-    self.gun:track(self.x, self.y, self.facingLeft, self.phase == "exit", self.playerX, self.playerY)
+    if self.phase ~= "crash" then
+        self.pattern.update(self)
+    end
+    if self.exploded then return end
+
+    -- the gun aims at the player unless the pattern picked something else
+    local tx, ty = self.playerX, self.playerY
+    if self.gunTarget then tx, ty = self.gunTarget.x, self.gunTarget.y end
+    self.gun:track(self.x, self.y, self.facingLeft, self.phase == "exit", tx, ty)
     updateEnemyAnimation(self)
-    -- the pilot only fits the level art (frames 1-5), not the tilted swoops
-    local frame = self:getCurrentFrameIndex()
-    -- (frame 0 means a one-shot animation ended and left its last, tilted frame up)
-    self.pilot:follow(self, self.phase ~= "crash" and frame ~= nil and frame >= 1 and frame <= 5)
+    if self.pilot then
+        -- the pilot only fits the level art (frames 1-5), not the tilted swoops
+        -- (frame 0 means a one-shot animation ended and left its last, tilted frame up)
+        local frame = self:getCurrentFrameIndex()
+        self.pilot:follow(self, self.phase ~= "crash" and frame ~= nil and frame >= 1 and frame <= 5)
+    end
 end
 
 function Helicopter:collisionResponse()
@@ -235,8 +295,5 @@ end
 
 -- removes the helicopter without exploding (used when restarting)
 function Helicopter:destroy()
-    self:stopFlying()
-    self.gun:remove()
-    self.pilot:remove()
-    self:remove()
+    self:removeParts()
 end

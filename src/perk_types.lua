@@ -38,12 +38,25 @@ function Perk:secondsLeft()
 end
 
 PERKS = {
-    INVINCIBLE = Perk("shield", 15, 0),
-    ADD_HEALTH = Perk("health", 0, 20),      -- instant: value = health restored
-    TIME_SLOW = Perk("slow-mo", 15, 5),      -- value = how many times slower enemies move
-    X3_DAMAGE = Perk("3x dmg", 15, 3),       -- value = damage multiplier
-    INFINITE_AMMO = Perk("inf ammo", 15, 0),
+    INVINCIBLE = Perk("SHLD", 15, 0),
+    ADD_HEALTH = Perk("HP", 0, 20),      -- instant: value = health restored
+    TIME_SLOW = Perk("SLOW", 15, 5),      -- value = how many times slower enemies move
+    X3_DAMAGE = Perk("3X", 15, 3),       -- value = damage multiplier
+    INFINITE_AMMO = Perk("INF", 15, 0),
 }
+
+-- Run-wide settings from the chosen modifier (Game sets these per run).
+RunModifier = {damage = 1}
+
+-- Everything the player's shots get multiplied by: the 3x damage perk and
+-- the glass-cannon modifier.
+function playerDamageScale()
+    local scale = RunModifier.damage or 1
+    if PERKS.X3_DAMAGE:isActive() then
+        scale *= PERKS.X3_DAMAGE.value
+    end
+    return scale
+end
 
 -- How fast enemies move this frame: 1 normally, slower during slow-mo.
 -- Helicopter flight, its gun and its bullets all scale by this.

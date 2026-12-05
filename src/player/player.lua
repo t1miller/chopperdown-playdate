@@ -49,7 +49,8 @@ end
 function Player:reset()
     self.position.x, self.position.y = PLAYER_START_X, PLAYER_START_Y
     self.vx, self.vy = 0, 0
-    self.health = MAX_HEALTH
+    self.maxHealth = self.maxHealth or MAX_HEALTH
+    self.health = self.maxHealth
     self.onGround = true
     self.crouching = nil       -- forces setCrouching to apply the collide rect
     self.facingLeft = false
@@ -194,8 +195,8 @@ function Player:setCrouching(crouching)
     self:setCollideRect(0, STAND_HEIGHT - height, SPRITE_WIDTH, height)
 end
 
--- Called by enemy bullets (which always stop on the player). With the
--- shield perk active the hit does no damage.
+-- Called by enemy bullets and bombs (bullets always stop on the player).
+-- With the shield perk active the hit does no damage.
 function Player:hit(bullet)
     if PERKS.INVINCIBLE:isActive() then
         return
@@ -203,10 +204,17 @@ function Player:hit(bullet)
     Blood(self.position.x, self.position.y)
     Sfx.playerHurt()
     self.health = max(0, self.health - bullet.ammo.damage)
+    if self.onHurt then self.onHurt() end
 end
 
 function Player:heal(amount)
-    self.health = min(self.health + amount, MAX_HEALTH)
+    self.health = min(self.health + amount, self.maxHealth)
+end
+
+-- glass cannon: less health for the whole run
+function Player:setMaxHealth(n)
+    self.maxHealth = n
+    self.health = n
 end
 
 function Player:getHealth()

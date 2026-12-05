@@ -133,11 +133,12 @@ function Blast:draw()
     local f, cx, cy, size = self.frame, self.half, self.half, self.size
 
     -- smoke behind everything: grey puffs that thin out as they rise
+    -- (for black, dither alpha 1 is solid and 0 is clear)
     for _, p in ipairs(self.smoke) do
         local age = f - p.start
         if age >= 0 and age <= p.life then
             gfx.setColor(gfx.kColorBlack)
-            gfx.setDitherPattern(0.45 + 0.5 * age / p.life, gfx.image.kDitherTypeBayer4x4)
+            gfx.setDitherPattern(0.6 * (1 - age / p.life) + 0.05, gfx.image.kDitherTypeBayer4x4)
             gfx.fillCircleAtPoint(cx + p.x, cy + p.y, p.r)
         end
     end
@@ -153,7 +154,7 @@ function Blast:draw()
     elseif f < 10 then
         local r = size * (1 - (f - 3) * 0.08)
         gfx.setColor(gfx.kColorBlack)
-        gfx.setDitherPattern(0.1 + f * 0.05, gfx.image.kDitherTypeBayer8x8)
+        gfx.setDitherPattern(0.95 - f * 0.06, gfx.image.kDitherTypeBayer8x8)   -- dense, then thinning
         gfx.fillCircleAtPoint(cx, cy, r)
         gfx.setColor(gfx.kColorWhite)
         gfx.fillCircleAtPoint(cx + rand(-2, 2), cy + rand(-2, 2), r * 0.35)
@@ -205,4 +206,171 @@ function Effects.blast(x, y, size)
     if size >= 20 then
         Effects.shake(min(6 + size // 4, 16), min(2 + size / 10, 6))
     end
+end
+
+-- ---------------------------------------------------------------- pop-up
+
+local POPUP_FONT <const> = gfx.font.new("fonts/Roobert-11-Bold")
+local POPUP_FRAMES <const> = 45
+
+-- Score text that floats up from a kill ("+250 AIRBORNE"). Several lines
+-- stack; each is black on a white box so it reads against anything.
+class("Popup").extends(gfx.sprite)
+
+function Popup:init(x, y, lines)
+    Popup.super.init(self)
+    self.lines = lines
+    self.frame = 0
+    local w = 0
+    for _, line in ipairs(lines) do
+        w = max(w, POPUP_FONT:getTextWidth(line))
+    end
+    self.lineH = POPUP_FONT:getHeight()
+    self:setSize(w + 6, #lines * self.lineH + 2)
+    self:setZIndex(Z.POPUP)
+    self:moveTo(x, y)
+    self:add()
+end
+
+function Popup:update()
+    self.frame += 1
+    if self.frame > POPUP_FRAMES then
+        self:remove()
+    elseif self.frame % 2 == 0 then
+        self:moveBy(0, -1)
+    end
+end
+
+function Popup:draw()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRoundRect(0, 0, self.width, self.height, 3)
+    gfx.setFont(POPUP_FONT)
+    for i, line in ipairs(self.lines) do
+        gfx.drawTextAligned(line, self.width / 2, 1 + (i - 1) * self.lineH, kTextAlignment.center)
+    end
+end
+
+-- ---------------------------------------------------------------- banner
+
+local BANNER_FONT <const> = gfx.font.new("fonts/Roobert-24-Medium")
+local BANNER_FRAMES <const> = 60
+
+-- "WAVE 2" across the middle of the screen for two seconds.
+class("Banner").extends(gfx.sprite)
+
+function Banner:init(text, subtitle)
+    Banner.super.init(self)
+    self.text, self.subtitle = text, subtitle
+    self.frame = 0
+    self:setIgnoresDrawOffset(true)
+    self:setSize(DISPLAY_WIDTH, 56)
+    self:setCenter(0, 0)
+    self:moveTo(0, 60)
+    self:setZIndex(Z.POPUP)
+    self:add()
+end
+
+function Banner:update()
+    self.frame += 1
+    if self.frame > BANNER_FRAMES then self:remove() end
+end
+
+function Banner:draw()
+    gfx.setColor(gfx.kColorBlack)
+    gfx.fillRect(0, 4, DISPLAY_WIDTH, 48)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.drawLine(0, 6, DISPLAY_WIDTH, 6)
+    gfx.drawLine(0, 49, DISPLAY_WIDTH, 49)
+    gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
+    gfx.setFont(BANNER_FONT)
+    gfx.drawTextAligned(self.text, DISPLAY_WIDTH / 2, self.subtitle and 8 or 14, kTextAlignment.center)
+    if self.subtitle then
+        gfx.setFont(POPUP_FONT)
+        gfx.drawTextAligned(self.subtitle, DISPLAY_WIDTH / 2, 32, kTextAlignment.center)
+    end
+    gfx.setImageDrawMode(gfx.kDrawModeCopy)
+end
+
+-- -------------------------------------------------------------- aim line
+
+-- A dotted line (sniper warning, crank aiming). Its bounds hug the line so
+-- only that area redraws. Call aim(...) every frame; hide() when not needed.
+class("AimLine").extends(gfx.sprite)
+
+function AimLine:init(zIndex)
+    AimLine.super.init(self)
+    self:setCenter(0, 0)
+    self:setZIndex(zIndex or Z.EFFECT)
+    self.blink = false
+    self:add()
+end
+
+function AimLine:aim(x1, y1, x2, y2, blink)
+    local left, top = min(x1, x2), min(y1, y2)
+    self.x1, self.y1, self.x2, self.y2 = x1 - left, y1 - top, x2 - left, y2 - top
+    self.blink = blink
+    self:setVisible(true)
+    self:setBounds(left - 1, top - 1, math.abs(x2 - x1) + 3, math.abs(y2 - y1) + 3)
+    self:markDirty()
+end
+
+function AimLine:hide()
+    self:setVisible(false)
+end
+
+local DASH <const>, GAP <const> = 4, 3
+
+-- explicit dashes: a dithered 1px line can vanish entirely at some angles
+function AimLine:draw()
+    if self.blink and (playdate.getCurrentTimeMilliseconds() // 100) % 2 == 0 then return end
+    gfx.setColor(gfx.kColorBlack)
+    gfx.setLineWidth(1)
+    local x1, y1 = self.x1 + 1, self.y1 + 1
+    local dx, dy = self.x2 - self.x1, self.y2 - self.y1
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len < 1 then return end
+    local ux, uy = dx / len, dy / len
+    for d = 0, len, DASH + GAP do
+        local e = math.min(d + DASH, len)
+        gfx.drawLine(x1 + ux * d, y1 + uy * d, x1 + ux * e, y1 + uy * e)
+    end
+end
+
+-- ----------------------------------------------------------------- smoke
+
+local SMOKE_FRAMES <const> = 34
+
+-- A single grey puff that rises, grows and thins (burning wrecks).
+class("Smoke").extends(gfx.sprite)
+
+function Smoke:init(x, y, r)
+    Smoke.super.init(self)
+    self.r0 = r or 4
+    self.frame = 0
+    self.drift = (rand() - 0.5) * 0.6
+    self:setSize(self.r0 * 2 + 24, self.r0 * 2 + 24)
+    self:setZIndex(Z.EFFECT)
+    self:moveTo(x, y)
+    self:add()
+end
+
+function Smoke:update()
+    self.frame += 1
+    if self.frame > SMOKE_FRAMES then
+        self:remove()
+        return
+    end
+    self:moveBy(self.drift, -0.7)
+    self:markDirty()
+end
+
+function Smoke:draw()
+    local t = self.frame / SMOKE_FRAMES
+    gfx.setColor(gfx.kColorBlack)
+    gfx.setDitherPattern(0.55 * (1 - t), gfx.image.kDitherTypeBayer4x4)
+    gfx.fillCircleAtPoint(self.width / 2, self.height / 2, self.r0 + t * 10)
+end
+
+function Effects.smoke(x, y, r)
+    Smoke(x, y, r)
 end

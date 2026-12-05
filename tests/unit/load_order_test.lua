@@ -74,7 +74,7 @@ end
 p:close()
 
 for _, name in ipairs({"Game", "Player", "Helicopter", "MiniGun", "AnimatedGun", "Bullet", "Projectile",
-        "Spear", "Crate", "Map", "Toucan", "Explosion", "Hud", "Dialog", "Inventory", "Difficulty", "Sfx", "Save"}) do
+        "Spear", "Crate", "Map", "Toucan", "Explosion", "Hud", "GameOverScreen", "Inventory", "Difficulty", "Sfx", "Save", "Paratrooper", "Boss", "Wreck", "Sky", "Director", "Progress", "Crank"}) do
     T.check(_G[name] ~= nil, "defined after loading: " .. name)
 end
 

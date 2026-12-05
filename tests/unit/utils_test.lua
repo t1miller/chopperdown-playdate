@@ -10,6 +10,9 @@ T.eq(T.translate("a.b -= c * 2   -- note"), "a.b = a.b - (c * 2) -- note", "tran
 T.eq(T.translate("x *= y"), "x = x * (y)", "translate *=")
 T.eq(T.translate("if a >= b then"), "if a >= b then", "leaves comparisons alone")
 T.eq(T.translate("local y = a - b"), "local y = a - b", "leaves plain assignment alone")
+T.eq(T.translate("if a then n += 1 end"), "if a then n = n + (1) end", "translate inline += in an if")
+T.eq(T.translate("if a then t.x *= 3 else t.x -= 2 end"), "if a then t.x = t.x * (3) else t.x = t.x - (2) end", "translate inline if/else")
+T.eq(T.translate("for i = 1, 3 do s += i end"), "for i = 1, 3 do s = s + (i) end", "translate inline += in a loop")
 
 T.load("utils.lua")
 

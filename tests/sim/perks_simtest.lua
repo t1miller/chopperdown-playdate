@@ -61,7 +61,7 @@ SimTest.add("perks: HUD shows the active perk and its countdown", function()
     SimTest.expectEq(game.hud.values.perkText, nil, "no perk shown")
     PERKS.TIME_SLOW:activate()
     SimTest.waitFrames(2)
-    SimTest.expectEq(game.hud.values.perkText, "slow-mo 15", "perk shown")
+    SimTest.expectEq(game.hud.values.perkText, "SLOW 15", "perk shown")
     SimTest.screenshot("10_hud_perk")
 end)
 

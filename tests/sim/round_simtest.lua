@@ -5,13 +5,14 @@ SimTest.add("round: dying shows game over with the score, and A starts a new gam
     local game = H.freshGame()
     resetPerks()
     game.helisDestroyed = 2
+    game.score.total = 1234
     game.player.health = 0
     SimTest.waitFrames(2)
     SimTest.expect(not game.playing, "round stopped")
-    SimTest.expect(game.gameOverDialog:isShowing(), "game over dialog showing")
-    SimTest.expect(game.gameOverDialog.description:find("Helicopters destroyed: 2", 1, true) ~= nil,
-        "score in the dialog: " .. game.gameOverDialog.description)
-    SimTest.expect(Save.get("highScore") >= 2, "high score saved")
+    SimTest.expect(game.gameOverScreen:isShowing(), "game over dialog showing")
+    SimTest.expect(game.gameOverScreen.summary:find("Score 1,234", 1, true) ~= nil,
+        "score in the dialog: " .. game.gameOverScreen.summary)
+    SimTest.expect(Save.get("bestScore") >= 1234, "best score saved")
     SimTest.screenshot("11_game_over")
 
     -- B and movement do nothing while the dialog is up
@@ -22,10 +23,10 @@ SimTest.add("round: dying shows game over with the score, and A starts a new gam
     end
     SimTest.expectEq(playerBullets, 0, "can't shoot during game over")
 
-    game.gameOverDialog.inputHandler.AButtonDown()
+    game.gameOverScreen.inputHandler.AButtonDown()
     SimTest.waitFrames(2)
     SimTest.expect(game.playing, "playing again")
-    SimTest.expect(not game.gameOverDialog:isShowing(), "dialog gone")
+    SimTest.expect(not game.gameOverScreen:isShowing(), "dialog gone")
     SimTest.expectEq(game.helisDestroyed, 0, "score reset")
     SimTest.expectEq(game.player:getHealth(), 100, "health reset")
     SimTest.expectEq(game.player.position.x, PLAYER_START_X, "player back at the start")
@@ -36,11 +37,11 @@ end)
 SimTest.add("round: a new best score says so", function()
     local game = H.freshGame()
     resetPerks()
-    game.helisDestroyed = Save.get("highScore") + 1
+    game.score.total = Save.get("bestScore") + 100
     game.player.health = 0
     SimTest.waitFrames(2)
-    SimTest.expect(game.gameOverDialog.description:find("New best!", 1, true) ~= nil, "new best message")
-    game.gameOverDialog.inputHandler.AButtonDown()
+    SimTest.expect(game.gameOverScreen.summary:find("New best!", 1, true) ~= nil, "new best message")
+    game.gameOverScreen.inputHandler.AButtonDown()
     SimTest.waitFrames(2)
 end)
 
@@ -52,7 +53,7 @@ SimTest.add("round: restarting many times doesn't leak sprites or timers", funct
     for _ = 1, 5 do
         game.player.health = 0
         SimTest.waitFrames(3)
-        game.gameOverDialog.inputHandler.AButtonDown()
+        game.gameOverScreen.inputHandler.AButtonDown()
         SimTest.waitFrames(30)
     end
     local sprites1 = #playdate.graphics.sprite.getAllSprites()
