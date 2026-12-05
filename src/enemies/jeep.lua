@@ -83,7 +83,7 @@ local function jeepImage(frame)
         gfx.drawLine(38, 10, 36, 18)
         gfx.drawLine(39, 10, 37, 18)
         gfx.fillRect(2, 18, 44, 2)
-        gfx.setDitherPattern(0.5, gfx.image.kDitherTypeBayer4x4)
+        ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
         gfx.fillRect(3, 20, 43, 5)             -- olive drab
         gfx.setColor(gfx.kColorBlack)
         gfx.drawRect(2, 18, 45, 8)

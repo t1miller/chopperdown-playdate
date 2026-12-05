@@ -1,0 +1,153 @@
+-- Parallax backgrounds behind the level (the sky tile is see-through) and
+-- the jungle canopy. Drawn once into images when the level loads.
+
+import 'rng'
+
+local gfx <const> = playdate.graphics
+local floor <const>, sin <const> = math.floor, math.sin
+
+local WIDTH <const> = 640      -- the background repeats every 640 px
+local PARALLAX <const> = 0.35  -- moves at about a third of the camera's speed
+
+-- a seeded generator so a background looks the same every time
+-- (Rng: 32-bit safe, unlike a multiply-based one on the Playdate)
+local function seeded(seed)
+    local rng = Rng.new(seed)
+    return function(a, b) return rng:random(a, b) end
+end
+
+-- A band of tree crowns along a ragged line, back to front: each crown is
+-- filled white first so the ones in front cover the outlines behind them,
+-- then shaded with a light dither and outlined. Kept pale so the level's
+-- plants and the action stand out against it.
+local function treeline(r, baseY, minR, maxR, shade)
+    local x = -20
+    while x < WIDTH + 20 do
+        local rad = r(minR, maxR)
+        local y = baseY - r(0, maxR)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillCircleAtPoint(x, y, rad)
+        gfx.fillRect(x - rad, y, rad * 2, DISPLAY_HEIGHT - y)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(shade, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillCircleAtPoint(x, y, rad)
+        gfx.fillRect(x - rad, y, rad * 2, DISPLAY_HEIGHT - y)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawArc(x, y, rad, 270, 90)                -- the crown's top edge
+        x += r(rad // 2, rad)
+    end
+end
+
+-- a few tall jungle trees: a thin trunk and a flat-topped crown
+local function tallTrees(r, groundY, count)
+    for _ = 1, count do
+        local tx, top = r(20, WIDTH - 20), r(40, 80)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(0.35, gfx.image.kDitherTypeBayer4x4)
+        gfx.fillRect(tx - 1, top, 3, groundY - top)
+        local w = r(26, 40)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillEllipseInRect(tx - w // 2, top - 9, w, 14)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(0.15, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillEllipseInRect(tx - w // 2, top - 9, w, 14)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawEllipseInRect(tx - w // 2, top - 9, w, 14)
+    end
+end
+
+local function jungleImage()
+    local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorWhite)
+    local r = seeded(7)
+    gfx.pushContext(img)
+        tallTrees(r, 160, 5)
+        treeline(r, 150, 14, 24, 0.08)   -- far forest, barely shaded
+        treeline(r, 178, 16, 28, 0.16)   -- nearer, a little darker
+    gfx.popContext()
+    return img
+end
+
+local BUILDERS <const> = {jungle = jungleImage}
+local cache = {}
+
+-- The background for a level: screen-fixed, scrolled sideways at a slower
+-- rate than the camera for depth.
+class("Background").extends(gfx.sprite)
+
+function Background:init(kind)
+    Background.super.init(self)
+    cache[kind] = cache[kind] or BUILDERS[kind]()
+    self.image = cache[kind]
+    self.shownX = nil
+    self:setIgnoresDrawOffset(true)
+    self:setCenter(0, 0)
+    self:setSize(DISPLAY_WIDTH, DISPLAY_HEIGHT)
+    self:moveTo(0, 0)
+    self:setZIndex(Z.BACKGROUND)
+    self:add()
+end
+
+function Background:update()
+    local camX = -gfx.getDrawOffset()
+    local x = floor(camX * PARALLAX) % WIDTH
+    if x ~= self.shownX then
+        self.shownX = x
+        self:markDirty()
+    end
+end
+
+function Background:draw()
+    local x = self.shownX or 0
+    self.image:draw(-x, 0)
+    if WIDTH - x < DISPLAY_WIDTH then self.image:draw(WIDTH - x, 0) end
+end
+
+-- ----------------------------------------------------------- canopy
+
+-- Vines and leaves hanging from the top of the jungle, behind the action
+-- (world-space, so they scroll with the level).
+local function canopyImage(width)
+    local h = 110
+    local img = gfx.image.new(width, h, gfx.kColorClear)
+    local r = seeded(42)
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorBlack)
+        -- leafy fringe along the top edge
+        ditherBlack(0.4, gfx.image.kDitherTypeBayer4x4)
+        local x = 0
+        while x < width do
+            local rad = r(6, 13)
+            gfx.fillCircleAtPoint(x, r(0, 6), rad)
+            x += r(5, 11)
+        end
+        -- hanging vines with leaves
+        gfx.setColor(gfx.kColorBlack)
+        x = r(5, 25)
+        while x < width do
+            local length = r(25, h - 10)
+            local sway = r(2, 5)
+            local px, py = x, 8
+            for y = 8, length, 3 do
+                local vx = x + floor(sin(y / 9 + x) * sway)
+                gfx.drawLine(px, py, vx, y)
+                if y % 12 == 0 then
+                    local side = (y // 12) % 2 == 0 and 1 or -1
+                    gfx.fillEllipseInRect(vx + side * 2 - 2, y - 1, 4, 3)   -- a leaf
+                end
+                px, py = vx, y
+            end
+            x += r(28, 70)
+        end
+    gfx.popContext()
+    return img
+end
+
+class("Canopy").extends(gfx.sprite)
+
+function Canopy:init(width)
+    Canopy.super.init(self, canopyImage(width))
+    self:setCenter(0, 0)
+    self:moveTo(0, 0)
+    self:setZIndex(Z.CANOPY)
+    self:add()
+end

@@ -43,7 +43,7 @@ function RailFlash:draw()
         -- fading: a thinning, dithered trace
         gfx.setColor(gfx.kColorBlack)
         gfx.setLineWidth(f <= 4 and 2 or 1)
-        gfx.setDitherPattern(1 - (f - 2) / (FLASH_FRAMES - 1), gfx.image.kDitherTypeBayer4x4)
+        ditherBlack(1 - (f - 2) / (FLASH_FRAMES - 1), gfx.image.kDitherTypeBayer4x4)
         gfx.drawLine(self.x1, self.y1, self.x2, self.y2)
     end
     gfx.setLineWidth(1)

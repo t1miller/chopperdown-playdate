@@ -1,5 +1,7 @@
 import 'player/player'
 import 'map/map'
+import 'levels/levels'
+import 'levels/jungle'
 import 'map/crate'
 import 'helicopter/helicopter'
 import 'inventory'
@@ -27,9 +29,7 @@ local MAX_SOLDIERS <const> = 3
 local TROOPS_FROM_WAVE <const> = 2
 local JEEPS_FROM_WAVE <const> = 3
 local JEEP_GAP_MIN <const>, JEEP_GAP_MAX <const> = 20 * 30, 40 * 30   -- frames between jeeps
-local PIT_X1 <const>, PIT_X2 <const> = 270, 430   -- open pit under the bridge
 local WAVE_PAUSE_FRAMES <const> = 75       -- longer pause while the wave banner shows
-local BRIDGE_X1 <const>, BRIDGE_X2 <const> = 290, 440   -- crates sometimes land on the bridge
 
 -- Owns one round of play and wires the pieces together. Not a sprite:
 -- Game.frame (below) runs it once per frame before the sprites update.
@@ -124,7 +124,8 @@ function Game:newGame(seed)
     self.jeepDelay = rand(JEEP_GAP_MIN, JEEP_GAP_MAX)
     self.spawnDelay = 0
 
-    self.map = Map()
+    self.levelName = self.director:level()
+    self.map = Map(Levels[self.levelName])
     self.sky = Sky()
     self.hud = Hud()
     self.inventory = Inventory()
@@ -218,11 +219,11 @@ end
 function Game:spawnJeep(side)
     local p = self.player.position
     side = side or (rand(2) == 1 and 1 or -1)
-    local lo, hi = 40, PIT_X1 - 30                      -- left stretch of ground
-    if p.x >= PIT_X2 then
-        lo, hi = PIT_X2 + 30, WORLD_MAX_X - 40          -- right stretch
-    elseif p.x > PIT_X1 then
-        if side > 0 then lo, hi = PIT_X2 + 30, WORLD_MAX_X - 40 end   -- on the bridge: either side
+    local lo, hi = self:groundStretch(p.x)
+    for _, pit in ipairs(Level.current.pits or {}) do
+        if p.x > pit[1] and p.x < pit[2] then   -- standing over a pit (on the bridge): pick a side
+            if side > 0 then lo, hi = self:groundStretch(pit[2] + 1) else lo, hi = self:groundStretch(pit[1] - 1) end
+        end
     end
     local x = clamp(p.x + side * 200, lo, hi)
     local jeep = Jeep(x, 120, p.x)
@@ -320,8 +321,14 @@ end
 
 function Game:startWave()
     local d = self.director
-    Banner("WAVE " .. d.wave, d:isBossWave() and "BOSS INCOMING" or nil)
-    self.sky:set(Debug.sky == "auto" and d:sky() or Debug.sky)
+    local level = d:level()
+    local subtitle = d:isBossWave() and "BOSS INCOMING" or nil
+    if level ~= self.levelName then
+        self:loadLevel(level)
+        subtitle = Levels[level].title .. (subtitle and (" - " .. subtitle) or "")
+    end
+    Banner("WAVE " .. d.wave, subtitle)
+    self.sky:set(Debug.sky == "auto" and d:sky(Level.current.skies) or Debug.sky)
     -- a health crate to celebrate, dropped near the player
     if self.cratesEnabled then
         Crate(self.player.position.x + rand(-80, 80), PERK_NAMES.ADD_HEALTH)
@@ -329,21 +336,54 @@ function Game:startWave()
     self.spawnDelay = WAVE_PAUSE_FRAMES
 end
 
+-- Swaps in another level mid-game: the terrain changes, so everything
+-- standing on it goes (crates, wrecks, ground troops); helicopters stay.
+function Game:loadLevel(name)
+    self.map:destroy()
+    for _, s in ipairs(self.soldiers) do s:destroy() end
+    self.soldiers = {}
+    for _, j in ipairs(self.jeeps) do j:destroy() end
+    self.jeeps = {}
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if s.tag == "crate" or (s --[[@as Wreck]]).isWreck then s:remove() end
+    end
+    self.levelName = name
+    self.map = Map(Levels[name])
+    local p = self.player
+    p.position.x, p.position.y = PLAYER_START_X, PLAYER_START_Y
+    p.vx, p.vy = 0, 0
+    p:moveTo(p.position.x, p.position.y)
+end
+
 -- Where a downed helicopter's crate lands: usually right there, sometimes
--- far away or up on the bridge, so going for it is a choice.
+-- far away or up on a high platform, so going for it is a choice.
 function Game:dropCrate(heli)
     if not self.cratesEnabled then return end
     local x = heli:centerX()
     local roll = rand()
+    local bridge = Level.current.bridge
     if roll < 0.25 then
         for _ = 1, 5 do
             x = rand(TILE_SIZE * 2, WORLD_MAX_X - TILE_SIZE * 3)
             if abs(x - self.player.position.x) > 200 then break end
         end
-    elseif roll < 0.45 then
-        x = rand(BRIDGE_X1, BRIDGE_X2)
+    elseif roll < 0.45 and bridge then
+        x = rand(bridge[1], bridge[2])
     end
     Crate(x)
+end
+
+-- the ground stretch (x range) containing x: between the level's pits
+function Game:groundStretch(x)
+    local lo, hi = 40, WORLD_MAX_X - 40
+    for _, pit in ipairs(Level.current.pits or {}) do
+        if x <= pit[1] then
+            hi = math.min(hi, pit[1] - 30)
+        elseif x >= pit[2] then
+            lo = math.max(lo, pit[2] + 30)
+        end
+    end
+    return lo, hi
 end
 
 function Game:updateHelicopters(px, py)

@@ -1,7 +1,7 @@
 -- The weather for the current wave: clear, rain or night. Each is an
 -- overlay sprite in screen coordinates (it ignores the camera).
 --
--- For black, setDitherPattern's alpha is coverage: 0 clear, 1 solid.
+-- Dithers use ditherBlack(coverage) from utils: 0 clear, 1 solid.
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
@@ -116,7 +116,7 @@ function NightOverlay:update()
     img:clear(gfx.kColorClear)
     gfx.pushContext(img)
         gfx.setColor(gfx.kColorBlack)
-        gfx.setDitherPattern(0.55, gfx.image.kDitherTypeBayer8x8)
+        ditherBlack(0.45, gfx.image.kDitherTypeBayer8x8)
         gfx.fillRect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT)
         gfx.setColor(gfx.kColorClear)
         for _, l in ipairs(self.lights) do

@@ -22,7 +22,7 @@ local function wreckImage()
     gfx.pushContext(img)
         src:draw(0, 0)
         gfx.setColor(gfx.kColorBlack)
-        gfx.setDitherPattern(0.5, gfx.image.kDitherTypeBayer4x4)
+        ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
         gfx.fillRect(2, h - 2, w - 4, 6)   -- scorched base
     gfx.popContext()
     return img

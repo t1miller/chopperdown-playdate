@@ -88,3 +88,11 @@ function Assets.scaledImagetable(path, scale)
     end
     return tbl
 end
+
+-- Sets a black dither pattern by how much of the area is black: 0 nothing,
+-- 1 solid. (setDitherPattern's alpha for black is the *white* fraction:
+-- 0.1 draws 90% black. Measured on the Playdate runtime; see
+-- tests/sim/levels_simtest.lua.)
+function ditherBlack(coverage, ditherType)
+    playdate.graphics.setDitherPattern(1 - coverage, ditherType or playdate.graphics.image.kDitherTypeBayer4x4)
+end

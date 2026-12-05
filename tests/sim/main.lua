@@ -34,6 +34,7 @@ import 'simtests/phase4_simtest'
 import 'simtests/debug_simtest'
 import 'simtests/jeep_simtest'
 import 'simtests/round5_simtest'
+import 'simtests/levels_simtest'
 import 'simtests/round_simtest'
 
 playdate.display.setRefreshRate(30)

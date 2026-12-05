@@ -35,8 +35,9 @@ function Toucan:update()
 end
 
 -- plays a random fidget animation every few seconds
+-- returns the timer (the map removes it when the level goes)
 function Toucan:startIdling()
-    playdate.timer.keyRepeatTimerWithDelay(0, IDLE_INTERVAL_MS, function()
+    return playdate.timer.keyRepeatTimerWithDelay(0, IDLE_INTERVAL_MS, function()
         -- each animation is one-shot, so it has finished (state cleared)
         -- long before the next one starts
         self:changeState(IDLE_ANIMATIONS[rand(#IDLE_ANIMATIONS)], true)

@@ -192,7 +192,7 @@ end)
 SimTest.add("terrain: rocket and a-bomb blasts flatten plants and bridge rails, not the ground", function()
     local game = setup()
     local map = Map.current
-    local BLANK = 5
+    local BLANK = 0   -- empty: the background shows through
     -- a bridge rail tile (row 8, column 15 of the map) and the ground below
     local railX, railY = 290, 150
     local groundX, groundY = 200, 230

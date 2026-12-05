@@ -36,6 +36,25 @@ for i = 1, 3 do
 end
 T.check(Rng.new(0):random() >= 0, "seed 0 works")
 
+-- the exact sequence for a seed; tests/sim checks the Playdate gets the same
+local known = Rng.new(20261204)
+local first = {}
+for i = 1, 8 do first[i] = known:random(1000) end
+T.eq(table.concat(first, ","), "156,536,200,91,412,719,767,590", "known sequence for seed 20261204")
+local zero = Rng.new(0)
+T.check(zero:random(1000) ~= zero:random(1000) or zero:random(1000) ~= zero:random(1000), "seed 0 doesn't get stuck")
+
+-- levels rotate every WAVES_PER_LEVEL waves
+do
+    local saved = Director.LEVELS
+    Director.LEVELS = {"jungle", "snow", "reef"}
+    local d = Director.new()
+    local seen = {}
+    for w = 1, 7 do d.wave = w; seen[w] = d:level() end
+    T.eq(table.concat(seen, ","), "jungle,jungle,snow,snow,reef,reef,jungle", "two waves per level, repeating")
+    Director.LEVELS = saved
+end
+
 -- ------------------------------------------------------------------ score
 
 local s = Score.new()

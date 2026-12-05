@@ -8,6 +8,8 @@ Director.__index = Director
 Director.KILLS_PER_WAVE = 5
 Director.BOSS_EVERY = 5           -- waves
 Director.SKIES = {"clear", "rain", "night"}
+Director.LEVELS = {"jungle"}       -- in rotation order (Levels.<name>)
+Director.WAVES_PER_LEVEL = 2
 
 -- attack patterns and the wave they first appear in
 Director.PATTERNS = {
@@ -67,7 +69,15 @@ function Director:onKill(kind)
     return false
 end
 
--- the sky for the current wave: clear, rain, night, clear, ...
-function Director:sky()
-    return Director.SKIES[(self.wave - 1) % #Director.SKIES + 1]
+-- the sky for the current wave: clear, rain, night, clear, ... (a level
+-- can have its own list of weathers)
+function Director:sky(skies)
+    skies = skies or Director.SKIES
+    return skies[(self.wave - 1) % #skies + 1]
+end
+
+-- the level for the current wave: each one lasts WAVES_PER_LEVEL waves
+function Director:level()
+    local n = (self.wave - 1) // Director.WAVES_PER_LEVEL
+    return Director.LEVELS[n % #Director.LEVELS + 1]
 end
