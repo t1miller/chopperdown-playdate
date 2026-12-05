@@ -1,217 +1,161 @@
-import "CoreLibs/crank"
-import "CoreLibs/timer"
-
+import 'ammo/bullet'
 import 'ammo/projectile'
 import 'ammo/spear'
 import 'library/AnimatedSprite'
 
-
--- local references
 local gfx <const> = playdate.graphics
-local time <const> = playdate.timer
-local min, max, abs, floor, cos, rad, sin, atan = math.min, math.max, math.abs, math.floor, math.cos, math.rad, math.sin, math.atan
+local cos <const>, sin <const>, rad <const>, floor <const> = math.cos, math.sin, math.rad, math.floor
+local now <const> = playdate.getCurrentTimeMilliseconds
 
+-- rotating a sprite is costly, so the angle is snapped to this many degrees
+-- and the sprite is only re-rotated when the snapped angle changes
+local ROTATION_STEP <const> = 2
 
+-- The gun the player holds. It auto-aims at the helicopter and fires while
+-- B is held, as fast as the gun's reloadTime allows.
 class("AnimatedGun").extends(AnimatedSprite)
-function AnimatedGun:init(gunType)
-    AnimatedGun.super.init(self,gfx.imagetable.new(gunType.imgTable))
 
-    self.gun = gunType
-    self.prevFiredTime = nil
-    self.angle = 0
-    self.isImageFlipped = false
-    self.autoAimEnabled = true
-    self.autoFireEnabled = false
-    self.helicopterX = 0
-    self.helicopterY = 0
+function AnimatedGun:init(gun)
+    AnimatedGun.super.init(self, Assets.imagetable(gun.imgTable))
 
-	self:addState("run", 1, 14, {frames = self.gun.framesNormal, loop=false})
-    self:addState("run_flipped", 1, 14, {frames = self.gun.framesFlipped, loop=false})
-    self:addState("idle_yes_fire", self.gun.framesIdleReloaded, self.gun.framesIdleReloaded, {loop=false})
-    self:addState("idle_yes_fire_flipped", self.gun.framesIdleReloadedFlipped, self.gun.framesIdleReloadedFlipped, {loop=false})
-    self:addState("idle_no_fire", self.gun.framesIdleNotReloaded, self.gun.framesIdleNotReloaded, {loop=false})
-    self:addState("idle_no_fire_flipped", self.gun.framesIdleNotReloadedFlipped, self.gun.framesIdleNotReloadedFlipped, {loop=false})
-	self:changeState("idle_yes_fire", true)
-	self:setZIndex(1000)
+    self.gun = gun   -- inventory entry: a GUN_TYPE copy with its own ammo count
+    -- the barrel points along the aim angle, ending at the image's edge
+    self.muzzleDistance = self.imagetable[1]:getSize() / 2
+    self.reloadMS = gun.reloadTime * 1000
+    self.lastShotMS = nil
+    self.triggerHeld = false
+    self.angle = 270
+    self.shownAngle = nil
+    self.flipped = false
+    self.targetX, self.targetY = 0, 0
 
-    self.shootingTimer = time.keyRepeatTimerWithDelay(self.gun.reloadTime * 1000, self.gun.reloadTime * 1000, function ()
-        if self.autoFireEnabled then
-            -- button is held down, keep shooting
-            self:shoot()
-        else
-            -- button released, stop shooting
-            self:startReadyToShootAnimation()
-            if self.shootingTimer then
-                self.shootingTimer:pause()
-            end
-        end
-        
-    end)
-    -- todo double check this
-    -- self.shootingTimer.discardOnCompletion = false
-    self.shootingTimer:pause()
-
-    return self
+    self:addState("fire", nil, nil, {frames = gun.framesNormal, loop = false, nextAnimation = "reloading"})
+    self:addState("fire_flipped", nil, nil, {frames = gun.framesFlipped, loop = false, nextAnimation = "reloading_flipped"})
+    self:addState("ready", gun.framesIdleReloaded, gun.framesIdleReloaded)
+    self:addState("ready_flipped", gun.framesIdleReloadedFlipped, gun.framesIdleReloadedFlipped)
+    self:addState("reloading", gun.framesIdleNotReloaded, gun.framesIdleNotReloaded)
+    self:addState("reloading_flipped", gun.framesIdleNotReloadedFlipped, gun.framesIdleNotReloadedFlipped)
+    self:setZIndex(Z.GUN)
+    self:showPose("ready")
 end
 
-
--- todo optimization
--- if difference in angle is < 2 dont set rotation
-function AnimatedGun:update()
-    if self.autoAimEnabled then
-        self.angle = self:autoAim()
-    else
-        self.angle = playdate.getCrankPosition()
-    end
-    self:flipImageIfNeeded(self.angle)
-    self:setRotation(self.angle)
-    self:updateAnimation()
+-- pose is "fire", "ready" or "reloading"; picks the variant facing the right way
+function AnimatedGun:showPose(pose)
+    self.pose = pose
+    self:changeState(self.flipped and pose .. "_flipped" or pose, true)
 end
 
---  h
---     p
--- opposite = (helicopterY - self.y)
--- adjacent = abs(helicopterX - self.x)
--- +270 instead of -90 makes flipImageIfNeeded work as expected 
-function AnimatedGun:autoAim()
-    local opposite = self.x - self.helicopterX - HELICOPTER_WIDTH/2
-    local adjacent = self.helicopterY - self.y
-    return atan(opposite/adjacent)*(180/3.14) + 270
-end
-
---    270
--- 180-|-0
---    90
-function AnimatedGun:flipImageIfNeeded(angle)
-    if angle > 90 and angle < 270 and not self.isImageFlipped then
-        self.isImageFlipped = true
-        if self:canFire() then
-            self:changeState("idle_yes_fire_flipped", true)
-        else
-            self:changeState("idle_no_fire_flipped", true)
-        end
-    elseif angle < 90 or angle > 270 and self.isImageFlipped then
-        self.isImageFlipped = false
-        if self:canFire() then
-            self:changeState("idle_yes_fire", true)
-        else
-            self:changeState("idle_no_fire", true)
-        end
-    end
-
-end
-
--- update helicopter and player x,y
-function AnimatedGun:updateXY(x, y, helicopterX, helicopterY)
-    self.helicopterX = helicopterX
-    self.helicopterY = helicopterY
+-- Called every frame by Game with the player's feet and the helicopter's
+-- top-left corner.
+function AnimatedGun:track(playerX, playerY, heliX, heliY)
+    self.targetX, self.targetY = heliX + HELICOPTER_WIDTH / 2, heliY
+    local gun = self.gun
     self:moveTo(
-        x + self.gun.xOffsetFixed + self.gun.xOffset * cos(rad(self.angle)),
-        y + self.gun.yOffsetFixed + self.gun.yOffset * sin(rad(self.angle))
+        playerX + gun.xOffsetFixed + gun.xOffset * cos(rad(self.angle)),
+        playerY + gun.yOffsetFixed + gun.yOffset * sin(rad(self.angle))
     )
 end
 
--- this controls the gun image to show the gun is in the ready to fire
--- positions or its still waiting to reload
-function AnimatedGun:startReadyToShootAnimation()
-    if self.isImageFlipped then
-        self:changeState("idle_yes_fire_flipped", true)
-    else
-        self:changeState("idle_yes_fire", true)
+function AnimatedGun:update()
+    self.angle = angleTo(self.x, self.y, self.targetX, self.targetY)
+
+    -- face left when aiming into the left half of the circle
+    local flipped = self.angle > 90 and self.angle < 270
+    if flipped ~= self.flipped then
+        self.flipped = flipped
+        self:showPose(self:canFire() and "ready" or "reloading")
+    end
+
+    local snapped = floor(self.angle / ROTATION_STEP + 0.5) * ROTATION_STEP
+    if snapped ~= self.shownAngle then
+        self.shownAngle = snapped
+        self:setRotation(snapped)
+    end
+
+    if self.triggerHeld and self:canFire() then
+        self:fire()
+    elseif self.pose ~= "ready" and not self.triggerHeld and self:canFire() then
+        self:showPose("ready")
+    end
+
+    -- idle poses are a single still frame; only the firing pose animates
+    if self.pose == "fire" then
+        self:updateAnimation()
     end
 end
 
-function AnimatedGun:startShootingAnimation()
-    if self.isImageFlipped then
-        self:changeState("run_flipped", true)
-    else
-        self:changeState("run", true)
-    end
+-- where shots come out: the barrel tip, rotated with the gun
+function AnimatedGun:muzzle()
+    local a = rad(self.angle)
+    return self.x + self.muzzleDistance * cos(a), self.y + self.muzzleDistance * sin(a)
 end
 
-function AnimatedGun:shoot()
-    self.prevFiredTime = playdate.getCurrentTimeMilliseconds()
-    self:startShootingAnimation()
-    self:shootBulletOrProjectile(self.gun, self.x, self.y, self.angle)
-    if self.gun.ammo <= 0 then
-        self:outOfAmmoCallback()
-    end
-end
-
--- while b button held down keep shooting
-function AnimatedGun:startShooting(outOfAmmoCallback)
-    self.outOfAmmoCallback = outOfAmmoCallback
-    -- need to reset the gun animation
-    if self:canFire() then
-        self.autoFireEnabled = true
-        self:shoot()
-        self.shootingTimer:reset()
-        self.shootingTimer:start()
-    end
-end
-
--- when b button is un pressed stop shooting
-function AnimatedGun:stopShooting()
-    self.autoFireEnabled = false
-end
-
-function AnimatedGun:shootBulletOrProjectile(gun, x, y, angle)
-    local ammoParams = deepcopy(AMMO_TYPE[gun.ammoType])
-
-    if gun.tag == "machinegun" then
-        Bullet(x, y, angle, ammoParams)
-    elseif gun.tag == "uzi" then
-        Bullet(x, y+4, angle, ammoParams)
-        Bullet(x, y, angle, ammoParams)
-    elseif gun.tag == "shotgun" then
-        for i=1,  ammoParams.peletsPerShot do
-            Bullet(x, y, (angle - 25) + i * 4, ammoParams)
-        end
-    elseif gun.tag == "railgun" then
-        local projectile = Projectile(x, y, angle, deepcopy(AMMO_TYPE.RAIL.PROJECTILE))
-        Bullet(x, y, angle, deepcopy(AMMO_TYPE.RAIL.BULLET), function ()
-            projectile:removeMe()
-        end)
-    elseif gun.tag == "speargun" then
-        Spear(self, x, y, angle, ammoParams)
-    elseif gun.tag == "minigun" then
-        -- MiniGun(self.x, self.y)
-        -- todo make mini gun extend gunanimation
-        -- probably just need to add an extra state to animated sprite called hit
-        -- then we can reuse all autoaim, flip image, etc, 
-    else
-        Projectile(x, y, angle, ammoParams)
-    end
-
-    self.gun.ammo -= 1
+function AnimatedGun:setTriggerHeld(held)
+    self.triggerHeld = held
 end
 
 function AnimatedGun:canFire()
-    return not self.prevFiredTime or self.gun.ammo <= 0
-           or playdate.getCurrentTimeMilliseconds() - self.prevFiredTime >= self.gun.reloadTime*1000
+    return not self.lastShotMS or now() - self.lastShotMS >= self.reloadMS
 end
 
-function AnimatedGun:getReloadProgress()
-    if not self.prevFiredTime then
-        return 0
+-- Called when the last round is fired; Game swaps to the next gun.
+function AnimatedGun:setOutOfAmmoCallback(callback)
+    self.onOutOfAmmo = callback
+end
+
+function AnimatedGun:fire()
+    -- while the trigger is held, schedule from the previous shot so the
+    -- fire rate doesn't drift down to the frame rate
+    local t = now()
+    if self.lastShotMS and t - self.lastShotMS < self.reloadMS * 2 then
+        self.lastShotMS += self.reloadMS
     else
-        local timeRemainingRatio = (playdate.getCurrentTimeMilliseconds() - self.prevFiredTime) / (self.gun.reloadTime * 1000)
-        local timeRemainingPercent = timeRemainingRatio * 100
-        if timeRemainingPercent > 100 then
-            -- no reload neccessary, we can shoot immediately
-           return 0
-        else
-            return timeRemainingPercent
+        self.lastShotMS = t
+    end
+
+    self:showPose("fire")
+    local mx, my = self:muzzle()
+    self:spawnShot(mx, my, self.angle)
+    Sfx.gun(self.gun.sound)
+
+    local gun = self.gun
+    if not gun.infinite and not PERKS.INFINITE_AMMO:isActive() then
+        gun.ammo -= 1
+        if gun.ammo <= 0 and self.onOutOfAmmo then
+            self.onOutOfAmmo()
         end
     end
 end
 
-function AnimatedGun:removeMe()
-    if self.shootingTimer then
-        self.shootingTimer:remove()
+function AnimatedGun:spawnShot(x, y, angle)
+    local kind = self.gun.fire
+    local ammo = AMMO_TYPE[self.gun.ammoType]
+
+    if kind == "single" then
+        Bullet(x, y, angle, ammo)
+    elseif kind == "dual" then
+        -- two barrels side by side
+        local sx, sy = -sin(rad(angle)) * 2, cos(rad(angle)) * 2
+        Bullet(x + sx, y + sy, angle, ammo)
+        Bullet(x - sx, y - sy, angle, ammo)
+    elseif kind == "spread" then
+        for i = 1, ammo.pelletsPerShot do
+            Bullet(x, y, angle - 25 + i * 4, ammo)
+        end
+    elseif kind == "rail" then
+        local beam = Projectile(x, y, angle, ammo.PROJECTILE)
+        Bullet(x, y, angle, ammo.BULLET, function() beam:destroy() end)
+    elseif kind == "spear" then
+        Spear(self, x, y, angle, ammo)
+    else
+        Projectile(x, y, angle, ammo)
     end
-    self:remove()
 end
 
-
-
+-- 0 when ready to fire, otherwise percent of the reload completed
+function AnimatedGun:getReloadProgress()
+    if self:canFire() then
+        return 0
+    end
+    return (now() - self.lastShotMS) / self.reloadMS * 100
+end

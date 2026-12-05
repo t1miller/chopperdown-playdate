@@ -1,277 +1,218 @@
 import 'blood'
 import 'perk_types'
 
--- local references
-local DEBUG <const> = true
-local vector2D <const> = playdate.geometry.vector2D
 local gfx <const> = playdate.graphics
-local min <const>, max <const>, abs <const>, floor = math.min, math.max, math.abs, math.floor
+local Point <const> = playdate.geometry.point
+local min <const>, max <const>, abs <const>, floor <const> = math.min, math.max, math.abs, math.floor
+local isPressed <const>, justPressed <const> = playdate.buttonIsPressed, playdate.buttonJustPressed
+local kLeft <const>, kRight <const>, kDown <const>, kA <const> =
+    playdate.kButtonLeft, playdate.kButtonRight, playdate.kButtonDown, playdate.kButtonA
 
--- constants
-local dt = 0.05					-- time between frames at 20fps
-local MAX_VELOCITY = 600
-local GRAVITY_CONSTANT = 1680
-local GRAVITY_STEP = vector2D.new(0, GRAVITY_CONSTANT * dt)
-local JUMP_VELOCITY = 390
-local SUPERJUMP_VELOCITY = 440
-local MAX_JUMP_VELOCITY = 420
-local MAX_FALL_VELOCITY = 280
-local GROUND_FRICTION = 0.8			-- could be increased for different types of terrain
-local RUN_VELOCITY = 14 			-- velocity change for running
-local AIR_RUN_VELOCITY = 10 			-- velocity change for moving in the air
-local SPEED_OF_RUNNING = 50			-- thea velocity at which we decide the player is running rather than walking
-local LEFT, RIGHT = 1, 2
-local STAND, RUN1, RUN2, RUN3, JUMP, CROUCH = 1, 2, 3, 4, 5, 6
--- timer used for player jumps
-local jumpTimer = playdate.frameTimer.new(5, 45, 45, playdate.easingFunctions.outQuad)
-jumpTimer:pause()
-jumpTimer.discardOnCompletion = false
+-- physics (velocities in pixels/second, applied with a fixed step)
+local DT <const> = 0.05
+local MAX_VELOCITY <const> = 600
+local GRAVITY_STEP <const> = 1680 * DT
+local JUMP_VELOCITY <const> = 390
+local SUPERJUMP_VELOCITY <const> = 440       -- jumping while running
+local JUMP_HOLD_BOOST <const> = 45           -- upward push each frame A is held
+local MAX_JUMP_VELOCITY <const> = 420
+local MAX_FALL_VELOCITY <const> = 280
+local GROUND_FRICTION <const> = 0.8
+local RUN_VELOCITY <const> = 14
+local AIR_RUN_VELOCITY <const> = 10
+local SPEED_OF_RUNNING <const> = 50          -- above this, a jump becomes a super jump
+local MAX_RUN_VELOCITY <const> = 120
+local HEAD_BUMP_VELOCITY <const> = 100
 
-local spriteWidth = 17
-local onGround = true		-- true if player's feet are on the ground
-local crouch = false
-local facing = RIGHT
--- local MAX_RUN_VELOCITY = 240
-local MAX_RUN_VELOCITY = 120
-local runImageIndex = 1
+-- sprite
+local SPRITE_WIDTH <const> = 17
+local STAND_HEIGHT <const> = 30
+local CROUCH_HEIGHT <const> = 22
+local MAX_HEALTH <const> = 100
 
+-- frames in images/player
+local STAND <const>, JUMP <const>, CROUCH <const> = 1, 5, 6   -- 2-4 are run frames
 
 class("Player").extends(gfx.sprite)
--- 400 x 240 
+
 function Player:init()
     Player.super.init(self)
 
-	self.playerImages = playdate.graphics.imagetable.new('images/player')
-	self:setImage(self.playerImages:getImage(1))
-    self:setZIndex(1000)
-	self:setCenter(0.5, 1)	-- set center point to center bottom middle
-    self:moveTo(PLAYER_START_POS)
-	self:setCollideRect(0,0,spriteWidth,PLAYER_HEIGHT)
-
-	self.tag = "player"
-
-	self:reset()
-	-- self.position = PLAYER_START_POS
-	-- self.velocity = vector2D.new(0,0)
-	-- self.health = 100
-	-- self:add()
+    self.images = Assets.imagetable("images/player")
+    self.tag = "player"
+    self.position = Point.new(PLAYER_START_X, PLAYER_START_Y)
+    self:setZIndex(Z.PLAYER)
+    self:setCenter(0.5, 1)  -- position is the player's feet
+    self:reset()
 end
 
 function Player:reset()
-	printDebug("Player: reset()", DEBUG)
-	self.position = PLAYER_START_POS
-	self:moveTo(PLAYER_START_POS)
-	self.velocity = vector2D.new(0,0)
-	self.health = 100
-	self:add()
-end
-
-function Player:removeMe()
-	self:remove()
+    self.position.x, self.position.y = PLAYER_START_X, PLAYER_START_Y
+    self.vx, self.vy = 0, 0
+    self.health = MAX_HEALTH
+    self.onGround = true
+    self.crouching = nil       -- forces setCrouching to apply the collide rect
+    self.facingLeft = false
+    self.runFrame = 1
+    self.shownFrame, self.shownFlip = nil, nil
+    self:setCrouching(false)
+    self:updateImage()
+    self:moveTo(self.position.x, self.position.y)
+    self:add()
 end
 
 function Player:collisionResponse(other)
-	if other.tag == "wall" then
-		return "slide"
-	else
-		return "overlap"
-	end
-	-- return "slide"
+    if other.tag == "wall" then
+        return gfx.sprite.kCollisionTypeSlide
+    end
+    return gfx.sprite.kCollisionTypeOverlap
 end
 
-
-function Player:update()
-
-	if playdate.buttonIsPressed("down") and onGround then
-		self:setCrouching(true)
-	else
-		
-		if onGround then
-			self:setCrouching(false)
-		end
-		
-		if playdate.buttonIsPressed("left") then
-			if onGround then
-				self:runLeft()
-			else
-				self:airRunLeft()	-- can still move left and right in the air, but not as quickly
-			end
-			
-		elseif playdate.buttonIsPressed("right") then
-			if onGround then
-				self:runRight()
-			else
-				self:airRunRight()
-			end
-		end
-	end
-
-	if onGround and (crouch == true or (playdate.buttonIsPressed("left") == false and playdate.buttonIsPressed("right") == false)) then
-		self.velocity.x = self.velocity.x * GROUND_FRICTION
-	end
-
-	if playdate.buttonJustPressed("A") then
-		self:jump()
-	elseif playdate.buttonIsPressed("A") then
-		self:continueJump()
-	end
-
-	-- gravity
-	self.velocity = self.velocity + GRAVITY_STEP
-
-	-- don't accellerate past max velocity
-	if self.velocity.x > MAX_RUN_VELOCITY then self.velocity.x = MAX_RUN_VELOCITY
-	elseif self.velocity.x < -MAX_RUN_VELOCITY then self.velocity.x = -MAX_RUN_VELOCITY
-	end
-
-	if self.velocity.y > MAX_FALL_VELOCITY then self.velocity.y = MAX_FALL_VELOCITY 
-	elseif self.velocity.y < -MAX_JUMP_VELOCITY then self.velocity.y = -MAX_JUMP_VELOCITY
-	end
-	
-	-- update the index used to control which frame of the run animation Player is in. Switch frames faster when running quickly.
-	if abs(self.velocity.x) < 10 then
-		self.velocity.x = 0
-		runImageIndex = 1
-	elseif abs(self.velocity.x) < 140 then
-		runImageIndex = runImageIndex + 0.5
-	else
-		runImageIndex = runImageIndex + 1
-	end
-	
-	if runImageIndex > 3.5 then runImageIndex = 1 end
-	
-	-- update Player position based on current velocity
-	local velocityStep = self.velocity * dt
-	self.position = self.position + velocityStep
-
-	-- don't move outside the walls of the game
-	if self.position.x < PLAYER_MIN_X then
-		self.velocity.x = 0
-		self.position.x = PLAYER_MIN_X
-	elseif self.position.x > PLAYER_MAX_X then
-		self.velocity.x = 0
-		self.position.x = PLAYER_MAX_X
-	end
-
-	self:updateImage()
+-- Called by Game each frame (not by the sprite system) so the gun can be
+-- positioned after the player has moved, without lagging a frame behind.
+function Player:step()
+    self:handleInput()
+    self:applyPhysics()
+    self:moveAndCollide()
+    self:updateImage()
 end
 
-function Player:hit(other)
-	self:showBlood()
-	self:updateHealth(-other.ammo.damage)
+function Player:handleInput()
+    local left, right = isPressed(kLeft), isPressed(kRight)
+
+    if isPressed(kDown) and self.onGround then
+        self:setCrouching(true)
+    else
+        if self.onGround then
+            self:setCrouching(false)
+        end
+        if left then
+            self.facingLeft = true
+            if self.onGround then
+                self.vx = max(self.vx - RUN_VELOCITY, -MAX_VELOCITY)
+            else
+                self.vx -= AIR_RUN_VELOCITY   -- slower steering in the air
+            end
+        elseif right then
+            self.facingLeft = false
+            if self.onGround then
+                self.vx = min(self.vx + RUN_VELOCITY, MAX_VELOCITY)
+            else
+                self.vx += AIR_RUN_VELOCITY
+            end
+        end
+    end
+
+    if self.onGround and (self.crouching or not (left or right)) then
+        self.vx *= GROUND_FRICTION
+    end
+
+    if justPressed(kA) then
+        if self.onGround then
+            self.vy = abs(self.vx) > SPEED_OF_RUNNING and -SUPERJUMP_VELOCITY or -JUMP_VELOCITY
+        end
+    elseif isPressed(kA) then
+        self.vy -= JUMP_HOLD_BOOST   -- holding A makes the jump floatier
+    end
+end
+
+function Player:applyPhysics()
+    self.vy += GRAVITY_STEP
+    self.vx = clamp(self.vx, -MAX_RUN_VELOCITY, MAX_RUN_VELOCITY)
+    self.vy = clamp(self.vy, -MAX_JUMP_VELOCITY, MAX_FALL_VELOCITY)
+
+    -- advance the run animation faster when moving quickly
+    local speed = abs(self.vx)
+    if speed < 10 then
+        self.vx = 0
+        self.runFrame = 1
+    else
+        self.runFrame += speed < 140 and 0.5 or 1
+        if self.runFrame > 3.5 then self.runFrame = 1 end
+    end
+
+    local pos = self.position
+    pos.x += self.vx * DT
+    pos.y += self.vy * DT
+
+    if pos.x < PLAYER_MIN_X then
+        pos.x, self.vx = PLAYER_MIN_X, 0
+    elseif pos.x > PLAYER_MAX_X then
+        pos.x, self.vx = PLAYER_MAX_X, 0
+    end
+end
+
+function Player:moveAndCollide()
+    local pos = self.position
+    local collisions, count
+    pos.x, pos.y, collisions, count = self:moveWithCollisions(pos.x, pos.y)
+
+    self.onGround = false
+    for i = 1, count do
+        local c = collisions[i]
+        local other = c.other
+        if other.tag == "wall" then
+            if c.normal.y < 0 then          -- feet hit the ground
+                self.vy = 0
+                self.onGround = true
+            elseif c.normal.y > 0 then      -- head hit a ceiling
+                self.vy = HEAD_BUMP_VELOCITY
+            end
+            if c.normal.x ~= 0 then         -- ran into a wall
+                self.vx = 0
+            end
+        elseif other.tag == "crate" and self.onPickup then
+            self.onPickup(other)
+        end
+    end
+end
+
+-- only calls setImage when the frame actually changes
+function Player:updateImage()
+    local frame
+    if self.crouching then
+        frame = CROUCH
+    elseif not self.onGround then
+        frame = JUMP
+    elseif self.vx == 0 then
+        frame = STAND
+    else
+        frame = floor(self.runFrame + 1)
+    end
+
+    local flip = self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped
+    if frame ~= self.shownFrame or flip ~= self.shownFlip then
+        self.shownFrame, self.shownFlip = frame, flip
+        self:setImage(self.images:getImage(frame), flip)
+    end
+end
+
+function Player:setCrouching(crouching)
+    if crouching == self.crouching then return end
+    self.crouching = crouching
+    local height = crouching and CROUCH_HEIGHT or STAND_HEIGHT
+    self:setCollideRect(0, STAND_HEIGHT - height, SPRITE_WIDTH, height)
+end
+
+-- Called by enemy bullets (which always stop on the player). With the
+-- shield perk active the hit does no damage.
+function Player:hit(bullet)
+    if PERKS.INVINCIBLE:isActive() then
+        return
+    end
+    Blood(self.position.x, self.position.y)
+    Sfx.playerHurt()
+    self.health = max(0, self.health - bullet.ammo.damage)
+end
+
+function Player:heal(amount)
+    self.health = min(self.health + amount, MAX_HEALTH)
 end
 
 function Player:getHealth()
-	return self.health
+    return self.health
 end
 
-function Player:updateHealth(health)
-	self.health += health
-	self.health = min(self.health, 100)
-	printDebug("Player: health="..self.health, DEBUG)
-	-- if self.health <= 0 then
-	-- 	-- self:reset()
-	-- 	self:gameOverCallback()
-	-- end
-end
-
--- sets the appropriate sprite image for Player based on the current conditions
-function Player:updateImage()
-
-	if crouch then
-		if facing == LEFT then
-			self:setImage(self.playerImages:getImage(CROUCH), "flipX")
-		else
-			self:setImage(self.playerImages:getImage(CROUCH))
-		end
-	elseif onGround then
-		if facing == LEFT then
-			if self.velocity.x == 0 then
-				self:setImage(self.playerImages:getImage(STAND), "flipX")
-			else
-				self:setImage(self.playerImages:getImage(floor(runImageIndex+1)), "flipX")
-			end
-		else
-			if self.velocity.x == 0 then
-				self:setImage(self.playerImages:getImage(STAND))
-			else
-				self:setImage(self.playerImages:getImage(floor(runImageIndex+1)))
-			end
-		end
-	else
-		if facing == LEFT then
-			self:setImage(self.playerImages:getImage(JUMP), "flipX")
-		else
-			self:setImage(self.playerImages:getImage(JUMP))
-		end
-	end
-
-end
-
-function Player:showBlood()
-	Blood(self.position.x, self.position.y)
-end
-
-function Player:setOnGround(flag)
-	onGround = flag
-end
-
-function Player:setCrouching(flag)
-	crouch = flag
-	if crouch then
-		PLAYER_HEIGHT = 22
-	else
-		PLAYER_HEIGHT = 30
-	end
-	self:setCollideRect(0,30-PLAYER_HEIGHT,spriteWidth,PLAYER_HEIGHT)
-end
-
-
-function Player:isCrouching()
-	return crouch
-end
-
-
-function Player:runLeft()
-	facing = LEFT
-	self.velocity.x = max(self.velocity.x - RUN_VELOCITY, -MAX_VELOCITY)
-end
-
-
-function Player:runRight()
-	facing = RIGHT
-	self.velocity.x = min(self.velocity.x + RUN_VELOCITY, MAX_VELOCITY)
-end
-
-
-function Player:airRunLeft()
-	facing = LEFT
-	self.velocity.x = self.velocity.x - AIR_RUN_VELOCITY
-	if self.velocity.y < -MAX_VELOCITY then self.velocity.x = -MAX_VELOCITY end
-end
-
-
-function Player:airRunRight()
-	facing = RIGHT
-	self.velocity.x = self.velocity.x + AIR_RUN_VELOCITY
-	if self.velocity.x > MAX_VELOCITY then self.velocity.x = MAX_VELOCITY end
-end
-
-
-function Player:jump()
-	-- if feet on ground
-	if onGround then
-		
-		if playdate.buttonIsPressed("A") and abs(self.velocity.x) > SPEED_OF_RUNNING then -- super jump
-			self.velocity.y = -SUPERJUMP_VELOCITY
-		else -- regular jump
-			self.velocity.y = -JUMP_VELOCITY
-		end
-		jumpTimer:reset()
-		jumpTimer:start()
-	end
-end
-
-function Player:continueJump()
-	self.velocity.y = self.velocity.y - jumpTimer.value
+function Player:isDead()
+    return self.health <= 0
 end

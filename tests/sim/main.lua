@@ -1,0 +1,56 @@
+-- Entry point for the Simulator test build (see tests/run_sim_tests.sh).
+-- Replaces src/main.lua: instead of starting the game it runs the tests in
+-- simtests/*, which create a Game and drive it frame by frame.
+
+import 'CoreLibs/object'
+import 'CoreLibs/graphics'
+import 'CoreLibs/sprites'
+import 'CoreLibs/timer'
+import 'CoreLibs/frameTimer'
+import 'CoreLibs/easing'
+
+-- must come before the game code: it installs the scripted buttons
+import 'simtests/SimTest'
+
+-- the same modules, in the same order, as src/main.lua
+import 'utils'
+import 'constants'
+import 'save'
+import 'sfx'
+import 'game'
+
+import 'simtests/helpers'
+import 'simtests/player_simtest'
+import 'simtests/weapons_simtest'
+import 'simtests/helicopter_simtest'
+import 'simtests/perks_simtest'
+import 'simtests/feedback_simtest'
+import 'simtests/round3_simtest'
+import 'simtests/round_simtest'
+
+local spriteUpdate <const> = playdate.graphics.sprite.update
+local frameTimerUpdate <const> = playdate.frameTimer.updateTimers
+local timerUpdate <const> = playdate.timer.updateTimers
+
+playdate.display.setRefreshRate(30)
+math.randomseed(1234)   -- repeatable runs
+
+-- same per-frame order as src/main.lua
+local function frame()
+    if SimTest.game then
+        SimTest.game:update()
+    end
+    spriteUpdate()
+    frameTimerUpdate()
+    timerUpdate()
+    SimTest.update()
+end
+
+function playdate.update()
+    -- catch errors from sprites and timers too, so a crash is reported
+    -- instead of leaving the Simulator on its error screen
+    local ok, err = xpcall(frame, debug.traceback)
+    if not ok then
+        SimTest.fail(err)
+    end
+end

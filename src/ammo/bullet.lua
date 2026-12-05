@@ -1,93 +1,81 @@
+import 'effects'
+import 'perk_types'
 
--- local references
-local gfx = playdate.graphics
-local cos, rad, sin = math.cos, math.rad, math.sin
+local gfx <const> = playdate.graphics
+local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
 
-
+-- A small square that flies in a straight line. Used by both the player's
+-- guns and the helicopter's minigun (ammo.isPlayerShooting tells them apart).
+-- Spawned at the gun's muzzle.
 class("Bullet").extends(gfx.sprite)
-function Bullet:init(x, y, angle, ammoType, hitCallback)
+
+function Bullet:init(x, y, angle, ammo, onRemoved)
     Bullet.super.init(self)
-    
+
     self.tag = "bullet"
-    self.ammo = ammoType
-    self.dx = ((self.ammo.speed) * cos(rad(angle)))
-    self.dy = ((self.ammo.speed) * sin(rad(angle)))
-    self.bulletWidth = self.ammo.width or 3
-    self.bulletHeight = self.ammo.height or 3
-    self.hitCallback = hitCallback
+    self.ammo = ammo
+    self.onRemoved = onRemoved
+    self.dx = ammo.speed * cos(rad(angle))
+    self.dy = ammo.speed * sin(rad(angle))
 
-    if PERKS[PERK_NAMES.TIME_SLOW]:isPerkActive() then
-        self.dx /= PERKS[PERK_NAMES.TIME_SLOW].perkValue
-        self.dy /= PERKS[PERK_NAMES.TIME_SLOW].perkValue
-    end
-
-    -- if PERKS[PERK_NAMES.X3_DAMAGE]:isPerkActive() and self:isPlayerShooting() then
-    --     self.ammo.damage *= PERKS[PERK_NAMES.X3_DAMAGE].perkValue
-    -- end
-
-    self:setSize(self.bulletWidth, self.bulletHeight)
-	self:setCollideRect(0, 0, self.bulletWidth, self.bulletHeight)
-    self:setZIndex(1100)
-    self:moveTo(
-        x,
-        y
-    )
-    self:addSprite()
+    local w, h = ammo.width or 3, ammo.height or 3
+    self:setSize(w, h)
+    self:setCollideRect(0, 0, w, h)
+    self:setZIndex(Z.PROJECTILE)
+    self:moveTo(x, y)
+    self:add()
 end
-
-function Bullet:update()
-    local _,_,c,n = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
-    for i=1,n do
-        local other = c[i].other
-        if self:isPlayerShooting() and other.tag == "helicopter" then
-            other:hit(self)
-            print("remove bullet: helicopter")
-            self:remove()
-        elseif other.tag == "wall" then
-            if self.hitCallback then
-                self.hitCallback()
-            end
-            print("remove bullet: wall")
-            self:remove()
-        elseif not self:isPlayerShooting() and other.tag == "player" and not PERKS[PERK_NAMES.INVINCIBLE]:isPerkActive() then
-            other:hit(self)
-            print("remove bullet: player")
-            self:remove()
-        end
-    end
-    
-    if self.x < 0 or self.x > PLAYER_MAX_X or self.y < 0 or self.y > 240 then
-        if self.hitCallback then
-            self.hitCallback()
-        end
-        print("remove bullet: x="..self.x.." y="..self.y)
-        self:remove()
-    end
-end
-
-function Bullet:removeMe()
-    if self:isVisible() then
-        self:remove()
-    end
-end
-
-
-function Bullet:draw()
-    if self.ammo.color then
-        gfx.setColor(self.ammo.color)
-    else
-        gfx.setColor(gfx.kColorBlack)
-    end
-    gfx.fillRect(0, 0, self.bulletWidth, self.bulletHeight)
-end
-
 
 function Bullet:isPlayerShooting()
     return self.ammo.isPlayerShooting
 end
 
+-- removes the bullet; with `hit`, leaves an impact puff where it stopped
+function Bullet:destroy(hit)
+    if hit then
+        Effects.impact(self.x, self.y)
+    end
+    if self.onRemoved then
+        self.onRemoved()
+        self.onRemoved = nil
+    end
+    self:remove()
+end
 
+function Bullet:update()
+    local playerShot = self.ammo.isPlayerShooting
+    -- enemy bullets slow down during slow-mo, including ones already flying
+    local scale = playerShot and 1 or enemyTimeScale()
+    local _, _, collisions, count = self:moveWithCollisions(self.x + self.dx * scale, self.y + self.dy * scale)
 
-function Bullet:collisionResponse(other)
-    return "overlap"
+    for i = 1, count do
+        local other = collisions[i].other
+        local tag = other.tag
+        if tag == "wall" then
+            self:destroy(true)
+            return
+        elseif playerShot and tag == "helicopter" then
+            if other:hit(self) then
+                self:destroy(true)
+                return
+            end
+        elseif not playerShot and tag == "player" then
+            other:hit(self)
+            self:destroy(true)
+            return
+        end
+    end
+
+    if isOutOfWorld(self.x, self.y) then
+        self:destroy(false)
+    end
+end
+
+function Bullet:draw()
+    gfx.setColor(self.ammo.color or gfx.kColorBlack)
+    gfx.fillRect(0, 0, self.width, self.height)
+end
+
+function Bullet:collisionResponse()
+    return gfx.sprite.kCollisionTypeOverlap
 end

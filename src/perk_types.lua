@@ -1,62 +1,82 @@
-
-local DEBUG <const> = true
+-- Timed power-ups dropped by crates.
 
 PERK_NAMES = {
     INVINCIBLE = "INVINCIBLE",
     ADD_HEALTH = "ADD_HEALTH",
     TIME_SLOW = "TIME_SLOW",
     X3_DAMAGE = "X3_DAMAGE",
-    -- JETPACK = "JETPACK",
-    INFINITE_AMMO = "INFINITE_AMMO"
+    INFINITE_AMMO = "INFINITE_AMMO",
 }
 
 class("Perk").extends()
-function Perk:init(durationSeconds, perkValue)
-    Perk.super.init(self)
 
-    self.durationSeconds = durationSeconds
-    self.startTimeMS = 0
-    self.perkValue = perkValue
+function Perk:init(label, durationSeconds, value)
+    Perk.super.init(self)
+    self.label = label
+    self.durationMS = durationSeconds * 1000
+    self.value = value
+    self.startTimeMS = nil
 end
 
-function Perk:setActive()
+function Perk:activate()
     self.startTimeMS = playdate.getCurrentTimeMilliseconds()
 end
 
-function Perk:isPerkActive()
-    if self.startTimeMS == 0 then
-        return false
-    else
-        local timeDiffSeconds = (playdate.getCurrentTimeMilliseconds() - self.startTimeMS) / 1000
-        if timeDiffSeconds < self.durationSeconds then
-            return true
-        else
-            return false
-        end
-    end
+function Perk:deactivate()
+    self.startTimeMS = nil
+end
+
+function Perk:isActive()
+    return self.startTimeMS ~= nil
+        and playdate.getCurrentTimeMilliseconds() - self.startTimeMS < self.durationMS
+end
+
+function Perk:secondsLeft()
+    if not self:isActive() then return 0 end
+    local elapsed = playdate.getCurrentTimeMilliseconds() - self.startTimeMS
+    return math.ceil((self.durationMS - elapsed) / 1000)
 end
 
 PERKS = {
-    INVINCIBLE = Perk(15, 0),
-    ADD_HEALTH = Perk(15, 20),
-    TIME_SLOW = Perk(15, 5),
-    X3_DAMAGE = Perk(15, 3),
-    INFINITE_AMMO = Perk(15, 0)
+    INVINCIBLE = Perk("shield", 15, 0),
+    ADD_HEALTH = Perk("health", 0, 20),      -- instant: value = health restored
+    TIME_SLOW = Perk("slow-mo", 15, 5),      -- value = how many times slower enemies move
+    X3_DAMAGE = Perk("3x dmg", 15, 3),       -- value = damage multiplier
+    INFINITE_AMMO = Perk("inf ammo", 15, 0),
 }
--- function isPerkActive(perkName)
---     if not PERKS[perkName] then
---         printDebug("perk doesnt exist", DEBUG)
---         return false
---     elseif PERKS[perkName].startTimeMS == 0 then
---         printDebug("perk not initialized", DEBUG)
---         return false
---     else
---         local timeDiffSeconds = (playdate.getCurrentTimeMilliseconds() - PERKS[perkName].startTimeMS) / 1000
---         printDebug("perk time diff = " .. timeDiffSeconds, DEBUG)
---         if PERKS[perkName].durationSeconds < timeDiffSeconds then
---             return true
---         else
---             return false
---         end
---     end
--- end
+
+-- How fast enemies move this frame: 1 normally, slower during slow-mo.
+-- Helicopter flight, its gun and its bullets all scale by this.
+function enemyTimeScale()
+    if PERKS.TIME_SLOW:isActive() then
+        return 1 / PERKS.TIME_SLOW.value
+    end
+    return 1
+end
+
+-- Advances an AnimatedSprite's animation at the enemy time scale, so
+-- rotors and guns slow down in slow-mo too.
+function updateEnemyAnimation(sprite)
+    sprite.animClock = (sprite.animClock or 0) + enemyTimeScale()
+    while sprite.animClock >= 1 do
+        sprite.animClock -= 1
+        sprite:updateAnimation()
+    end
+end
+
+-- the timed perk that runs out last, for the HUD (nil when none active)
+function activePerk()
+    local best
+    for _, perk in pairs(PERKS) do
+        if perk:isActive() and (not best or perk:secondsLeft() > best:secondsLeft()) then
+            best = perk
+        end
+    end
+    return best
+end
+
+function resetPerks()
+    for _, perk in pairs(PERKS) do
+        perk:deactivate()
+    end
+end

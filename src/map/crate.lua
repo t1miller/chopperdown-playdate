@@ -1,127 +1,95 @@
-import "CoreLibs/timer"
-import "CoreLibs/easing"
-
 import 'gun_ammo_types'
+import 'perk_types'
 
--- local references
-local frameTimer = playdate.frameTimer
-local gfx = playdate.graphics
-local min, max, abs, floor, cos, rad, sin, rand = math.min, math.max, math.abs, math.floor, math.cos, math.rad, math.sin, math.random
+local gfx <const> = playdate.graphics
+local frameTimer <const> = playdate.frameTimer
+local rand <const> = math.random
 
-local PARACHUTE_Y_OFFSET = -50
-local CRATE_SIZE = 30
-local CRATE_TYPE = {
-    -- guns
-    -- {name=GUN_NAMES.ABOMB, parachuteImg="images/crates/parachuteABomb", crateImg="images/crates/abombcrate"},
-    -- {name=GUN_NAMES.GRENADE, parachuteImg="images/crates/parachuteGrenade", crateImg="images/crates/grenadecrate"},
-    -- {name=GUN_NAMES.RPG, parachuteImg="images/crates/parachuteBazooka", crateImg="images/crates/bazookacrate"},
-    -- {name=GUN_NAMES.RAIL, parachuteImg="images/crates/parachuteRail", crateImg="images/crates/railcrate"},
-    -- {name=GUN_NAMES.SPEAR, parachuteImg="images/crates/parachuteSpear", crateImg="images/crates/spearcrate"},
-    -- {name=GUN_NAMES.SHOTGUN, parachuteImg="images/crates/parachuteShotgun", crateImg="images/crates/shotguncrate"},
-    -- {name=GUN_NAMES.UZI, parachuteImg="images/crates/parachuteUzi", crateImg="images/crates/uzicrate"},
+local START_Y <const> = -50
+local FALL_FRAMES <const> = 200
+local CRATE_SIZE <const> = 30
 
-    -- perks, todo add invincible
-    {name=PERK_NAMES.ADD_HEALTH, parachuteImg="images/crates/parachuteHealth", crateImg="images/crates/healthcrate"},
-    -- {name=PERK_NAMES.INFINITE_AMMO, parachuteImg="images/crates/parachuteInfiniteAmmo", crateImg="images/crates/infiniteammocrate"},
-    {name=PERK_NAMES.X3_DAMAGE, parachuteImg="images/crates/parachute3xDamage", crateImg="images/crates/3xdamagecrate"},
-    {name=PERK_NAMES.TIME_SLOW, parachuteImg="images/crates/parachuteSlow", crateImg="images/crates/slowcrate"},
+-- What a crate can contain, with its parachute (falling) and landed images.
+-- Every entry is equally likely.
+local CRATE_TYPES <const> = {
+    {item = GUN_NAMES.ABOMB, parachute = "parachuteABomb", crate = "abombcrate"},
+    {item = GUN_NAMES.GRENADE, parachute = "parachuteGrenade", crate = "grenadecrate"},
+    {item = GUN_NAMES.RPG, parachute = "parachuteBazooka", crate = "bazookacrate"},
+    {item = GUN_NAMES.RAIL, parachute = "parachuteRail", crate = "railcrate"},
+    {item = GUN_NAMES.SPEAR, parachute = "parachuteSpear", crate = "spearcrate"},
+    {item = GUN_NAMES.SHOTGUN, parachute = "parachuteShotgun", crate = "shotguncrate"},
+    {item = GUN_NAMES.UZI, parachute = "parachuteUzi", crate = "uzicrate"},
+    {item = PERK_NAMES.ADD_HEALTH, parachute = "parachuteHealth", crate = "healthcrate"},
+    {item = PERK_NAMES.INVINCIBLE, parachute = "parachuteShield", crate = "shieldcrate"},
+    {item = PERK_NAMES.INFINITE_AMMO, parachute = "parachuteInfiniteAmmo", crate = "infiniteammocrate"},
+    {item = PERK_NAMES.X3_DAMAGE, parachute = "parachute3xDamage", crate = "3xdamagecrate"},
+    {item = PERK_NAMES.TIME_SLOW, parachute = "parachuteSlow", crate = "slowcrate"},
 }
 
+local function crateImage(name)
+    return Assets.image("images/crates/" .. name)
+end
 
--- rotation makes it look better but causes graphics 
--- to look jenky
+-- Dropped where a helicopter went down. Floats down on a parachute, then
+-- sits on the ground until the player walks into it.
 class("Crate").extends(gfx.sprite)
-function Crate:init(x,y)
+
+-- centerX: where to drop it (kept inside the map)
+function Crate:init(centerX)
     Crate.super.init(self)
 
-    self.tag = "parachute"
-    self.startX = x
-    self.startY = y
+    self.tag = "crate"
+    self.kind = CRATE_TYPES[rand(#CRATE_TYPES)]
+    self.itemName = self.kind.item
 
-    self.yTimer = frameTimer.new(200, PARACHUTE_Y_OFFSET, DISPLAY_HEIGHT, playdate.easingFunctions.inSine)
-    -- self.rotationTimer = frameTimer.new(40, -20, 20, playdate.easingFunctions.linear)
-    -- self.rotationTimer.reverses = true
-    -- self.rotationTimer.repeats = true
-
-    self.crateType = self:randomCrate()
-    self:setImage(gfx.image.new(self.crateType.parachuteImg))
+    local image = crateImage(self.kind.parachute)
+    local w, h = image:getSize()
+    self:setImage(image)
     self:setCenter(0, 0)
-    self:setCollideRect(
-        self.x + self.width/2 - CRATE_SIZE/2,
-        self.y + self.height - CRATE_SIZE,
-        CRATE_SIZE,
-        CRATE_SIZE
-    )
-    -- self:setRotation(-30)
-    self:moveTo(x, y + PARACHUTE_Y_OFFSET)
-	self:setZIndex(700)
-    self:addSprite()
-end
+    -- only the box under the parachute is solid
+    self:setCollideRect(w / 2 - CRATE_SIZE / 2, h - CRATE_SIZE, CRATE_SIZE, CRATE_SIZE)
+    self:setZIndex(Z.CRATE)
+    self:moveTo(clamp(centerX - w / 2, TILE_SIZE, WORLD_MAX_X - w), START_Y)
+    self:add()
 
+    self.fallTimer = frameTimer.new(FALL_FRAMES, START_Y, DISPLAY_HEIGHT, playdate.easingFunctions.inSine)
+end
 
 function Crate:update()
-    if self.yTimer and self.yTimer.active then
-        local x,y,c,n = self:moveWithCollisions(self.x, self.yTimer.value)
-        for i=1,n do
-            local other = c[i].other
-            if other.tag == "wall" then
-                self.yTimer:remove()
-                -- self.rotationTimer:remove()
-                -- self:setRotation(0)
-                self:crateNoParachuteSprite(
-                    self.x + self.width/2 - 3,
-                    self.y + self.height - CRATE_SIZE/2
-                )
-                self:remove()
-            end
+    if not self.fallTimer then return end   -- landed
+
+    local _, _, collisions, count = self:moveWithCollisions(self.x, self.fallTimer.value)
+    for i = 1, count do
+        if collisions[i].other.tag == "wall" then
+            self:land()
+            return
         end
     end
-
-    -- if self.rotationTimer and self.rotationTimer.active then
-    --     self:setRotation(self.rotationTimer.value)
-    -- end
 end
 
-function Crate:crateNoParachuteSprite(x, y)
-    local crate = gfx.sprite.new(gfx.image.new(self.crateType.crateImg))
-    crate.tag = "crate"
-    crate:setCollideRect(0, 0, crate.width, crate.height)
-    crate:moveTo(x,y)
-    crate:addSprite()
+-- swap the parachute for the plain crate, sitting where the box was
+function Crate:land()
+    self.fallTimer:remove()
+    self.fallTimer = nil
+
+    local boxX = self.x + self.width / 2 - 3
+    local boxY = self.y + self.height - CRATE_SIZE / 2
+    self:setImage(crateImage(self.kind.crate))
+    self:setCenter(0.5, 0.5)
+    self:moveTo(boxX, boxY)
+    self:setCollideRect(0, 0, self.width, self.height)
 end
 
-function Crate:randomCrate()
-    local randIdx = rand(1,#CRATE_TYPE)
-    return CRATE_TYPE[randIdx]
-end
-
-function Crate:isCrateAGun()
-    for k, v in pairs(GUN_NAMES) do
-        if self.crateType.name == v then
-            return true
-        end
+function Crate:pickUp()
+    if self.fallTimer then
+        self.fallTimer:remove()
     end
-    return false
-end
-
--- function Crate:getGun()
---     return self.crateType.name
--- end
-
-function Crate:getItemName()
-    return self.crateType.name
+    self:remove()
 end
 
 function Crate:collisionResponse(other)
     if other.tag == "wall" then
-        return "slide"
-    else
-        return "overlap"
+        return gfx.sprite.kCollisionTypeSlide
     end
+    return gfx.sprite.kCollisionTypeOverlap
 end
-
-
-
-
-
-

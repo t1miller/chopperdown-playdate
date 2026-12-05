@@ -1,138 +1,96 @@
-import "CoreLibs/timer"
-
 import 'ammo/bullet'
+import 'library/AnimatedSprite'
 
--- local references
-local time = playdate.timer
-local gfx = playdate.graphics
-local min, max, abs, floor, cos, rad, sin, atan = math.min, math.max, math.abs, math.floor, math.cos, math.rad, math.sin, math.atan
+local cos <const>, sin <const>, rad <const>, floor <const> = math.cos, math.sin, math.rad, math.floor
 
-local RATE_OF_FIRE = 500
-local GUN_X_OFFSET = 10
-local GUN_Y_OFFSET = 5
+local ROTATION_STEP <const> = 2
+local FRAME_MS <const> = 1000 / 30
+-- barrel tip relative to the image center, before rotation (from the art:
+-- the 60x40 cell's barrel ends at x=52, y=15)
+local MUZZLE_FORWARD <const>, MUZZLE_SIDE <const> = 22, -5
+local BARREL_X <const>, BARREL_Y <const> = 10, 5
 
-local GUN_X_FIXED_OFFSET_RIGHT = 95
-local GUN_X_FIXED_OFFSET_RIGHT_MOVING = 85
+-- where the gun hangs under the helicopter, relative to its top-left corner
+local MOUNT <const> = {
+    left = {x = 40, y = 60},
+    right = {x = 95, y = 60},
+    leftTilted = {x = 50, y = 67},    -- nose-up while flying away
+    rightTilted = {x = 85, y = 67},
+}
 
-local GUN_X_FIXED_OFFSET_LEFT = 40
-local GUN_X_FIXED_OFFSET_LEFT_MOVING = 50
-
-local GUN_Y_FIXED_OFFSET = 60
-local GUN_Y_FIXED_OFFSET_MOVING = 67
-
-
-local keyTimer
-
+-- The helicopter's gun. It always aims at the player and fires on a fixed
+-- interval set by the difficulty.
 class("MiniGun").extends(AnimatedSprite)
-function MiniGun:init(x,y)
-    MiniGun.super.init(self,gfx.imagetable.new("images/guns/minigun"))
 
-    self.tag = "minigun"
+function MiniGun:init(fireIntervalMS, ammo)
+    MiniGun.super.init(self, Assets.imagetable("images/guns/minigun"))
+
+    self.fireIntervalFrames = fireIntervalMS / FRAME_MS
+    self.ammo = ammo
+    self.shooting = false
+    self.sinceShot = 0
     self.angle = 90
-    self.isImageFlipped = false
-    -- self.prevRotatedAngle = self.angle
-    -- self.damage = 7
+    self.shownAngle = nil
 
-	self:addState("shoot", 1, 14, {frames = {1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6}, loop=true})
-    self:addState("hit", 1, 14, {frames = {7,7,7}, loop=false})
-	self:addState("shoot_flipped", 1, 14, {frames = {8,8,8,9,9,9,10,10,10,11,11,11,12,12,12,13,13,13}, loop=true})
-    self:addState("hit_flipped", 1, 14, {frames = {14,14,14}, loop=false})
-	-- self:changeState("idle", true)
-	self:setZIndex(1000)
+    self:addState("shoot", nil, nil, {frames = {1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6}, loop = true})
+    self:addState("hit", nil, nil, {frames = {7,7,7}, loop = false, nextAnimation = "shoot"})
+    self:setZIndex(Z.GUN)
+    self:changeState("shoot", true)
 end
-
-
----h-------
-----g------
------------
--------p---
--- SohCahToa
--- opposite = x - player.x
--- adjacent = abs(y - player.y)
--- angle = inverseTan(opp/adjacent)
-function MiniGun:aim(playerX, playerY)
-    local opposite = self.x - playerX
-    local adjacent = abs(self.y - playerY)
-    self.angle = atan(opposite/adjacent)*(180/3.14) + 90
-    self:setRotation(self.angle)
-end
-
-
-function MiniGun:hit()
-    if self.isImageFlipped then
-        self:changeState("hit_flipped", true)
-        self:changeState("shoot_flipped", false)
-    else
-        self:changeState("hit", true)
-        self:changeState("shoot", false)
-    end
-end
--- function MiniGun:update()
---     -- self.angle = playdate.getCrankPosition()
---     -- self:setRotation(self.angle)
--- end
-  
-    --     270
-    --      |
-    -- 180 ---- 0
-    --      |
-    --      90  
-function MiniGun:shouldFlipImage()
-    if self.angle > 0 and self.angle < 90 and self.isImageFlipped then
-        self.isImageFlipped = false
-        self:changeState("shoot", true)
-    elseif self.angle > 90 and self.angle < 180 and not self.isImageFlipped then
-        self.isImageFlipped = true
-        self:changeState("shoot_flipped", true)
-    end
-end
-
-
-function MiniGun:updateXY(x,y, playerX, playerY, isFlyingLeft, isFlyingAway)
-    local xOffset, yOffset
-    if isFlyingLeft then
-        if isFlyingAway then
-            xOffset = GUN_X_FIXED_OFFSET_LEFT_MOVING
-            yOffset = GUN_Y_FIXED_OFFSET_MOVING
-        else
-            xOffset = GUN_X_FIXED_OFFSET_LEFT
-            yOffset = GUN_Y_FIXED_OFFSET
-        end
-    else
-        if isFlyingAway then
-            xOffset = GUN_X_FIXED_OFFSET_RIGHT_MOVING
-            yOffset = GUN_Y_FIXED_OFFSET_MOVING
-        else
-            xOffset = GUN_X_FIXED_OFFSET_RIGHT
-            yOffset = GUN_Y_FIXED_OFFSET
-        end
-    end
-
-    self:moveTo(
-        x + xOffset + GUN_X_OFFSET*cos(rad(self.angle)),
-        y + yOffset + GUN_Y_OFFSET*sin(rad(self.angle))
-    )
-    self:aim(playerX, playerY)
-end
-
 
 function MiniGun:startShooting()
-    self:changeState("shoot", true)
-    keyTimer = time.keyRepeatTimerWithDelay(RATE_OF_FIRE, RATE_OF_FIRE, function ()
-        Bullet(self.x, self.y, self.angle, AMMO_TYPE.MINIGUN_BULLET)
-    end)
+    self.shooting = true
+    self.sinceShot = 0
 end
-
 
 function MiniGun:stopShooting()
-    keyTimer:remove()
+    self.shooting = false
 end
 
-function MiniGun:removeAllBulletSprites()
-    local sprites = playdate.graphics.sprite.getAllSprites()
-    for i=1, #sprites do
-        if sprites[i].tag == "bullet" then
-            sprites[i]:remove()
+function MiniGun:flashHit()
+    self:changeState("hit", true)
+end
+
+-- heliX/heliY: helicopter's top-left corner
+function MiniGun:track(heliX, heliY, facingLeft, tilted, playerX, playerY)
+    local mount
+    if facingLeft then
+        mount = tilted and MOUNT.leftTilted or MOUNT.left
+    else
+        mount = tilted and MOUNT.rightTilted or MOUNT.right
+    end
+    self:moveTo(
+        heliX + mount.x + BARREL_X * cos(rad(self.angle)),
+        heliY + mount.y + BARREL_Y * sin(rad(self.angle))
+    )
+
+    self.angle = angleTo(self.x, self.y, playerX, playerY)
+    local snapped = floor(self.angle / ROTATION_STEP + 0.5) * ROTATION_STEP
+    if snapped ~= self.shownAngle then
+        self.shownAngle = snapped
+        self:setRotation(snapped)
+    end
+end
+
+-- where bullets come out: the barrel tip, rotated with the gun
+function MiniGun:muzzle()
+    local a = rad(self.angle)
+    local c, s = cos(a), sin(a)
+    return self.x + MUZZLE_FORWARD * c - MUZZLE_SIDE * s,
+           self.y + MUZZLE_FORWARD * s + MUZZLE_SIDE * c
+end
+
+function MiniGun:update()
+    -- counted in frames so slow-mo slows the fire rate too
+    if self.paused then return end   -- helicopter stunned
+    if self.shooting then
+        self.sinceShot += enemyTimeScale()
+        if self.sinceShot >= self.fireIntervalFrames then
+            self.sinceShot -= self.fireIntervalFrames
+            local mx, my = self:muzzle()
+            Bullet(mx, my, self.angle, self.ammo)
+            Sfx.enemyGun()
         end
     end
+    updateEnemyAnimation(self)
 end

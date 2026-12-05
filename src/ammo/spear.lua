@@ -1,90 +1,93 @@
-import 'CoreLibs/easing'
-import 'CoreLibs/timer'
+local gfx <const> = playdate.graphics
+local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
+local min <const>, max <const>, abs <const> = math.min, math.max, math.abs
 
+-- Rope drawn from the harpoon gun to the spear. Its bounds are kept to the
+-- line's bounding box so only that area is redrawn each frame.
+class("SpearRope").extends(gfx.sprite)
 
--- local references
-local gfx = playdate.graphics
-local cos, rad, sin = math.cos, math.rad, math.sin
+function SpearRope:init()
+    SpearRope.super.init(self)
+    self:setCenter(0, 0)
+    self:setZIndex(Z.PROJECTILE)
+    self:add()
+end
 
+function SpearRope:connect(x1, y1, x2, y2)
+    local left, top = min(x1, x2), min(y1, y2)
+    self.x1, self.y1 = x1 - left, y1 - top
+    self.x2, self.y2 = x2 - left, y2 - top
+    self:setBounds(left, top, abs(x2 - x1) + 1, abs(y2 - y1) + 1)
+    self:markDirty()
+end
 
+function SpearRope:draw()
+    gfx.setColor(gfx.kColorBlack)
+    gfx.setLineWidth(1)
+    gfx.drawLine(self.x1, self.y1, self.x2, self.y2)
+end
+
+-- A harpoon on a rope. If it hits the helicopter it hooks on and drags it
+-- out of the sky; the rope stays attached until the helicopter explodes.
 class("Spear").extends(gfx.sprite)
-function Spear:init(parent, x, y, angle, ammoType)
+
+function Spear:init(gun, x, y, angle, ammo)
     Spear.super.init(self)
 
-    self.parent = parent
-    self.ammo = ammoType
-    self.angle = angle
+    self.gun = gun
+    self.ammo = ammo
+    self.dx = ammo.speed * cos(rad(angle))
+    self.dy = ammo.speed * sin(rad(angle))
 
-    self:setImage(self.ammo.imgTable)
-    self:setZIndex(1100)
+    self:setImage(ammo.image)
+    self:setZIndex(Z.PROJECTILE)
     self:setRotation(angle)
     self:setCollideRect(0, 0, self.width, self.height)
-    self:moveTo(
-        x + self.ammo.xOffset * cos(rad(angle)),
-        y + self.ammo.yOffset * sin(rad(angle))
-    )
-    self:addSprite()
+    -- (x, y) is the muzzle: the spear starts with its tail there
+    local half = ammo.image:getSize() / 2   -- self.width is the rotated box
+    self:moveTo(x + half * cos(rad(angle)), y + half * sin(rad(angle)))
+    self:add()
 
-    self.spearGunX = self.x
-    self.spearGunY = self.y
-
-    self.ropeSprite = gfx.sprite.new()
-    self.ropeSprite:setSize(BACKGROUND_WIDTH, DISPLAY_HEIGHT)
-    self.ropeSprite:setZIndex(1100)
-    self.ropeSprite:moveTo(0, 0)
-    self.ropeSprite:setCenter(0, 0)
-    self.ropeSprite.draw = function () --(x,y,width,height)
-        gfx.pushContext()
-            gfx.setColor(gfx.kColorBlack)
-            gfx.setLineWidth(1)
-            gfx.drawLine(self.spearGunX, self.spearGunY, self.x, self.y)
-        gfx.popContext()
-    end
-    self.ropeSprite:addSprite()
+    self.rope = SpearRope()
 end
 
 function Spear:update()
-
-    self.spearGunX = self.parent.x
-    self.spearGunY = self.parent.y
-    self.dx = self.ammo.easingFunction.value*cos(rad(self.angle))
-    self.dy = self.ammo.easingFunction.value*sin(rad(self.angle))
-
-    if self.pullBackSpearTimerX and self.pullBackSpearTimerX.active 
-            and self.pullBackSpearTimerY and self.pullBackSpearTimerX.active then
-        -- move rope and spear in backwards direction
-        self:moveTo(self.pullBackSpearTimerX.value, self.pullBackSpearTimerY.value)
+    local heli = self.hookedHelicopter
+    if heli then
+        if heli.exploded then
+            self:destroy()
+            return
+        end
+        self:moveTo(heli.x + self.hookX, heli.y + self.hookY)
     else
-        -- move rope and spear in forwards direction
-        local x,y,c,n = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
-        for i=1,n do
-            local other = c[i].other
-            if other.tag == "helicopter" then
-                print("takedown")
-                other:takeDown()
-                self.pullBackSpearTimerX = playdate.frameTimer.new(10, self.x, self.spearGunX, playdate.easingFunctions.linear)
-                self.pullBackSpearTimerY = playdate.frameTimer.new(10, self.y, self.spearGunY, playdate.easingFunctions.linear)
-                self.removeSpearAndRopeTimer = playdate.frameTimer.new(10, function ()
-                    self.ropeSprite:remove()
-                    self:remove()
-                end)
+        local _, _, collisions, count = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
+        for i = 1, count do
+            local other = collisions[i].other
+            if other.tag == "helicopter" and other:takeDown() then
+                self.hookedHelicopter = other
+                self.hookX, self.hookY = self.x - other.x, self.y - other.y
+                self:clearCollideRect()
+                break
             elseif other.tag == "wall" then
-                self:remove()
-                self.ropeSprite:remove()
+                self:destroy()
+                return
             end
+        end
+        if isOutOfWorld(self.x, self.y) then
+            self:destroy()
+            return
         end
     end
 
-
-    if self.x < 0 or self.x > PLAYER_MAX_X or self.y < 0 or self.y > 240 or self.removeme then
-        self.ropeSprite:remove()
-        self:remove()
-    end
+    local mx, my = self.gun:muzzle()
+    self.rope:connect(mx, my, self.x, self.y)
 end
 
-
-function Spear:collisionResponse(other)
-    return "overlap"
+function Spear:destroy()
+    self.rope:remove()
+    self:remove()
 end
 
-
+function Spear:collisionResponse()
+    return gfx.sprite.kCollisionTypeOverlap
+end

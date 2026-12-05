@@ -1,229 +1,152 @@
-import 'CoreLibs/crank'
-
 import 'player/player'
 import 'map/map'
 import 'map/crate'
 import 'helicopter/helicopter'
 import 'inventory'
-import 'gun_ammo_types'
-import 'ui/menu'
-import 'ui/dialog'
 import 'gun/animatedgun'
-import 'library/AnimatedSprite'
+import 'ui/hud'
+import 'ui/dialog'
 
--- local references
-local Point <const> = playdate.geometry.point
 local gfx <const> = playdate.graphics
-local min <const>, max <const>, floor<const> = math.min, math.max, math.floor
-local DEBUG <const> = true
+local floor <const> = math.floor
+local isPressed <const>, justPressed <const> = playdate.buttonIsPressed, playdate.buttonJustPressed
 
--- background tile map constants
-TILE_SIZE = 20
-TILE_PER_ROW = 57
-BACKGROUND_WIDTH = TILE_PER_ROW * TILE_SIZE
-BACKGROUND_HEIGHT = 240
-
--- display constants
-DISPLAY_WIDTH, DISPLAY_HEIGHT = playdate.display.getSize()
-DISPLAY_WIDTH_HALF = DISPLAY_WIDTH / 2
-
--- camera constants
-CAMERA_MAX_X = BACKGROUND_WIDTH - DISPLAY_WIDTH - TILE_SIZE
-CAMERA_MIN_X = 0
-CAMERA_X = 0
-CAMERA_Y = 0
-
--- player constants
-PLAYER_MAX_Y = 300
-PLAYER_MAX_X = BACKGROUND_WIDTH - TILE_SIZE
-PLAYER_MIN_X = 8
-PLAYER_HEIGHT = 32
-PLAYER_HEIGHT = 30
-PLAYER_START_POS = Point.new(102, 210)
-
--- helicopter constants
-HELICOPTER_WIDTH = 136
-
-
--- local player = Player()
--- local map = Map()
--- local menu = Menu()
-
-class("Game").extends(gfx.sprite)
+-- Owns one round of play and wires the pieces together. Not a sprite:
+-- main.lua calls update() once per frame before the sprites update.
+class("Game").extends()
 
 function Game:init()
     Game.super.init(self)
 
-	self.helisDestroyed = 0
-	self.crate = nil
+    self.gameOverDialog = Dialog(200, 120, 260, 150, "Game Over", "Ⓐ New Game")
+    self.gameOverDialog:setButtonCallbacks(function()
+        self:newGame()
+    end)
 
-    self:setZIndex(0)
-	self:setCenter(0, 0)	-- set center point to center bottom
-    self:addSprite()
+    self:setupSystemMenu()
+    self:newGame()
+end
 
-	self.map = Map()
-	self.menu = Menu()
-	self.gameOverDialog = Dialog(200, 100, 260, 150, "Game Over", "",  "Ⓐ New Game")
-	self.player = Player()
-	self.inventory = Inventory()
-	self.gun = AnimatedGun(self.inventory:getCurrentGun())
-	self.helicopter = Helicopter()
+function Game:setupSystemMenu()
+    local menu = playdate.getSystemMenu()
+    Sfx.setEnabled(Save.get("soundEnabled"))
+    menu:addCheckmarkMenuItem("sound", Save.get("soundEnabled"), function(enabled)
+        Save.set("soundEnabled", enabled)
+        Sfx.setEnabled(enabled)
+    end)
+    menu:addMenuItem("restart", function()
+        self:newGame()
+    end)
+end
+
+-- Clears everything from the previous round and starts fresh.
+function Game:newGame()
+    self.gameOverDialog:dismiss()
+
+    -- timers belong to sprites that are about to be removed
+    for _, t in ipairs(table.shallowcopy(playdate.timer.allTimers())) do t:remove() end
+    for _, t in ipairs(table.shallowcopy(playdate.frameTimer.allTimers())) do t:remove() end
+    gfx.sprite.removeAll()
+    resetPerks()
+    Effects.stopShake()
+
+    self.playing = true
+    self.helisDestroyed = 0
+    self.cameraX = nil
+
+    self.map = Map()
+    self.hud = Hud()
+    self.inventory = Inventory()
+    self.player = Player()
+    self.player.onPickup = function(crate)
+        self.inventory:addItem(crate.itemName, self.player)
+        Sfx.pickup()
+        crate:pickUp()
+    end
+    self.gun = nil
+    self:equipCurrentGun()
+    self.helicopter = Helicopter(self.player.position.x, self.player.position.y, 0)
+end
+
+function Game:equipCurrentGun()
+    if self.gun then
+        self.gun:remove()
+    end
+    self.gun = AnimatedGun(self.inventory:getCurrentGun())
+    self.gun:setOutOfAmmoCallback(function()
+        -- swap on the next frame, not in the middle of the sprite update
+        self.outOfAmmo = true
+    end)
 end
 
 function Game:update()
-	-- dont change order of these functions
-	self:updateCurrentGun()
-	self:movePlayer()
-	self:moveAndShootGun()
-	self:moveAndShootHelicopter()
-	self:addNewHelicopterAndCrateIfNeeded()
-	self:updateCameraPosition(self.player.position.x)
-	self:updateMenu()
+    if not self.playing then return end
+
+    self:updateGun()
+
+    local player, heli = self.player, self.helicopter
+    player:step()
+    local px, py = player.position.x, player.position.y
+    heli:setTarget(px, py)
+    self.gun:track(px, py, heli.x, heli.y)
+
+    if heli.exploded then
+        self:onHelicopterDestroyed()
+    end
+
+    self:updateCamera(px)
+    self.hud:show(self.helisDestroyed, player:getHealth(), self.gun.gun, self.gun:getReloadProgress())
+
+    if player:isDead() then
+        self:gameOver()
+    end
+end
+
+function Game:updateGun()
+    if self.outOfAmmo then
+        self.outOfAmmo = false
+        self.inventory:removeCurrentGun()
+    end
+    if justPressed(playdate.kButtonUp) then
+        self.inventory:nextGun()
+    end
+    if self.inventory:getCurrentGun() ~= self.gun.gun then
+        self:equipCurrentGun()
+    end
+    self.gun:setTriggerHeld(isPressed(playdate.kButtonB))
+end
+
+function Game:onHelicopterDestroyed()
+    local heli = self.helicopter
+    self.helisDestroyed += 1
+    Crate(heli.x + HELICOPTER_WIDTH / 2)
+    self.helicopter = Helicopter(self.player.position.x, self.player.position.y, self.helisDestroyed)
 end
 
 function Game:gameOver()
-	printDebug("Game: gameOverCallback()", DEBUG)
-	self.gameOverDialog:setButtonCallbacks(
-		-- a button clicked
-		function ()
-			self.gameOverDialog:dismiss()
+    self.playing = false
+    self.helicopter:destroy()
+    self.gun:remove()
+    self.player:remove()
+    Sfx.gameOver()
 
-			-- todo clear crates
-			self.helisDestroyed = 0
-			self.crate = nil
-			
-			self.player:reset()
-			self.inventory:reset()
-
-			self.helicopter = Helicopter(self.player.position.x)
-			self.gun = AnimatedGun(self.inventory:getCurrentGun())
-
-			self.map:removeToucans()
-			self.map:initToucans()
-		end
-	)
-	self.helicopter:removeMe()
-	self.gun:removeMe()
-	self.player:removeMe()
-	self.gameOverDialog:setDescription("Helicopters Destroyed: "..self.helisDestroyed)
-	self.gameOverDialog:show()
+    local best = Save.get("highScore")
+    local summary = "Helicopters destroyed: " .. self.helisDestroyed
+    if Save.submitScore(self.helisDestroyed) then
+        summary = summary .. "\nNew best!"
+    else
+        summary = summary .. "\nBest: " .. best
+    end
+    self.gameOverDialog:setDescription(summary)
+    self.gameOverDialog:show()
 end
 
-function Game:updateCurrentGun()
-	-- disabling crank to change gun
-	-- local crankTicks = playdate.getCrankTicks(2)
-	-- if crankTicks == 1 then
-    --     print("Forward tick")
-	-- 	self.inventory:nextGun()
-    -- elseif crankTicks == -1 then
-    --     print("Backward tick")
-	-- 	self.inventory:prevGun()
-    -- end
-	if playdate.buttonJustPressed("UP") then
-		self.inventory:nextGun()
-	end
-	if not self.inventory:isGunTheSame() then
-		self.gun:removeMe()
-		self.gun = AnimatedGun(self.inventory:getCurrentGun())
-	end
-end
-
-function Game:updateMenu()
-	self.menu:updateMenu(
-		self.inventory:getAmmo(),
-		max(0, self.player:getHealth()),
-		self.helisDestroyed,
-		self.inventory:getCurrentGun(),
-		self.gun:getReloadProgress()
-	)
-end
-
-function Game:addNewHelicopterAndCrateIfNeeded()
-	if self.helicopter.helicopterExploded then
-		-- use exploded heli coord for crate
-		self.crate = Crate(self.helicopter.x, self.helicopter.y)
-		self.helisDestroyed += 1
-		self.helicopter = Helicopter(self.player.position.x)
-	end
-end
-
-
-function Game:moveAndShootHelicopter()
-	self.helicopter:updatePlayerXY(self.player.position.x, self.player.position.y)
-end
-
-
-function Game:moveAndShootGun()
-	-- shoot after players postion is calculated
-	self.gun:updateXY(self.player.position.x, self.player.position.y, self.helicopter.x, self.helicopter.y)
-	if playdate.buttonJustPressed("B") then
-		self.gun:startShooting(function()
-			-- out of ammo callback
-			print("Game: out of ammo")
-			self.inventory:removeCurrentGun()
-			self.gun:removeMe()
-			self.gun = AnimatedGun(self.inventory:getCurrentGun())
-		end)
-	elseif playdate.buttonJustReleased("B") then
-		self.gun:stopShooting()
-	end
-end
-
---! Sprite Movement
-function Game:movePlayer()
-	-- not possible for player to fall off map
-	-- if self.player.position.y > PLAYER_MAX_Y then	-- fell off of the world! Respawn at the beginning
-	-- 	self.player:reset()
-	-- 	self.player:moveTo(self.player.position)
-	-- 	return
-	-- end
-	if self.player:getHealth() <= 0 and not self.gameOverDialog:isShowing() then
-		self:gameOver()
-	end
-
-	local collisions, len
-	self.player.position.x, self.player.position.y, collisions, len = self.player:moveWithCollisions(self.player.position)
-	self.player:setOnGround(false)
-	for i = 1, len do
-		
-		local c = collisions[i]
-
-		if c.other.tag == "wall" then
-            if c.normal.y < 0 then	-- feet hit
-                self.player.velocity.y = 0
-                self.player:setOnGround(true)
-            elseif c.normal.y > 0 then	-- head hit
-                self.player.velocity.y = 100 -- start with some initial downward velocity when a barrier above is hit
-            end
-            
-            if c.normal.x ~= 0 then	-- sideways hit. stop moving
-                self.player.velocity.x = 0
-            end
-        elseif c.other.tag == "crate" or c.other.tag == "parachute" then
-			print("hit crate")
-			-- todo check this
-			self.inventory:addItem(self.crate, self.player)
-			c.other:remove()
-		-- elseif c.other.tag == "bullet" and not c.other:isPlayerShooting() and not PERKS[PERK_NAMES.INVINCIBLE]:isPerkActive() then
-		-- 	self.player:updateHealth(-AMMO_TYPE.MINIGUN_BULLET.damage)
-		-- 	self.player:showBlood()
-		-- 	c.other:remove()
-		-- 	print("moveWithCollisions: hit player")
-		-- 	if self.player:getHealth() <= 0 then
-		-- 		self:gameOver()
-		-- 	end
-		end
-	end
-
-end
-
--- moves the camera horizontally based on player's current position
-function Game:updateCameraPosition(playerX)
-	local newX = floor(max(min(playerX - DISPLAY_WIDTH_HALF + 60, CAMERA_MAX_X), CAMERA_MIN_X))
-
-	if newX ~= -CAMERA_X then
-		CAMERA_X = -newX
-		gfx.setDrawOffset(CAMERA_X,0)
-		playdate.graphics.sprite.addDirtyRect(newX, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT)
-	end
+-- scrolls horizontally to keep the player a little left of center
+function Game:updateCamera(playerX)
+    local x = floor(clamp(playerX - DISPLAY_WIDTH_HALF + 60, CAMERA_MIN_X, CAMERA_MAX_X))
+    if x ~= self.cameraX then
+        self.cameraX = x
+        gfx.setDrawOffset(-x, 0)
+        gfx.sprite.addDirtyRect(x, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT)
+    end
 end

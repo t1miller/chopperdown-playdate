@@ -1,83 +1,95 @@
-import 'CoreLibs/easing'
-import 'CoreLibs/timer'
-
 import 'library/AnimatedSprite'
+import 'effects'
 
--- local references
-local gfx = playdate.graphics
-local cos, rad, sin = math.cos, math.rad, math.sin
+local gfx <const> = playdate.graphics
+local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
 
-
+-- An animated shot (rocket, grenade, bomb, rail beam) whose speed follows an
+-- easing curve defined in AMMO_TYPE. (x, y) is the gun's muzzle: the shot
+-- starts with its back end there.
 class("Projectile").extends(AnimatedSprite)
-function Projectile:init(x, y, angle, ammoType)
-    -- xOffset, yOffset, angle, damage, useCollideRect, trajectory, imageTable, frames)
-    Projectile.super.init(self, ammoType.imgTable)
-    local selfself = self
 
-    self.ammo = ammoType
-    self.angle = angle
+function Projectile:init(x, y, angle, ammo)
+    Projectile.super.init(self, ammo.imgTable)   -- AnimatedSprite adds itself
 
-    -- if timeToKill is set automatically remove projectile after timeToKill ms
-    if self.ammo.timeToKill then
-        local removeMeTimer = playdate.timer.performAfterDelay(self.ammo.timeToKill*1000, function()
-            selfself:removeMe()
+    self.ammo = ammo
+    self.cosA, self.sinA = cos(rad(angle)), sin(rad(angle))
+
+    -- value = speed in pixels/frame; it holds the end value once finished
+    self.speedTimer = playdate.frameTimer.new(
+        ammo.easingFunctionFrameDuration,
+        ammo.easingFunctionStartValue,
+        ammo.easingFunctionEndValue,
+        ammo.easingFunctionType
+    )
+
+    if ammo.timeToKill then
+        self.killTimer = playdate.timer.performAfterDelay(ammo.timeToKill * 1000, function()
+            self:destroy()
         end)
     end
 
-    self.easingFunction =  playdate.frameTimer.new(
-        self.ammo.easingFunctionFrameDuration, 
-        self.ammo.easingFunctionStartValue, 
-        self.ammo.easingFunctionEndValue, 
-        self.ammo.easingFunctionType
-    )
-
-	self:addState("run", 1, 6, {frames = self.ammo.frames, loop=true})
-	self:setZIndex(1100)
-    self:setRotation(self.angle)
-    self:moveTo(
-        x + self.ammo.xOffset * cos(rad(self.angle)),
-        y + self.ammo.yOffset * sin(rad(self.angle))
-    )
+    local width, height = ammo.imgTable[1]:getSize()
+    self:addState("run", 1, 6, {frames = ammo.frames, loop = true})
+    self:setZIndex(Z.PROJECTILE)
+    self:setRotation(angle)
+    self:moveTo(x + width / 2 * self.cosA, y + width / 2 * self.sinA)
     self:changeState("run", true)
 
-    local width, height = self.ammo.imgTable[1]:getSize()
-    if self.ammo.useCollideRect then
-        self:setCollideRect(0,0,width,height)
+    if ammo.useCollideRect then
+        self:setCollideRect(0, 0, width, height)
     end
 end
 
 function Projectile:update()
-    self.dx = self.easingFunction.value *  cos(rad(self.angle))
-    self.dy = self.easingFunction.value *  sin(rad(self.angle))
+    local speed = self.speedTimer.value
+    local nx, ny = self.x + speed * self.cosA, self.y + speed * self.sinA
+
     if not self.ammo.useCollideRect then
-        self:moveTo(self.x + self.dx, self.y + self.dy)
+        self:moveTo(nx, ny)
     else
-        local x,y,c,n = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
-        for i=1,n do
-            local other = c[i].other
+        local _, _, collisions, count = self:moveWithCollisions(nx, ny)
+        for i = 1, count do
+            local other = collisions[i].other
             if other.tag == "helicopter" then
-                self:removeMe()
-                other:hit(self)
+                if other:hit(self) then
+                    self:explode()
+                    return
+                end
             elseif other.tag == "wall" then
-                self:removeMe()
+                self:explode()
+                return
             end
         end
-
-        if self.x < 0 or self.x > PLAYER_MAX_X or self.y < 0 or self.y > 240 then
-            self:removeMe()
+        if isOutOfWorld(self.x, self.y) then
+            self:destroy()
+            return
         end
     end
 
     self:updateAnimation()
 end
 
-function Projectile:removeMe()
-    if self.easingFunction then
-        self.easingFunction:remove()
+-- blows up where it is (rockets, grenades, bombs)
+function Projectile:explode()
+    local size = self.ammo.blastSize
+    if size then
+        Effects.blast(self.x, self.y, size)
+        if size >= 30 then Sfx.explosion() else Sfx.smallBlast() end
+    end
+    self:destroy()
+end
+
+function Projectile:destroy()
+    if self.destroyed then return end
+    self.destroyed = true
+    self.speedTimer:remove()
+    if self.killTimer then
+        self.killTimer:remove()
     end
     self:remove()
 end
 
-function Projectile:collisionResponse(other)
-    return "overlap"
+function Projectile:collisionResponse()
+    return gfx.sprite.kCollisionTypeOverlap
 end
