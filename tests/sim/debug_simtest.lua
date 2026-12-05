@@ -115,7 +115,7 @@ SimTest.add("debug panel: wave, sky, crate and kill all", function()
     press(panel, "right")
     press(panel, "right")
     SimTest.expectEq(game.director.wave, 4, "wave 4")
-    SimTest.expectEq(game.sky.kind, game.director:sky(), "the sky follows the new wave")
+    SimTest.expectEq(game.sky.kind, game.director:sky(Level.current.skies), "the sky follows the new wave")
     local sky = panel:select("Sky")
     press(panel, "right")             -- clear
     SimTest.expectEq(game.sky.kind, "clear", "sky forced clear")

@@ -2,6 +2,7 @@
 -- the jungle canopy. Drawn once into images when the level loads.
 
 import 'rng'
+import 'levels/levels'
 
 local gfx <const> = playdate.graphics
 local floor <const>, sin <const> = math.floor, math.sin
@@ -67,7 +68,99 @@ local function jungleImage()
     return img
 end
 
-local BUILDERS <const> = {jungle = jungleImage}
+-- a mountain range: outlined peaks with snowcaps, shaded below
+local function mountains(r, baseY, minH, maxH, shade)
+    local x = -40
+    while x < WIDTH + 40 do
+        local h, w = r(minH, maxH), r(50, 90)
+        local peakX, peakY = x + w // 2, baseY - h
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillTriangle(x, baseY, x + w, baseY, peakX, peakY)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(shade, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillTriangle(x + w // 6, baseY, x + w, baseY, peakX, peakY + h // 3)   -- the shady side
+        gfx.fillRect(x, baseY, w, DISPLAY_HEIGHT - baseY)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawLine(x, baseY, peakX, peakY)
+        gfx.drawLine(peakX, peakY, x + w, baseY)
+        -- a jagged snowline
+        local sx = h // 3
+        gfx.drawLine(peakX - sx * w // (2 * h), peakY + sx, peakX - 3, peakY + sx - 4)
+        gfx.drawLine(peakX - 3, peakY + sx - 4, peakX + 2, peakY + sx + 2)
+        gfx.drawLine(peakX + 2, peakY + sx + 2, peakX + sx * w // (2 * h), peakY + sx)
+        x += r(w // 2, w)
+    end
+end
+
+-- a row of little pines along a line
+local function pines(r, baseY, shade)
+    ditherBlack(shade, gfx.image.kDitherTypeBayer8x8)
+    local x = 0
+    while x < WIDTH do
+        local h = r(10, 22)
+        gfx.fillTriangle(x - h // 3, baseY, x + h // 3, baseY, x, baseY - h)
+        x += r(6, 16)
+    end
+    gfx.fillRect(0, baseY, WIDTH, DISPLAY_HEIGHT - baseY)
+end
+
+local function snowImage()
+    local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorWhite)
+    local r = seeded(11)
+    gfx.pushContext(img)
+        mountains(r, 150, 50, 100, 0.12)
+        mountains(r, 175, 30, 60, 0.2)
+        pines(r, 196, 0.25)
+    gfx.popContext()
+    return img
+end
+
+local function reefImage()
+    local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorWhite)
+    local r = seeded(23)
+    local surface = Levels.REEF_SURFACE_Y
+    gfx.pushContext(img)
+        -- the water: light dither, darker with depth
+        for y = surface, DISPLAY_HEIGHT, 20 do
+            ditherBlack(0.08 + (y - surface) / DISPLAY_HEIGHT * 0.22, gfx.image.kDitherTypeBayer8x8)
+            gfx.fillRect(0, y, WIDTH, 20)
+        end
+        -- shafts of light slanting down from the surface
+        gfx.setColor(gfx.kColorWhite)
+        for _ = 1, 7 do
+            local x = r(0, WIDTH)
+            local w = r(8, 20)
+            gfx.fillPolygon(x, surface, x + w, surface, x + w + 50, DISPLAY_HEIGHT, x + 50, DISPLAY_HEIGHT)
+        end
+        -- distant reef: lumpy outcrops along the bottom
+        local x = -10
+        while x < WIDTH + 10 do
+            local rad = r(10, 26)
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillCircleAtPoint(x, 200 - r(0, 20), rad)
+            ditherBlack(0.28, gfx.image.kDitherTypeBayer8x8)
+            gfx.fillCircleAtPoint(x, 200 - r(0, 20), rad)
+            x += r(14, 30)
+        end
+        ditherBlack(0.28, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(0, 200, WIDTH, DISPLAY_HEIGHT - 200)
+        -- the surface: open sky above, a rippling line
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillRect(0, 0, WIDTH, surface)
+        gfx.setColor(gfx.kColorBlack)
+        local py = surface
+        for sx = 0, WIDTH, 4 do
+            local y = surface + math.floor(sin(sx / 9) * 2 + 0.5)
+            gfx.drawLine(sx - 4, py, sx, y)
+            py = y
+        end
+        ditherBlack(0.4)
+        gfx.fillRect(0, surface + 3, WIDTH, 2)
+    gfx.popContext()
+    return img
+end
+
+local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage}
 local cache = {}
 
 -- The background for a level: screen-fixed, scrolled sideways at a slower

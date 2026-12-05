@@ -3,6 +3,8 @@ import 'map/toucan'
 import 'map/background'
 import 'map/river'
 import 'map/bigfoot'
+import 'map/snowdrift'
+import 'map/reef'
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
@@ -23,7 +25,13 @@ function Map:init(level)
     self.tiles = level.tiles()
     self.columns = TILE_PER_ROW - 1
     self.tilemap = gfx.tilemap.new()
-    self.tilemap:setImageTable(Assets.imagetable(level.tileset))
+    local tileset = level.tileset
+    if type(tileset) == "function" then
+        level.tilesetImages = level.tilesetImages or tileset()   -- drawn in code, once
+        self.tilemap:setImageTable(level.tilesetImages)
+    else
+        self.tilemap:setImageTable(Assets.imagetable(tileset))
+    end
     self.tilemap:setTiles(self.tiles, self.columns)
 
     self:setCenter(0, 0)
@@ -31,6 +39,11 @@ function Map:init(level)
     self:setTilemap(self.tilemap)
     self:add()
 
+    self.wallIds = {}   -- tile ids that are solid
+    local passable = Levels.set(level.passable)
+    for _, id in ipairs(self.tiles) do
+        if id ~= 0 and not passable[id] then self.wallIds[id] = true end
+    end
     for _, wall in ipairs(gfx.sprite.addWallSprites(self.tilemap, level.passable)) do
         wall.tag = "wall"
         self.parts[#self.parts + 1] = wall
@@ -78,6 +91,42 @@ function Map:addBigfoot()
     self.bigfoot = self:addPart(Bigfoot(220))
 end
 
+-- the top of the ground (first wall tile from the top) in the column at x
+function Map:groundY(x)
+    local walls = self.wallIds
+    local col = math.floor(x / TILE_SIZE) + 1
+    for row = 1, Levels.ROWS do
+        local id = self.tiles[(row - 1) * self.columns + col]
+        if id ~= 0 and walls[id] then return (row - 1) * TILE_SIZE end
+    end
+    return DISPLAY_HEIGHT
+end
+
+-- snowdrifts at these x positions, sitting on the ground
+function Map:addDrifts(xs)
+    self.drifts = {}
+    for _, x in ipairs(xs) do
+        self.drifts[#self.drifts + 1] = self:addPart(Snowdrift(x, self:groundY(x)))
+    end
+end
+
+-- the snowdrift at x, if any
+function Map:driftAt(x)
+    for _, d in ipairs(self.drifts or {}) do
+        if not d.scattered and d:contains(x) then return d end
+    end
+    return nil
+end
+
+-- sharks cruising by, and bubble vents at these x positions
+function Map:addReefLife(ventXs)
+    self.reefSharks = {self:addPart(ReefShark()), self:addPart(ReefShark())}
+    self.vents = {}
+    for _, x in ipairs(ventXs) do
+        self.vents[#self.vents + 1] = self:addPart(BubbleVent(x, self:groundY(x)))
+    end
+end
+
 -- Flattens destructible scenery within `radius` of (x, y). Only see-through
 -- tiles are affected, so the walls don't change. Returns how many tiles
 -- were destroyed.
@@ -98,6 +147,12 @@ function Map:blast(x, y, radius)
         end
     end
     if destroyed > 0 then self:markDirty() end
+    for _, d in ipairs(self.drifts or {}) do
+        if not d.scattered and math.abs(d.x - x) < radius + 20 and math.abs(d.y - y) < radius + 10 then
+            d.scattered = true
+            d:scatter()
+        end
+    end
     return destroyed
 end
 

@@ -124,3 +124,136 @@ SimTest.add("levels: swapping the level mid-game cleans up the old one", functio
     SimTest.expect(#playdate.timer.allTimers() <= timers, ("no timer leak: %d -> %d"):format(timers, #playdate.timer.allTimers()))
     SimTest.expect(game.player.onGround or game.player.position.x == PLAYER_START_X, "player back at the start")
 end)
+
+-- ------------------------------------------------------------------ snow
+
+local function onLevel(name)
+    local game = setup()
+    game:loadLevel(name)
+    game.sky:set("clear")
+    SimTest.waitFrames(30)   -- (reset counts as on the ground: let the player drop first)
+    SimTest.waitUntil(function() return game.player.onGround end, 200, "player lands in " .. name)
+    return game
+end
+
+-- puts the player at (x, y) without sweeping them through the terrain
+local function teleport(p, x, y)
+    p.position.x, p.position.y = x, y or 100
+    p.vx, p.vy = 0, 0
+    p.onGround = false
+    p:moveTo(p.position.x, p.position.y)
+end
+
+-- runs right for `frames`, lets go, and returns how far the player slid after letting go
+local function slideAfterRun(game, x, frames)
+    local p = game.player
+    teleport(p, x)
+    SimTest.waitUntil(function() return p.onGround end, 90, "landed")
+    SimTest.holdFor(H.RIGHT, frames)
+    local x0 = p.position.x
+    SimTest.waitFrames(45)
+    return p.position.x - x0
+end
+
+SimTest.add("snow: the level loads with its own ground, pines, snowmen and mountains", function()
+    local game = onLevel("snow")
+    SimTest.expectEq(Level.current.name, "snow", "snow level")
+    SimTest.expectEq(game.player.position.y, 220, "standing on the snow at the start")
+    SimTest.expectEq(#Map.current.drifts, 4, "snowdrifts")
+    game.sky:set("snow")
+    H.pinHelicopter(game)
+    SimTest.waitFrames(20)
+    SimTest.screenshot("123_snow")
+    teleport(game.player, 520, 120)   -- the log bridge over the crevasse
+    SimTest.waitFrames(40)
+    SimTest.screenshot("124_snow_bridge")
+    SimTest.expect(game.player.onGround and game.player.position.y == 180, "standing on the logs: " .. game.player.position.y)
+end)
+
+SimTest.add("snow: ice is slippery (slow to stop), snowdrifts slow you down", function()
+    local game = onLevel("snow")
+    local p = game.player
+    local snowSlide = slideAfterRun(game, 40, 12)
+    local iceSlide = slideAfterRun(game, 665, 12)
+    SimTest.print(("slide: snow %.1f, ice %.1f, ended at x %.1f"):format(snowSlide, iceSlide, p.position.x))
+    SimTest.expect(iceSlide > snowSlide * 3 and iceSlide > 25, ("slides on ice: %.1f px vs %.1f on snow"):format(iceSlide, snowSlide))
+    -- wading through the drift at x = 190
+    teleport(p, 130)
+    SimTest.waitUntil(function() return p.onGround end, 90, "landed")
+    local fastest, inside = 0, 0
+    SimTest.hold(H.RIGHT)
+    for _ = 1, 120 do
+        SimTest.waitFrames(1)
+        if Map.current:driftAt(p.position.x) then
+            inside += 1
+            if inside > 1 then fastest = math.max(fastest, math.abs(p.vx)) end   -- it bites from the next step
+        end
+        if p.position.x > 230 then break end
+    end
+    SimTest.release(H.RIGHT)
+    SimTest.expect(p.position.x > 230, "made it through the drift")
+    SimTest.expect(fastest > 0 and fastest <= Player.FOOTING.drift.maxRun, "slowed in the drift: " .. fastest)
+    -- a blast scatters it
+    Map.current:blast(190, 210, 26)
+    SimTest.expect(Map.current:driftAt(190) == nil, "drift blown away")
+end)
+
+-- ------------------------------------------------------------------ reef
+
+SimTest.add("reef: underwater with a sunken ship, sharks and bubbles", function()
+    local game = onLevel("reef")
+    SimTest.expectEq(Level.current.name, "reef", "reef level")
+    SimTest.expectEq(Level.current.jeeps, false, "no jeeps underwater")
+    local shark = Map.current.reefSharks[1]
+    shark.waitLeft = 1
+    SimTest.waitFrames(70)
+    SimTest.expect(shark.swimming, "a shark cruising by")
+    SimTest.expect(H.countClass(Bubble) > 0, "bubbles from the vents and the diver")
+    H.pinHelicopter(game)
+    SimTest.waitFrames(5)
+    SimTest.screenshot("125_reef")
+    -- the ship's deck is solid
+    teleport(game.player, 500, 120)
+    SimTest.waitUntil(function() return game.player.onGround end, 200, "lands on the deck")
+    SimTest.expectEq(game.player.position.y, 160, "standing on the deck")
+    SimTest.screenshot("126_reef_ship")
+end)
+
+SimTest.add("reef: swimming is floaty: slow sinking, A strokes upward, capped at the surface", function()
+    local game = onLevel("reef")
+    local p = game.player
+    -- sinking: much slower than falling
+    teleport(p, 100, 120)
+    p.onGround = false
+    SimTest.waitFrames(15)
+    SimTest.expect(p.vy <= Player.FOOTING.swim.maxFall, "slow sinking: " .. p.vy)
+    SimTest.waitUntil(function() return p.onGround end, 200, "settles on the sand")
+    -- one stroke from the sand
+    local y0 = p.position.y
+    SimTest.tap(H.A)
+    local top = y0
+    for _ = 1, 30 do
+        SimTest.waitFrames(1)
+        top = math.min(top, p.position.y)
+    end
+    SimTest.expect(y0 - top > 25, "a stroke lifts you: " .. (y0 - top))
+    -- keep stroking: up to the surface but not out of the water
+    for _ = 1, 25 do
+        SimTest.tap(H.A)
+        SimTest.waitFrames(6)
+    end
+    local headY = p.position.y - 30
+    SimTest.expect(headY >= Levels.REEF_SURFACE_Y and headY < Levels.REEF_SURFACE_Y + 20, "at the surface, head under: " .. headY)
+    SimTest.screenshot("127_reef_surface")
+end)
+
+SimTest.add("levels: wave 3 moves to the snowfield, wave 5 to the reef, wave 7 back to the jungle", function()
+    local game = setup()
+    for _, step in ipairs({{3, "snow"}, {5, "reef"}, {7, "jungle"}}) do
+        game.director.wave = step[1]
+        game:startWave()
+        SimTest.waitFrames(5)
+        SimTest.expectEq(Level.current.name, step[2], "wave " .. step[1])
+        SimTest.expect(game.sky.kind ~= "rain" or step[2] == "jungle", "weather suits the level")
+    end
+end)

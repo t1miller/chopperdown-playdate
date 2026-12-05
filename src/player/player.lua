@@ -33,6 +33,28 @@ local SPEED_OF_RUNNING <const> = 50          -- above this, a jump becomes a sup
 local MAX_RUN_VELOCITY <const> = 120
 local HEAD_BUMP_VELOCITY <const> = 100
 
+-- How the ground (or water) changes movement; see Player:footing.
+--   accel     multiplies RUN_VELOCITY      friction  slow-down when not running
+--   skid      speed kept when reversing    maxRun    top speed
+--   gravity   multiplies gravity           maxFall   terminal velocity
+--   airDrag   sideways slow-down in the air (or water)
+local FOOTING <const> = {
+    normal = {accel = 1, friction = GROUND_FRICTION, skid = TURN_SKID, maxRun = MAX_RUN_VELOCITY,
+              gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- slow to get going, slow to stop, and turning around barely brakes
+    ice = {accel = 0.3, friction = 0.985, skid = 0.97, maxRun = 135,
+           gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- wading through a snowdrift
+    drift = {accel = 0.6, friction = 0.6, skid = TURN_SKID, maxRun = 50,
+             gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- underwater: floaty, slow sinking, A swims upward
+    swim = {accel = 0.8, friction = 0.8, skid = 0.6, maxRun = 90,
+            gravity = 0.3, maxFall = 60, airDrag = 0.9, swim = true},
+}
+local SWIM_STROKE_VELOCITY <const> = 230   -- each press of A underwater
+local SWIM_STROKE_FRAMES <const> = 7       -- frames between strokes
+local BREATH_FRAMES <const> = 55           -- a bubble from the helmet this often underwater
+
 -- sprite
 local SPRITE_WIDTH <const> = 17
 local STAND_HEIGHT <const> = 30
@@ -143,6 +165,7 @@ end
 local STAGE_IMAGES <const> = buildStages(Assets.imagetable("images/player"))
 
 class("Player").extends(gfx.sprite)
+Player.FOOTING = FOOTING   -- for tests
 
 Player.STAGES = STAGES
 Player.STAGE_IMAGES = STAGE_IMAGES
@@ -178,6 +201,8 @@ function Player:reset()
     self.runFrame = 1
     self.coyote, self.jumpBuffer = 0, 0
     self.jumping, self.holdFrames = false, 0   -- in a jump that A can still extend
+    self.foot = FOOTING.normal
+    self.strokeWait, self.breath = 0, 0       -- underwater
     self.shownFrame, self.shownFlip = nil, nil
     self:setCrouching(false)
     self:updateImage()
@@ -194,7 +219,24 @@ end
 
 -- Called by Game each frame (not by the sprite system) so the gun can be
 -- positioned after the player has moved, without lagging a frame behind.
+-- what the player is standing on (or swimming in) this frame
+function Player:footing()
+    local level, map = Level.current, Map.current
+    local physics = level and level.physics
+    if not (physics and map) then return FOOTING.normal end
+    if physics.swim then return FOOTING.swim end
+    if self.onGround then
+        local x, y = self.position.x, self.position.y
+        if physics.ice and (physics.ice[map:tileAt(x - 5, y + 2)] or physics.ice[map:tileAt(x + 5, y + 2)]) then
+            return FOOTING.ice
+        end
+        if map:driftAt(x) then return FOOTING.drift end
+    end
+    return FOOTING.normal
+end
+
 function Player:step()
+    self.foot = self:footing()
     self:handleInput()
     self:applyPhysics()
     self:moveAndCollide()
@@ -203,6 +245,9 @@ end
 
 function Player:handleInput()
     local left, right = isPressed(kLeft), isPressed(kRight)
+    local foot = self.foot or FOOTING.normal
+    local accel = RUN_VELOCITY * foot.accel
+    self.steering = left or right
 
     if isPressed(kDown) and self.onGround then
         self:setCrouching(true)
@@ -213,16 +258,16 @@ function Player:handleInput()
         if left then
             self.facingLeft = true
             if self.onGround then
-                if self.vx > 0 then self.vx *= TURN_SKID end
-                self.vx = max(self.vx - RUN_VELOCITY, -MAX_VELOCITY)
+                if self.vx > 0 then self.vx *= foot.skid end
+                self.vx = max(self.vx - accel, -MAX_VELOCITY)
             else
                 self.vx -= AIR_RUN_VELOCITY   -- slower steering in the air
             end
         elseif right then
             self.facingLeft = false
             if self.onGround then
-                if self.vx < 0 then self.vx *= TURN_SKID end
-                self.vx = min(self.vx + RUN_VELOCITY, MAX_VELOCITY)
+                if self.vx < 0 then self.vx *= foot.skid end
+                self.vx = min(self.vx + accel, MAX_VELOCITY)
             else
                 self.vx += AIR_RUN_VELOCITY
             end
@@ -230,9 +275,14 @@ function Player:handleInput()
     end
 
     if self.onGround and (self.crouching or not (left or right)) then
-        self.vx *= GROUND_FRICTION
+        self.vx *= foot.friction
     elseif not self.onGround and not (left or right) then
-        self.vx *= AIR_DRAG
+        self.vx *= foot.airDrag
+    end
+
+    if foot.swim then
+        self:swim()
+        return
     end
 
     -- jumping: buffered presses, coyote time, and a height you control
@@ -257,8 +307,28 @@ function Player:handleInput()
     end
 end
 
+-- underwater: every press of A is a stroke upward (from the ground too),
+-- and the diver breathes out bubbles
+function Player:swim()
+    if self.strokeWait > 0 then self.strokeWait -= 1 end
+    if justPressed(kA) and self.strokeWait == 0 then
+        self.vy = min(self.vy, -SWIM_STROKE_VELOCITY)
+        self.strokeWait = SWIM_STROKE_FRAMES
+        self.onGround, self.jumping = false, false
+        Effects.bubble(self.position.x, self.position.y - STAND_HEIGHT, 1)
+    end
+    self.breath += 1
+    if self.breath >= BREATH_FRAMES then
+        self.breath = 0
+        local x = self.position.x + (self.facingLeft and -4 or 4)
+        Effects.bubble(x, self.position.y - STAND_HEIGHT + 4, 2)
+        Effects.bubble(x + 1, self.position.y - STAND_HEIGHT, 1)
+    end
+end
+
 function Player:applyPhysics()
-    local gravity = GRAVITY_STEP
+    local foot = self.foot or FOOTING.normal
+    local gravity = GRAVITY_STEP * foot.gravity
     if self.vy > 0 then
         gravity *= FALL_GRAVITY
     end
@@ -266,12 +336,12 @@ function Player:applyPhysics()
         gravity *= APEX_GRAVITY
     end
     self.vy += gravity
-    self.vx = clamp(self.vx, -MAX_RUN_VELOCITY, MAX_RUN_VELOCITY)
-    self.vy = clamp(self.vy, -MAX_JUMP_VELOCITY, MAX_FALL_VELOCITY)
+    self.vx = clamp(self.vx, -foot.maxRun, foot.maxRun)
+    self.vy = clamp(self.vy, -MAX_JUMP_VELOCITY, foot.maxFall)
 
     -- advance the run animation faster when moving quickly
     local speed = abs(self.vx)
-    if speed < 10 then
+    if speed < 10 and not self.steering then   -- (while steering, a slow start on ice still counts)
         self.vx = 0
         self.runFrame = 1
     else
@@ -282,6 +352,13 @@ function Player:applyPhysics()
     local pos = self.position
     pos.x += self.vx * DT
     pos.y += self.vy * DT
+
+    -- underwater: the surface is as high as you can swim
+    local surface = foot.swim and Level.current.physics.surfaceY
+    if surface and pos.y - STAND_HEIGHT < surface + 4 then
+        pos.y = surface + 4 + STAND_HEIGHT
+        if self.vy < 0 then self.vy = 0 end
+    end
 
     if pos.x < PLAYER_MIN_X then
         pos.x, self.vx = PLAYER_MIN_X, 0

@@ -438,3 +438,46 @@ end
 function Effects.splash(x, y)
     Splash(x, y)
 end
+
+-- ---------------------------------------------------------------- bubble
+
+local BUBBLE_IMAGES <const> = {}
+for r = 1, 3 do
+    local img = gfx.image.new(r * 2 + 3, r * 2 + 3, gfx.kColorClear)
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillCircleAtPoint(r + 1, r + 1, r)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawCircleAtPoint(r + 1, r + 1, r)
+        if r > 1 then gfx.drawPixel(r, r) end   -- a glint
+    gfx.popContext()
+    BUBBLE_IMAGES[r] = img
+end
+
+-- A bubble wobbling up until it reaches the surface (Level surfaceY).
+class("Bubble").extends(gfx.sprite)
+
+function Bubble:init(x, y, size)
+    Bubble.super.init(self, BUBBLE_IMAGES[size or rand(1, 3)])
+    self.baseX = x
+    self.frame = rand(0, 30)
+    self.speed = 0.6 + rand() * 0.6
+    self:moveTo(x, y)
+    self:setZIndex(Z.EFFECT)
+    self:add()
+end
+
+function Bubble:update()
+    self.frame += 1
+    local surface = Level.current and Level.current.physics and Level.current.physics.surfaceY or 0
+    local y = self.y - self.speed
+    if y <= surface or self.frame > 300 then
+        self:remove()
+        return
+    end
+    self:moveTo(self.baseX + math.floor(math.sin(self.frame / 6) * 2 + 0.5), y)
+end
+
+function Effects.bubble(x, y, size)
+    Bubble(x, y, size)
+end

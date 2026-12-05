@@ -2,6 +2,8 @@ import 'player/player'
 import 'map/map'
 import 'levels/levels'
 import 'levels/jungle'
+import 'levels/snow'
+import 'levels/reef'
 import 'map/crate'
 import 'helicopter/helicopter'
 import 'inventory'
@@ -244,7 +246,7 @@ function Game:updateJeeps(px, py)
     for i = #self.jeeps, 1, -1 do
         if self.jeeps[i].removed then table.remove(self.jeeps, i) else self.jeeps[i]:setTarget(px, py) end
     end
-    if self.director.wave >= JEEPS_FROM_WAVE and #self.jeeps == 0 then
+    if self.director.wave >= JEEPS_FROM_WAVE and #self.jeeps == 0 and Level.current.jeeps ~= false then
         self.jeepDelay -= 1
         if self.jeepDelay <= 0 then
             self.jeepDelay = rand(JEEP_GAP_MIN, JEEP_GAP_MAX)

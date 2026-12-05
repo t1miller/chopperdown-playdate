@@ -11,7 +11,7 @@ local VISIBLE_ROWS <const> = 13
 local VALUE_X <const> = 230
 
 local SPAWNS <const> = {"hover", "strafe", "bomber", "sniper", "scout", "boss", "paratrooper", "jeep"}
-local SKIES <const> = {"auto", "clear", "rain", "night"}
+local SKIES <const> = {"auto", "clear", "rain", "snow", "night"}
 local SPEEDS <const> = {"0.5x", "1x", "1.7x"}
 local CRANK <const> = {"real", "docked"}
 
@@ -55,6 +55,7 @@ function DebugPanel:init()
         {label = "Show FPS", toggle = "showFPS"},
         {label = "Show hitboxes", toggle = "showHitboxes"},
         {label = "Show stats", toggle = "showStats"},
+        {label = "Level", choices = Director.LEVELS, index = 1, action = function(v) Debug.setLevel(v) end, done = "level loaded"},
         {label = "Sky", choices = SKIES, index = 1, onChange = function(v) Debug.setSky(v) end},
         {section = "TIME, CRANK AND SAVE"},
         {label = "Game speed", choices = SPEEDS, index = 2, onChange = function(v) Debug.setSpeed(v) end},

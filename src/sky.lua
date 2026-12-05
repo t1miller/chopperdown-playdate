@@ -46,6 +46,50 @@ function RainOverlay:draw()
     end
 end
 
+-- ------------------------------------------------------------------ snow
+
+local FLAKES <const> = 40
+
+-- big soft flakes drifting down, swaying
+class("SnowOverlay").extends(gfx.sprite)
+
+function SnowOverlay:init()
+    SnowOverlay.super.init(self)
+    self.flakes = {}
+    for i = 1, FLAKES do
+        self.flakes[i] = {x = rand(0, DISPLAY_WIDTH), y = rand(-10, DISPLAY_HEIGHT), speed = 0.6 + rand() * 1.0,
+                          phase = rand() * 6, size = rand(1, 2)}
+    end
+    self.frame = 0
+    self:setIgnoresDrawOffset(true)
+    self:setCenter(0, 0)
+    self:setSize(DISPLAY_WIDTH, DISPLAY_HEIGHT - Hud.HEIGHT)
+    self:moveTo(0, 0)
+    self:setZIndex(Z.WEATHER)
+    self:add()
+end
+
+function SnowOverlay:update()
+    self.frame += 1
+    for _, f in ipairs(self.flakes) do
+        f.y += f.speed
+        f.x += math.sin(self.frame / 25 + f.phase) * 0.5 - 0.15
+        if f.y > self.height then f.y, f.x = rand(-10, 0), rand(0, DISPLAY_WIDTH + 30) end
+        if f.x < -4 then f.x = DISPLAY_WIDTH end
+    end
+    self:markDirty()
+end
+
+function SnowOverlay:draw()
+    for _, f in ipairs(self.flakes) do
+        -- a white flake with a dark rim, so it shows on snow and sky alike
+        gfx.setColor(gfx.kColorBlack)
+        gfx.fillRect(f.x - 1, f.y - 1, f.size + 2, f.size + 2)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillRect(f.x, f.y, f.size, f.size)
+    end
+end
+
 -- ----------------------------------------------------------------- night
 
 local LIGHT_SPREAD <const> = 46    -- half-width of a searchlight where it hits the ground
@@ -147,6 +191,8 @@ function Sky:set(kind)
     self.lamps = {}
     if kind == "rain" then
         self.overlay = RainOverlay()
+    elseif kind == "snow" then
+        self.overlay = SnowOverlay()
     elseif kind == "night" then
         self.overlay = NightOverlay()
     end

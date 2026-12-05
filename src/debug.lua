@@ -15,7 +15,7 @@ Debug = {
     showFPS = false,
     showHitboxes = false,
     showStats = false,
-    sky = "auto",             -- or force clear / rain / night
+    sky = "auto",             -- or force clear / rain / snow / night
     speed = "1x",
     game = nil,               ---@type Game? set by Game
     overlay = nil,
@@ -99,14 +99,22 @@ end
 function Debug.setSky(kind)
     Debug.sky = kind
     local g = Debug.game
-    if g then g.sky:set(kind == "auto" and g.director:sky() or kind) end
+    if g then g.sky:set(kind == "auto" and g.director:sky(Level.current.skies) or kind) end
+end
+
+-- jumps to a level now (the next level change follows the wave as usual)
+function Debug.setLevel(name)
+    local g = assert(Debug.game)
+    g:loadLevel(name)
+    g.sky:set(Debug.sky == "auto" and g.director:sky(Level.current.skies) or Debug.sky)
 end
 
 function Debug.setWave(n)
     local g = assert(Debug.game)
     g.director.wave = n
     g.director.waveKills = 0
-    g.sky:set(Debug.sky == "auto" and g.director:sky() or Debug.sky)
+    if g.director:level() ~= g.levelName then g:loadLevel(g.director:level()) end
+    g.sky:set(Debug.sky == "auto" and g.director:sky(Level.current.skies) or Debug.sky)
 end
 
 function Debug.giveAllWeapons()
