@@ -1,0 +1,218 @@
+import 'enemies/jeep'
+import 'crank'
+import 'settings'
+import 'effects'
+
+local gfx <const> = playdate.graphics
+local abs <const>, rand <const> = math.abs, math.random
+local isPressed <const>, justPressed <const> = playdate.buttonIsPressed, playdate.buttonJustPressed
+
+local W <const>, H <const>, BODY_TOP <const>, STEP_UP <const> = Jeep.WIDTH, Jeep.HEIGHT, Jeep.BODY_TOP, Jeep.STEP_UP
+local GRAVITY <const> = 0.5
+local THROTTLE <const> = 0.25         -- px/frame of speed per degree/frame of cranking
+local ACCEL <const> = 0.15            -- how quickly the speed follows the crank
+local BOARD_DEGREES <const> = 30      -- crank this much while touching it to get in
+local PARKED_FRAMES <const> = 20 * 30 -- an empty jeep stays this long
+local FUEL_FRAMES <const> = 30 * 30   -- then it runs dry under you
+local RAM_SPEED <const> = 2.5         -- faster than this, it runs enemies over
+local RAM_DAMAGE <const> = 40
+local SEAT_X <const>, SEAT_Y <const> = -3, -5   -- player's feet, from the jeep's ground point
+local HOP_OUT_VY <const> = -260
+
+-- What's left of the general's jeep (Settings "jeepRide"). Walk up to it
+-- and crank to climb in. Crank forward (clockwise) to drive the way it
+-- faces, backward to reverse; how fast you crank is the throttle. Left and
+-- right turn it around, A hops out. Runs enemies over, and runs out of
+-- fuel after a while.
+class("RideJeep").extends(gfx.sprite)
+
+function RideJeep.enabled()
+    return Settings.on("jeepRide")
+end
+
+function RideJeep:init(x, y, facingLeft)
+    RideJeep.super.init(self)
+    self.tag = "ridejeep"
+    self.clearsOnLevelChange = true
+    self.facingLeft = facingLeft
+    self.speed, self.vy = 0, 0
+    self.frame = 0
+    self.wheel = 0
+    self.boarding = 0
+    self.state = "parked"     -- "parked", "driven" or "gone"
+    self.lifeLeft = PARKED_FRAMES
+    self.fuel = FUEL_FRAMES
+    self.hinted = false
+    self:setImage(Jeep.EMPTY_IMAGES[1], facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped)
+    self:setCenter(0.5, 1)
+    self:setCollideRect(4, H - BODY_TOP, W - 8, BODY_TOP)
+    self:setZIndex(Z.PLAYER - 1)
+    self:moveTo(x, y)
+    self:add()
+    self.fuelMeter = Meter("FUEL")
+    self.fuelMeter:hide()
+end
+
+function RideJeep:touchingPlayer()
+    for _, s in ipairs(self:overlappingSprites()) do
+        if s.tag == "player" then return s --[[@as Player]] end
+    end
+end
+
+function RideJeep:update()
+    self.frame += 1
+    if self.state == "driven" then return end   -- carry() drives it, from the player's step
+
+    -- parked: settle on the ground, smoke, wait for the player
+    self:fall()
+    if self.frame % 11 == 0 then Effects.smoke(self.x + rand(-8, 8), self.y - BODY_TOP, 2, 4) end
+    self.lifeLeft -= 1
+    if self.lifeLeft <= 0 then self:destroy() return end
+    if self.lifeLeft < 60 then self:setVisible(self.lifeLeft % 6 >= 3) end
+
+    local player = self:touchingPlayer()
+    if player and not player.vehicle and not Crank.docked then
+        if not self.hinted then
+            self.hinted = true
+            Popup(self.x, self.y - H - 10, {"CRANK TO DRIVE"})
+        end
+        self.boarding += abs(Crank.change)
+        if self.boarding >= BOARD_DEGREES then self:board(player) end
+    else
+        self.boarding = 0
+    end
+end
+
+function RideJeep:board(player)
+    self.state = "driven"
+    self.boarding = 0
+    self:setVisible(true)
+    player:climbOut()
+    player.vehicle = self
+    player.vx, player.vy = 0, 0
+    player:setZIndex(Z.PLAYER - 2)   -- sits down behind the bodywork
+end
+
+-- gravity and the ground; returns true when on the ground
+function RideJeep:fall()
+    self.vy += GRAVITY
+    local _, _, collisions, count = self:moveWithCollisions(self.x, self.y + self.vy)
+    local onGround = false
+    for i = 1, count do
+        local c = collisions[i]
+        if c.other.tag == "wall" and c.normal.y ~= 0 then
+            self.vy = 0
+            onGround = c.normal.y < 0 or onGround
+        end
+    end
+    if self.y > DISPLAY_HEIGHT + H then self:destroy() end
+    return onGround
+end
+
+-- Called from Player:step while the player is in it: drives, then sits
+-- the player in the seat.
+function RideJeep:carry(player)
+    if justPressed(playdate.kButtonA) or self.fuel <= 0 or self.state == "gone" then
+        if self.fuel <= 0 then Popup(self.x, self.y - H - 10, {"OUT OF GAS"}) end
+        self:hopOut(player)
+        return
+    end
+    self.fuel -= 1
+
+    -- left/right turn it around (only when nearly stopped)
+    if abs(self.speed) < 1 then
+        if isPressed(playdate.kButtonLeft) then self.facingLeft = true end
+        if isPressed(playdate.kButtonRight) then self.facingLeft = false end
+    end
+    local dir = self.facingLeft and -1 or 1
+    local top = Settings.get("jeepSpeed")
+    local target = Crank.docked and 0 or clamp(Crank.change * THROTTLE, -top, top)
+    self.speed += (target - self.speed) * ACCEL
+
+    -- drive: up steps, but never off into a void like the pit
+    local move = self.speed * dir
+    local heading = move >= 0 and 1 or -1
+    if abs(move) > 0.1 and not Jeep.groundAhead(self --[[@as any]], heading) then
+        move, self.speed = 0, 0
+    end
+    local x0 = self.x
+    local _, _, collisions, count = self:moveWithCollisions(self.x + move, self.y)
+    for i = 1, count do
+        if collisions[i].other.tag ~= "wall" then self:runOver(collisions[i].other) end
+    end
+    if abs(move) > 0.5 and abs(self.x - x0) < abs(move) * 0.5 then
+        if not Jeep.blockedAt(self --[[@as any]], self.x + heading * 6, self.y - STEP_UP) then
+            self:moveTo(self.x + heading * 4, self.y - STEP_UP + 1)   -- up the step
+        else
+            self.speed = 0
+        end
+    end
+    local minX, maxX = W / 2, WORLD_MAX_X - W / 2
+    if self.x < minX or self.x > maxX then self:moveTo(clamp(self.x, minX, maxX), self.y) end
+    self:fall()
+    if self.state == "gone" then
+        self:hopOut(player)
+        return
+    end
+
+    -- wheels turn with the speed; exhaust when you gun it
+    self.wheel += abs(self.speed) / 4
+    local flip = self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped
+    self:setImage(Jeep.EMPTY_IMAGES[math.floor(self.wheel) % 2 + 1], flip)
+    if abs(target) > 2 and self.frame % 4 == 0 then
+        Effects.smoke(self.x - heading * W / 2, self.y - 6, 1, 4)
+    end
+    self.fuelMeter:show(self.x, self.y - H - 26, self.fuel / FUEL_FRAMES, self.fuel < 5 * 30)
+
+    -- the player rides in the seat
+    player.facingLeft = self.facingLeft
+    player.position.x, player.position.y = self.x + SEAT_X * dir, self.y + SEAT_Y
+    player.vx, player.vy = 0, 0
+    player.onGround = true
+    player:setCrouching(true)        -- the crouch frame reads as sitting
+    player:moveTo(player.position.x, player.position.y)
+end
+
+-- anything on foot in the way gets run over
+function RideJeep:runOver(other)
+    if abs(self.speed) < RAM_SPEED then return end
+    local tag = other.tag
+    if (tag == "soldier" or tag == "jeep" or tag == "gunner") and other.isAlive and other:isAlive() then
+        other:hit({ammo = {damage = RAM_DAMAGE}})
+        Effects.shake(6, 3)
+    end
+end
+
+function RideJeep:hopOut(player)
+    player.vehicle = nil
+    player:setZIndex(Z.PLAYER)
+    player:setCrouching(false)
+    player.vy, player.vx = HOP_OUT_VY, 0
+    player.onGround = false
+    player.position.y = self.y - BODY_TOP - 2
+    self.fuelMeter:hide()
+    if self.state ~= "gone" then
+        self.state = "parked"
+        self.speed = 0
+        self.lifeLeft = math.min(self.lifeLeft, 5 * 30)
+        if self.fuel <= 0 then self.lifeLeft = 60 end
+    end
+end
+
+-- the level changed under it: drop the player where they are
+function RideJeep:eject()
+    local player = Player.current
+    if player and player.vehicle == self then self:hopOut(player) end
+    self:destroy()
+end
+
+function RideJeep:destroy()
+    self.state = "gone"
+    self.fuelMeter:remove()
+    self:remove()
+end
+
+function RideJeep:collisionResponse(other)
+    if other.tag == "wall" then return gfx.sprite.kCollisionTypeSlide end
+    return gfx.sprite.kCollisionTypeOverlap
+end

@@ -5,6 +5,7 @@ import 'ammo/railshot'
 import 'library/AnimatedSprite'
 import 'crank'
 import 'effects'
+import 'settings'
 
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const>, floor <const> = math.cos, math.sin, math.rad, math.floor
@@ -17,6 +18,12 @@ local AIM_LINE_LENGTH <const> = 130
 local LOB_AIM_DROP <const> = 30        -- lobs aim this far below the target's top
 local CHARGE_DEGREES <const> = 720     -- two full crank turns = full charge
 local MAX_EXTRA_DAMAGE <const> = 1     -- full charge doubles the damage
+-- gatling (machine gun with the crank out): the crank spins the barrels
+local GATLING_HEAT <const> = 1 / 60    -- heat per frame spun too fast (2 s to jam)
+local GATLING_COOL <const> = 1 / 45    -- cooling per frame otherwise
+local GATLING_JAM_FRAMES <const> = 45  -- jammed this long after overheating
+local GATLING_MAX_PER_FRAME <const> = 2
+local GATLING_SPREAD <const> = 3       -- degrees of jitter
 
 -- The gun the player holds. It auto-aims at the nearest enemy and fires
 -- while B is held, as fast as the gun's reloadTime allows.
@@ -25,6 +32,11 @@ local MAX_EXTRA_DAMAGE <const> = 1     -- full charge doubles the damage
 -- points instead, with a dotted aim line. Chargeable ones (gun.chargeable)
 -- work differently: hold B to lock the aim, crank to charge, release B to
 -- fire a stronger shot. With the crank docked everything auto-aims.
+--
+-- Gatling (Settings "gatling", guns with gatling = true): with the crank
+-- out the crank spins the barrels; each Settings.gatlingDegreesPerShot of
+-- turning fires a round. Spinning faster than gatlingOverheat heats it up
+-- until it jams. The reload bar shows the heat.
 class("AnimatedGun").extends(AnimatedSprite)
 
 function AnimatedGun:init(gun)
@@ -42,6 +54,7 @@ function AnimatedGun:init(gun)
     self.targetX, self.targetY = 0, 0
     self.charging = false
     self.charge = 0
+    self.heat, self.jamLeft, self.spinShots, self.spin = 0, 0, 0, 0
     self.aimLine = AimLine(Z.EFFECT)
     self.aimLine:hide()
 
@@ -78,6 +91,51 @@ end
 
 function AnimatedGun:chargeable()
     return self.gun.chargeable and not Crank.docked
+end
+
+function AnimatedGun:gatling()
+    return self.gun.gatling and not Crank.docked and Settings.on("gatling")
+end
+
+-- the crank spins the barrels: rounds come out as fast as it turns
+function AnimatedGun:updateGatling()
+    local turned = math.abs(Crank.change)
+    self.spin = self.spin * 0.7 + turned * 0.3   -- smoothed, so one jerk doesn't jam it
+    if self.jamLeft > 0 then
+        self.jamLeft -= 1
+        self.heat = self.jamLeft / GATLING_JAM_FRAMES
+        if self.jamLeft % 5 == 0 then Effects.smoke(self:muzzle()) end
+        return
+    end
+    local limit = Settings.get("gatlingOverheat")
+    if limit ~= "never" and self.spin > limit then
+        self.heat += GATLING_HEAT
+    else
+        self.heat = math.max(0, self.heat - GATLING_COOL)
+    end
+    if self.heat >= 1 then
+        self.heat, self.jamLeft, self.spinShots = 1, GATLING_JAM_FRAMES, 0
+        local mx, my = self:muzzle()
+        Popup(mx, my - 20, {"JAMMED!"})
+        Effects.smoke(mx, my, 4, 8)
+        return
+    end
+    if self.heat > 0.6 and self.spin > 0 and Crank.change ~= 0 and (now() // 100) % 2 == 0 then
+        Effects.smoke(self:muzzle())   -- running hot
+    end
+
+    if Settings.get("gatling") == "crank+B" and not self.triggerHeld then
+        self.spinShots = 0
+        return
+    end
+    self.spinShots = math.min(self.spinShots + turned / Settings.get("gatlingDegreesPerShot"), GATLING_MAX_PER_FRAME)
+    while self.spinShots >= 1 do
+        self.spinShots -= 1
+        self:fire(0, (math.random() * 2 - 1) * GATLING_SPREAD)
+        -- fire() schedules the next shot a reload later; the crank sets the
+        -- pace here, so don't let that pile up (it'd block B when docked)
+        self.lastShotMS = now()
+    end
 end
 
 function AnimatedGun:update()
@@ -117,7 +175,9 @@ function AnimatedGun:update()
         self.aimLine:hide()
     end
 
-    if self:chargeable() or self.charging then
+    if self:gatling() then
+        self:updateGatling()
+    elseif self:chargeable() or self.charging then
         self:updateCharge()
     elseif self.triggerHeld and self:canFire() then
         self:fire()
@@ -167,8 +227,9 @@ function AnimatedGun:setOutOfAmmoCallback(callback)
     self.onOutOfAmmo = callback
 end
 
--- charge: 0..1 from cranking (chargeable guns); scales the damage
-function AnimatedGun:fire(charge)
+-- charge: 0..1 from cranking (chargeable guns); scales the damage.
+-- jitter: degrees added to this shot's angle (the gatling's spray)
+function AnimatedGun:fire(charge, jitter)
     -- while the trigger is held, schedule from the previous shot so the
     -- fire rate doesn't drift down to the frame rate
     local t = now()
@@ -180,7 +241,7 @@ function AnimatedGun:fire(charge)
 
     self:showPose("fire")
     local mx, my = self:muzzle()
-    self:spawnShot(mx, my, self.angle, charge or 0)
+    self:spawnShot(mx, my, self.angle + (jitter or 0), charge or 0)
     Sfx.gun(self.gun.sound)
 
     local gun = self.gun
@@ -221,6 +282,9 @@ end
 -- 0 when ready to fire, otherwise percent of the reload completed (while
 -- charging: how charged it is)
 function AnimatedGun:getReloadProgress()
+    if self:gatling() then
+        return self.heat * 100   -- the gatling shows its heat instead
+    end
     if self.charging then
         return math.max(self.charge * 100, 1)
     end

@@ -190,4 +190,5 @@ end
 function Debug.resetSave()
     Save.reset()
     if Debug.game and Debug.game.band then Debug.game.band:setMembers(0) end
+    Settings.reload()
 end

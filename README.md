@@ -24,7 +24,25 @@ The system menu has **sound** (off, music or all; music only by default), **debu
 - **Display:** FPS counter, collision hitboxes, a stats line (sprites, memory, wave, enemies), force a sky
 - **Time, crank and save:** game speed (0.5x, 1x, 1.7x), freeze enemies, treat the crank as docked, unlock everything, reset save data, restart the run
 
+- **Crank settings (saved):** the crank experiments below, each switchable, with its tuning values
+
 The panel takes the menu slot "restart" used to have (the menu fits three items). Set `DEBUG_PANEL = false` in `src/utils.lua` for a release build to get "restart" back.
+
+### Crank experiments
+
+Prototypes for new crank mechanics, switched and tuned under **CRANK SETTINGS** at the bottom of the debug panel (saved between launches; defined in `src/settings.lua`). With the crank docked every one of them is off and the game plays as before.
+
+| Setting | What the crank does | Tuning |
+| --- | --- | --- |
+| Gatling machine gun | Turning fires the machine gun: one round per N degrees, so crank speed is fire rate. Spin too fast for too long and it jams; the reload bar shows the heat. `crank+B` also needs B held. | degrees per shot, overheat speed |
+| Steer rockets | Rockets in flight turn toward where the crank points. `all` steers grenades and a-bombs too. | turn rate |
+| Harpoon tug-of-war | A harpooned helicopter stays up and fights. Crank forward to reel it in between pulls; during a pull ("IT'S PULLING!", LINE meter), let line out by cranking back, or reeling snaps the line and it escapes. | helicopter strength |
+| Dig in | Hold ↓ and crank backward to sink into a foxhole (default 8 px, about half your width). You take less damage and a smaller target; moving or jumping climbs out. | depth, damage taken |
+| Ride the wrecked jeep | A destroyed jeep stays behind. Walk into it and crank to climb in: crank forward to drive the way it faces, backward to reverse, faster cranking = more throttle. ←/→ turn it around when stopped, Ⓐ hops out. Runs over soldiers and jeeps; runs out of gas. | top speed |
+| Air-raid siren crate | A new crate. Picking it up plants a siren; stand by it and crank steadily (it wails, pitch rising with speed) to call in a jet that bombs everything on screen. | seconds of cranking |
+| Steer crate chutes | Turning the crank drifts falling crates left or right. | strength |
+| Night flashlight | At night the crank aims a flashlight. Helicopters outside the beam take reduced damage; `dark` makes the night much darker and hides helicopters except in a beam (theirs or yours). | unlit damage, cone width |
+| Hotwire wrecks | Crank fast next to a wreck to start it, then fly it: the d-pad flies, your gun fires from the door, Ⓐ bails out. `boss` makes only the boss leave a flyable wreck. | flight time |
 
 ## How a run goes
 
@@ -76,6 +94,7 @@ tests/run_all.sh          # type check, unit tests (seconds), then the Simulator
 tests/run_typecheck.sh    # LuaLS type check (.luarc.json, Playdate type stubs, types/)
 tests/run_unit_tests.sh   # plain Lua 5.4, no Simulator
 SIM_TEST_FILTER=boss tests/run_sim_tests.sh   # only Simulator tests whose name contains "boss"
+SIM_BUNDLE_ID=com.example.mine tests/run_sim_tests.sh   # run beside another checkout's tests
 tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 ```
 
@@ -98,11 +117,13 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/progress.lua` | Stats between runs, unlocks, modifiers, daily seed |
 | `src/rng.lua` | Seedable random numbers (daily challenge) |
 | `src/crank.lua` | Crank input, read once per frame |
+| `src/settings.lua` | Crank experiment switches and tuning (debug panel, saved) |
+| `src/vehicles/` | The rideable jeep and the hotwired helicopter |
 | `src/sky.lua` | Dusk, rain and night overlays |
 | `src/effects.lua` | Impacts, blasts, smoke, pop-ups, banners, aim lines, shake |
 | `src/helicopter/` | Helicopter kinds, attack patterns, bombs, crash, explosion, wrecks, pilot |
 | `src/enemies/` | Paratroopers and the boss |
 | `src/gun/` | Player gun and the helicopter's minigun |
-| `src/ammo/` | Bullets, projectiles and the harpoon |
-| `src/map/` | Tilemap, crates, toucans |
+| `src/ammo/` | Bullets, projectiles, the harpoon and its tug-of-war |
+| `src/map/` | Tilemap, crates, toucans, the air-raid siren |
 | `src/ui/` | HUD strip and the game-over/loadout screen |

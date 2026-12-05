@@ -119,6 +119,7 @@ end)
 SimTest.add("crank: cranking reels a harpooned helicopter down faster", function()
     local function fallFrames(reel)
         local game, heli = setup()
+        Settings.set("tug", "off")   -- the reel without the tug-of-war (see crank_simtest)
         heli:moveTo(heli.x, -10)
         H.equip(game, "SPEAR")
         H.crank(0, 0)             -- aim up

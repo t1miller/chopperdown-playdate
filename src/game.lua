@@ -20,6 +20,10 @@ import 'crank'
 import 'enemies/paratrooper'
 import 'enemies/boss'
 import 'enemies/jeep'
+import 'settings'
+import 'vehicles/ridejeep'
+import 'vehicles/hotwire'
+import 'map/siren'
 import 'debug'
 import 'ui/debugpanel'
 
@@ -145,7 +149,13 @@ function Game:newGame(seed)
     self.player = Player()
     if self.modifier.maxHealth then self.player:setMaxHealth(self.modifier.maxHealth) end
     self.player.onPickup = function(crate)
-        self.inventory:addItem(crate.itemName, self.player)
+        if crate.itemName == "SIREN" then
+            -- planted right here; crank it to call in an airstrike
+            local p = self.player.position
+            SirenPost(p.x + (self.player.facingLeft and -14 or 14), p.y, function() Airstrike(self) end)
+        else
+            self.inventory:addItem(crate.itemName, self.player)
+        end
         Sfx.pickup()
         crate:pickUp()
     end
@@ -239,6 +249,8 @@ function Game:spawnJeep(side)
     jeep.onKilled = function(j)
         local _, lines = self.score:kill("jeep", {})
         Popup(j.x, j.y - 40, lines)
+        -- what's left of it can be driven (Settings "jeepRide")
+        if RideJeep.enabled() then RideJeep(j.x, j.y, j.facingLeft) end
     end
     jeep.onGunnerKilled = function(g)
         local _, lines = self.score:kill("gunner", {})
@@ -348,13 +360,17 @@ end
 -- Swaps in another level mid-game: the terrain changes, so everything
 -- standing on it goes (crates, wrecks, ground troops); helicopters stay.
 function Game:loadLevel(name)
+    if self.player.vehicle then self.player.vehicle:eject() end
     self.map:destroy()
     for _, s in ipairs(self.soldiers) do s:destroy() end
     self.soldiers = {}
     for _, j in ipairs(self.jeeps) do j:destroy() end
     self.jeeps = {}
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        if s.tag == "crate" or (s --[[@as Wreck]]).isWreck then s:remove() end
+        local prop = s --[[@as any]]   -- wrecks, siren posts, rideable jeeps...
+        if s.tag == "crate" or prop.isWreck or prop.clearsOnLevelChange then
+            if prop.destroy then prop:destroy() else s:remove() end
+        end
     end
     self.levelName = name
     self.map = Map(Levels[name])
@@ -447,7 +463,7 @@ function Game:update()
 
     -- the ground under the player: searchlights aim there (steady while jumping)
     if player.onGround or not self.groundY then self.groundY = py end
-    self.sky:update(self.helicopters, px, self.groundY)
+    self.sky:update(self.helicopters, px, self.groundY, self.gun.x, self.gun.y)
     self:updateCamera(px)
     self.band:update()
     self.hud:show{
@@ -477,6 +493,7 @@ end
 
 function Game:gameOver()
     self.playing = false
+    if self.player.vehicle then self.player.vehicle:eject() end
     for _, heli in ipairs(self.helicopters) do heli:destroy() end
     self.helicopters = {}
     for _, s in ipairs(self.soldiers) do s:destroy() end

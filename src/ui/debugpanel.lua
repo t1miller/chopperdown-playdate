@@ -1,4 +1,5 @@
 import 'debug'
+import 'settings'
 
 local gfx <const> = playdate.graphics
 
@@ -21,6 +22,7 @@ local function crateItems()
         if name ~= "MACHINE_GUN" then items[#items + 1] = name end
     end
     for name in pairs(PERK_NAMES) do items[#items + 1] = name end
+    items[#items + 1] = "SIREN"   -- the air-raid siren (a crank experiment)
     table.sort(items)
     return items
 end
@@ -30,7 +32,8 @@ end
 -- "debug" system menu item; Game.frame pauses the game while it's open.
 --
 -- Row kinds: toggle (a Debug flag), choice (left/right through a list;
--- applied right away with onChange, or run with A via action), action (A).
+-- applied right away with onChange, or run with A via action), action (A),
+-- setting (a saved crank setting from Settings.DEFS; left/right or A).
 class("DebugPanel").extends()
 
 function DebugPanel:init()
@@ -68,7 +71,11 @@ function DebugPanel:init()
         {label = "Unlock everything", action = Debug.unlockAll, done = "everything unlocked"},
         {label = "Reset save data", action = Debug.resetSave, confirm = true, done = "save data reset"},
         {label = "Restart run", action = function() Debug.game:newGame() end, close = true},
+        {section = "CRANK SETTINGS (saved)"},
     }
+    for _, def in ipairs(Settings.DEFS) do
+        self.rows[#self.rows + 1] = {label = def.label, setting = def}
+    end
     self.inputHandler = {
         upButtonDown = function() self:move(-1) end,
         downButtonDown = function() self:move(1) end,
@@ -128,6 +135,13 @@ function DebugPanel:change(d)
     local r = self:row()
     if r.toggle then
         Debug[r.toggle] = not Debug[r.toggle]
+    elseif r.setting then
+        local def = r.setting
+        local i = 1
+        for j, c in ipairs(def.choices) do
+            if c == Settings.get(def.key) then i = j end
+        end
+        Settings.set(def.key, def.choices[(i - 1 + d) % #def.choices + 1])
     elseif r.number then
         r.onChange(math.max(r.min or 1, r.get() + d))
     elseif r.choices then
@@ -138,7 +152,7 @@ end
 
 function DebugPanel:activate()
     local r = self:row()
-    if r.toggle then
+    if r.toggle or r.setting then
         self:change(1)
     elseif r.action then
         if r.confirm and self.confirming ~= r then
@@ -156,6 +170,7 @@ end
 local function valueText(r)
     if r.toggle then return Debug[r.toggle] and "[ON ]" or "[off]" end
     if r.number then return "< " .. r.get() .. " >" end
+    if r.setting then return "< " .. Settings.format(r.setting, Settings.get(r.setting.key)) .. " >" end
     if r.choices then
         return "< " .. r.choices[r.index] .. " >" .. (r.action and "  (A)" or "")
     end

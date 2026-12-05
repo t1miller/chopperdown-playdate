@@ -1,4 +1,5 @@
 import 'crank'
+import 'ammo/tug'
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
 local min <const>, max <const>, abs <const> = math.min, math.max, math.abs
@@ -61,8 +62,18 @@ function Spear:update()
             return
         end
         self:moveTo(heli.x + self.hookX, heli.y + self.hookY)
-        -- crank to reel it in faster
-        if heli.reel and Crank.change ~= 0 then
+        if self.tug then
+            -- still fighting on the line (tug-of-war)
+            local result = self.tug:update()
+            if result == "snapped" then
+                self.tug = nil
+                self:destroy()
+                return
+            elseif result ~= "tugging" then
+                self.tug = nil
+            end
+        elseif heli.reel and Crank.change ~= 0 then
+            -- crank to reel it in faster
             heli:reel(math.abs(Crank.change) / REEL_DEGREES)
         end
     else
@@ -74,6 +85,14 @@ function Spear:update()
             elseif other.tag == "boss" then
                 self:destroy()   -- glances off the armour
                 return
+            elseif other.tag == "helicopter" and Tug.enabled() and other.hook and not other.hooked
+                    and other.phase ~= "crash" and not other.exploded then
+                -- hooked but still flying: a tug-of-war on the line
+                self.hookedHelicopter = other
+                self.hookX, self.hookY = self.x - other.x, self.y - other.y
+                self:clearCollideRect()
+                self.tug = Tug(self, other)
+                break
             elseif other.tag == "helicopter" and other:takeDown("harpoon") then
                 self.hookedHelicopter = other
                 self.hookX, self.hookY = self.x - other.x, self.y - other.y
@@ -95,6 +114,11 @@ function Spear:update()
 end
 
 function Spear:destroy()
+    if self.tug then
+        self.tug:finish()
+        self.tug.heli:unhook(true)
+        self.tug = nil
+    end
     self.rope:remove()
     self:remove()
 end

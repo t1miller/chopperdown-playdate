@@ -18,7 +18,7 @@ REPO=$(pwd)
 SDK=${PLAYDATE_SDK_PATH:-$HOME/Developer/PlaydateSDK}
 PDC="$SDK/bin/pdc"
 SIM="$SDK/bin/Playdate Simulator.app/Contents/MacOS/Playdate Simulator"
-BUNDLE_ID="com.trent.chopperdown.simtest"
+BUNDLE_ID=${SIM_BUNDLE_ID:-com.trent.chopperdown.simtest}   # override to run beside another checkout
 DATA_DIR="$SDK/Disk/Data/$BUNDLE_ID"
 TIMEOUT_SECONDS=${SIM_TEST_TIMEOUT:-300}
 

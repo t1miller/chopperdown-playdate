@@ -1,5 +1,8 @@
 import 'player/blood'
 import 'perk_types'
+import 'crank'
+import 'settings'
+import 'effects'
 
 local gfx <const> = playdate.graphics
 local Point <const> = playdate.geometry.point
@@ -62,6 +65,9 @@ local SPRITE_WIDTH <const> = 17
 local STAND_HEIGHT <const> = 30
 local CROUCH_HEIGHT <const> = 22
 local MAX_HEALTH <const> = 100
+
+-- digging in (Settings "dig"): hold down and crank backward
+local DIG_DEGREES <const> = 360       -- one turn back digs all the way down
 
 -- frames in images/player
 local STAND <const>, JUMP <const>, CROUCH <const> = 1, 5, 6   -- 2-4 are run frames
@@ -166,6 +172,41 @@ end
 
 local STAGE_IMAGES <const> = buildStages(Assets.imagetable("images/player"))
 
+-- ------------------------------------------------------------ foxhole
+
+-- The dirt thrown up around a dug-in player: covers their sunken feet.
+class("DirtMound").extends(gfx.sprite)
+
+function DirtMound:init()
+    DirtMound.super.init(self)
+    self:setCenter(0.5, 0)
+    self:setZIndex(Z.PLAYER + 1)
+    self:add()
+end
+
+-- (x, groundY): the player's feet at ground level; sink: how deep they are
+function DirtMound:place(x, groundY, sink)
+    local h = sink + 4
+    if h ~= self.height then
+        self:setSize(SPRITE_WIDTH + 10, h)
+        self:markDirty()
+    end
+    self:moveTo(math.floor(x), math.floor(groundY) - 4)
+end
+
+function DirtMound:draw()
+    local w, h = self.width, self.height
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.75)
+    gfx.fillRect(0, 4, w, h - 4)                     -- the hole's walls
+    gfx.setColor(gfx.kColorBlack)
+    gfx.fillEllipseInRect(0, 0, 9, 8)                -- piles of dirt either side
+    gfx.fillEllipseInRect(w - 9, 0, 9, 8)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.drawPixel(3, 2)
+    gfx.drawPixel(w - 5, 3)
+end
+
 class("Player").extends(gfx.sprite)
 Player.FOOTING = FOOTING   -- for tests
 
@@ -178,8 +219,12 @@ function Player:damageStage()
     return clamp(floor(lost * STAGES) + 1, 1, STAGES)
 end
 
+---@type Player? the player in the current round
+Player.current = nil
+
 function Player:init()
     Player.super.init(self)
+    Player.current = self
 
     self.tag = "player"
     self.position = Point.new(PLAYER_START_X, PLAYER_START_Y)
@@ -206,6 +251,9 @@ function Player:reset()
     self.foot = FOOTING.normal
     self.strokeWait, self.breath = 0, 0       -- underwater
     self.shownFrame, self.shownFlip = nil, nil
+    self.dig, self.sink = 0, 0   -- foxhole: 0..1 dug, pixels sunk
+    ---@type table? a jeep or helicopter carrying the player (vehicles/*)
+    self.vehicle = nil
     self:setCrouching(false)
     self:updateImage()
     self:moveTo(self.position.x, self.position.y)
@@ -238,6 +286,11 @@ function Player:footing()
 end
 
 function Player:step()
+    if self.vehicle then
+        self.vehicle:carry(self)   -- the vehicle moves the player
+        self:updateImage()
+        return
+    end
     self.foot = self:footing()
     self:handleInput()
     self:applyPhysics()
@@ -250,6 +303,7 @@ function Player:handleInput()
     local foot = self.foot or FOOTING.normal
     local accel = RUN_VELOCITY * foot.accel
     self.steering = left or right
+    self:updateDig(left or right or justPressed(kA))
 
     if isPressed(kDown) and self.onGround then
         self:setCrouching(true)
@@ -424,8 +478,56 @@ end
 function Player:setCrouching(crouching)
     if crouching == self.crouching then return end
     self.crouching = crouching
-    local height = crouching and CROUCH_HEIGHT or STAND_HEIGHT
-    self:setCollideRect(0, STAND_HEIGHT - height, SPRITE_WIDTH, height)
+    self:applyShape()
+end
+
+-- Collision box for standing or crouching, minus however far the player
+-- has sunk into a foxhole. Sinking draws the sprite lower (its center moves
+-- up the image) while the feet stay on the ground for collisions.
+function Player:applyShape()
+    local height = self.crouching and CROUCH_HEIGHT or STAND_HEIGHT
+    local sink = self.sink
+    self:setCenter(0.5, (STAND_HEIGHT - sink) / STAND_HEIGHT)
+    self:setCollideRect(0, STAND_HEIGHT - height, SPRITE_WIDTH, height - sink)
+end
+
+-- Hold down and crank backward to dig in: the player sinks up to
+-- Settings.digDepth pixels and takes less damage. Moving or jumping
+-- (`leaving`) climbs out.
+function Player:updateDig(leaving)
+    if self.dig > 0 and (leaving or not self.onGround) then
+        self:climbOut()
+        return
+    end
+    if not Settings.on("dig") or Crank.docked or not self.onGround or not isPressed(kDown) then return end
+    if self.foot and self.foot.swim then return end   -- no digging underwater
+    if Crank.change < 0 and self.dig < 1 then
+        self.dig = min(1, self.dig - Crank.change / DIG_DEGREES)
+        if not self.mound then self.mound = DirtMound() end
+        if math.random() < 0.3 then
+            Effects.smoke(self.position.x + math.random(-10, 10), self.position.y - 2, 1, 3)
+        end
+    end
+    local sink = floor(self.dig * Settings.get("digDepth"))
+    if sink ~= self.sink then
+        self.sink = sink
+        self:applyShape()
+    end
+    if self.mound then self.mound:place(self.position.x, self.position.y, self.sink) end
+end
+
+function Player:climbOut()
+    self.dig, self.sink = 0, 0
+    self:applyShape()
+    if self.mound then
+        self.mound:remove()
+        self.mound = nil
+    end
+end
+
+-- how much of a hit gets through: less the deeper the foxhole
+function Player:damageTaken()
+    return 1 - (1 - Settings.get("digDamage")) * self.dig
 end
 
 -- Called by enemy bullets and bombs (bullets always stop on the player).
@@ -436,7 +538,7 @@ function Player:hit(bullet)
     end
     Blood(self.position.x, self.position.y)
     Sfx.playerHurt()
-    self.health = max(0, self.health - bullet.ammo.damage)
+    self.health = max(0, self.health - bullet.ammo.damage * self:damageTaken())
     if self.onHurt then self.onHurt() end
 end
 

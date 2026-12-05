@@ -481,3 +481,57 @@ end
 function Effects.bubble(x, y, size)
     Bubble(x, y, size)
 end
+
+-- ----------------------------------------------------------------- meter
+
+local METER_FONT <const> = gfx.font.new("fonts/Roobert-9-Mono-Condensed")
+local METER_W <const>, METER_H <const> = 44, 6
+
+-- A small labelled bar in the world (harpoon line tension, hotwiring, the
+-- siren's wind-up). Call show(...) every frame it should be up; hide()
+-- when done. `blink` flashes it (danger).
+class("Meter").extends(gfx.sprite)
+
+function Meter:init(label)
+    Meter.super.init(self)
+    self.label = label
+    self.value = 0
+    self.blink = false
+    self.labelW = METER_FONT:getTextWidth(label) + 3
+    self:setSize(self.labelW + METER_W + 2, 12)
+    self:setZIndex(Z.POPUP)
+    self:add()
+end
+
+-- (x, y): the meter's center; value 0..1
+function Meter:show(x, y, value, blink)
+    value = clamp(value, 0, 1)
+    local shownBlink = blink and (playdate.getCurrentTimeMilliseconds() // 120) % 2 == 0
+    if math.floor(value * 40) ~= math.floor(self.value * 40) or shownBlink ~= self.shownBlink then
+        self:markDirty()
+    end
+    self.value, self.shownBlink = value, shownBlink
+    self:setVisible(true)
+    self:moveTo(math.floor(x), math.floor(y))
+end
+
+function Meter:hide()
+    self:setVisible(false)
+end
+
+function Meter:draw()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(0, 0, self.width, self.height)
+    gfx.setFont(METER_FONT)
+    gfx.setImageDrawMode(gfx.kDrawModeFillBlack)
+    gfx.drawText(self.label, 1, -1)
+    gfx.setImageDrawMode(gfx.kDrawModeCopy)
+    gfx.setColor(gfx.kColorBlack)
+    local x, y = self.labelW, (self.height - METER_H) // 2
+    gfx.drawRect(x, y, METER_W, METER_H)
+    if self.shownBlink then
+        gfx.fillRect(x, y, METER_W, METER_H)
+    else
+        gfx.fillRect(x + 1, y + 1, math.floor((METER_W - 2) * self.value), METER_H - 2)
+    end
+end

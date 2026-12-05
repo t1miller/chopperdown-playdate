@@ -24,6 +24,8 @@ local voices <const> = {
     explosionLow = voice(snd.kWaveSine, 0, 0.6, 0, 0.3, 0.6),
     pickup = voice(snd.kWaveSquare, 0, 0.07, 0.3, 0.05, 0.2),
     gameOver = voice(snd.kWaveTriangle, 0.01, 0.3, 0.4, 0.3, 0.35),
+    siren = voice(snd.kWaveTriangle, 0.03, 0, 1, 0.08, 0.3),
+    jet = voice(snd.kWaveNoise, 0.3, 0.8, 0.3, 0.6, 0.5),
 }
 
 local enabled = false
@@ -101,4 +103,14 @@ function Sfx.gameOver()
     play("gameOver", 392, 0.3)
     play("gameOver", 330, 0.3, 0.3)
     play("gameOver", 262, 0.6, 0.6)
+end
+
+-- one note of the air-raid siren's wail; pitch rises with how fast the
+-- crank turns (degrees per frame)
+function Sfx.siren(speed)
+    play("siren", math.min(180 + speed * 32, 1500), 0.12)
+end
+
+function Sfx.jet()
+    play("jet", 300, 1.4)
 end
