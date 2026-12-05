@@ -24,11 +24,12 @@ local APEX_GRAVITY <const> = 0.6             -- ...and a little hang time at the
 local APEX_SPEED <const> = 60
 local COYOTE_FRAMES <const> = 5              -- can still jump just after running off a ledge
 local JUMP_BUFFER_FRAMES <const> = 6         -- a jump pressed just before landing still happens
-local GROUND_FRICTION <const> = 0.75
+local GROUND_FRICTION <const> = 0.55          -- letting go stops you almost at once
 local AIR_DRAG <const> = 0.97                -- stop drifting sideways in the air when not steering
 local TURN_SKID <const> = 0.5                -- reversing on the ground: shed speed fast
-local RUN_VELOCITY <const> = 14
-local AIR_RUN_VELOCITY <const> = 12
+local RUN_VELOCITY <const> = 20
+local AIR_RUN_VELOCITY <const> = 14
+local AIR_START_VELOCITY <const> = 70       -- steering in the air snaps to at least this
 local SPEED_OF_RUNNING <const> = 50          -- above this, a jump becomes a super jump
 local MAX_RUN_VELOCITY <const> = 120
 local HEAD_BUMP_VELOCITY <const> = 100
@@ -36,19 +37,20 @@ local HEAD_BUMP_VELOCITY <const> = 100
 -- How the ground (or water) changes movement; see Player:footing.
 --   accel     multiplies RUN_VELOCITY      friction  slow-down when not running
 --   skid      speed kept when reversing    maxRun    top speed
+--   start     speed you get the instant a direction is pressed (0: build up)
 --   gravity   multiplies gravity           maxFall   terminal velocity
 --   airDrag   sideways slow-down in the air (or water)
 local FOOTING <const> = {
-    normal = {accel = 1, friction = GROUND_FRICTION, skid = TURN_SKID, maxRun = MAX_RUN_VELOCITY,
+    normal = {accel = 1, friction = GROUND_FRICTION, skid = TURN_SKID, maxRun = MAX_RUN_VELOCITY, start = 95,
               gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
     -- slow to get going, slow to stop, and turning around barely brakes
-    ice = {accel = 0.3, friction = 0.985, skid = 0.97, maxRun = 135,
+    ice = {accel = 0.3, friction = 0.985, skid = 0.97, maxRun = 135, start = 0,
            gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
     -- wading through a snowdrift
-    drift = {accel = 0.6, friction = 0.6, skid = TURN_SKID, maxRun = 50,
+    drift = {accel = 0.6, friction = 0.6, skid = TURN_SKID, maxRun = 50, start = 40,
              gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
     -- underwater: floaty, slow sinking, A swims upward
-    swim = {accel = 0.8, friction = 0.8, skid = 0.6, maxRun = 90,
+    swim = {accel = 0.8, friction = 0.8, skid = 0.6, maxRun = 90, start = 50,
             gravity = 0.3, maxFall = 60, airDrag = 0.9, swim = true},
 }
 local SWIM_STROKE_VELOCITY <const> = 230   -- each press of A underwater
@@ -259,17 +261,18 @@ function Player:handleInput()
             self.facingLeft = true
             if self.onGround then
                 if self.vx > 0 then self.vx *= foot.skid end
-                self.vx = max(self.vx - accel, -MAX_VELOCITY)
+                self.vx = min(max(self.vx - accel, -MAX_VELOCITY), -foot.start)
             else
-                self.vx -= AIR_RUN_VELOCITY   -- slower steering in the air
+                -- slower steering in the air, but a press still turns you at once
+                self.vx = min(self.vx - AIR_RUN_VELOCITY, -AIR_START_VELOCITY)
             end
         elseif right then
             self.facingLeft = false
             if self.onGround then
                 if self.vx < 0 then self.vx *= foot.skid end
-                self.vx = min(self.vx + accel, MAX_VELOCITY)
+                self.vx = max(min(self.vx + accel, MAX_VELOCITY), foot.start)
             else
-                self.vx += AIR_RUN_VELOCITY
+                self.vx = max(self.vx + AIR_RUN_VELOCITY, AIR_START_VELOCITY)
             end
         end
     end

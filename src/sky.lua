@@ -4,7 +4,7 @@
 -- Dithers use ditherBlack(coverage) from utils: 0 clear, 1 solid.
 
 local gfx <const> = playdate.graphics
-local rand <const> = math.random
+local rand <const>, floor <const> = math.random, math.floor
 
 -- ------------------------------------------------------------------ rain
 
@@ -81,13 +81,21 @@ function SnowOverlay:update()
 end
 
 function SnowOverlay:draw()
+    -- Flakes are thin crosses and single dots, inverted against whatever is
+    -- behind them, so they show on snow and sky alike and never look like
+    -- the helicopters' solid square bullets.
+    gfx.setColor(gfx.kColorXOR)
     for _, f in ipairs(self.flakes) do
-        -- a white flake with a dark rim, so it shows on snow and sky alike
-        gfx.setColor(gfx.kColorBlack)
-        gfx.fillRect(f.x - 1, f.y - 1, f.size + 2, f.size + 2)
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillRect(f.x, f.y, f.size, f.size)
+        local x, y = floor(f.x), floor(f.y)
+        if f.size == 2 then
+            gfx.fillRect(x - 2, y, 5, 1)
+            gfx.fillRect(x, y - 2, 1, 2)
+            gfx.fillRect(x, y + 1, 1, 2)
+        else
+            gfx.fillRect(x, y, 1, 1)
+        end
     end
+    gfx.setColor(gfx.kColorBlack)
 end
 
 -- ----------------------------------------------------------------- night

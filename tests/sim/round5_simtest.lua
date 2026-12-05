@@ -198,6 +198,39 @@ SimTest.add("movement: turning around is snappy", function()
     SimTest.expect(p.vx < 0, "already moving left after 4 frames: " .. p.vx)
 end)
 
+SimTest.add("movement: a tap moves at once and stops at once", function()
+    local game = setup()
+    local p = game.player
+    SimTest.waitUntil(function() return p.onGround end, 90, "on the ground")
+    local x0 = p.position.x
+    SimTest.holdFor(H.RIGHT, 1)
+    SimTest.expect(p.position.x - x0 >= 3, ("one frame of right moves 3+ px: %.1f"):format(p.position.x - x0))
+    SimTest.waitFrames(1)
+    local x1 = p.position.x
+    SimTest.waitFrames(30)
+    SimTest.expect(p.position.x - x1 < 6, ("stops within a few px after letting go: %.1f"):format(p.position.x - x1))
+    -- a short tap covers real ground
+    x0 = p.position.x
+    SimTest.holdFor(H.RIGHT, 5)
+    SimTest.waitFrames(20)
+    SimTest.expect(p.position.x - x0 >= 15, ("a 5-frame tap moves 15+ px: %.1f"):format(p.position.x - x0))
+end)
+
+SimTest.add("movement: steering in the air turns you at once", function()
+    local game = setup()
+    local p = game.player
+    SimTest.waitUntil(function() return p.onGround end, 90, "on the ground")
+    SimTest.holdFor(H.RIGHT, 10)
+    SimTest.hold(H.RIGHT)
+    SimTest.tap(H.A)
+    SimTest.waitFrames(4)
+    SimTest.releaseAll()
+    SimTest.expect(not p.onGround, "in the air")
+    SimTest.expect(p.vx > 0, "moving right in the air: " .. p.vx)
+    SimTest.holdFor(H.LEFT, 1)
+    SimTest.expect(not p.onGround and p.vx < 0, "moving left the frame after pressing left mid-air: " .. p.vx)
+end)
+
 -- ----------------------------------------------------------- battle damage
 
 SimTest.add("damage: the player looks more beaten up in five stages", function()
