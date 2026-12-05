@@ -20,7 +20,7 @@ The system menu has **sound** (off, music or all; music only by default), **debu
 **debug** in the system menu opens a list over the paused game (up/down picks, left/right changes, A toggles or runs, B closes):
 
 - **Player:** god mode, infinite ammo, give all weapons, refill health
-- **Spawning and waves:** jump to any wave, spawn any helicopter pattern, a scout, the boss, a paratrooper or the jeep, drop any crate, kill all enemies
+- **Spawning and waves:** jump to any wave, spawn any helicopter pattern, a scout, the boss, a paratrooper or the jeep, drop any crate, set the crate rate (0.5x-3x; 2x by default), kill all enemies
 - **Display:** FPS counter, collision hitboxes, a stats line (sprites, memory, wave, enemies), force a sky
 - **Time, crank and save:** game speed (0.5x, 1x, 1.7x), freeze enemies, treat the crank as docked, unlock everything, reset save data, restart the run
 
@@ -34,12 +34,12 @@ The panel takes the menu slot "restart" used to have (the menu fits three items)
   - **Snowfield** (3-4): ice you slide on, snowdrifts that slow you down, and a log bridge over a crevasse.
   - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. The helicopters hover above the surface, and the general's jeep stays ashore.
   - Then back to the jungle.
-- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, into a cave in the mountain. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. Each adds a part of Hava Nagila, until all eleven play the whole tune together around the fire. Progress is saved across runs.
+- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, into a cave in the mountain. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. Each adds a part of Hava Nagila, and the band in the cave keeps playing what it has so far, over and over, until all eleven play the whole tune together around the fire. Progress is saved across runs.
 - **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering, strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
 - **A boss** shows up every 5 waves. Destroy both gun pods to expose the rotor.
 - **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300.
 - **Scoring:** kills build a combo (up to x5), and getting hit resets it. Bonuses for fast, mid-air, harpoon and crash kills (a falling wreck hitting another helicopter).
-- **Crates** sometimes land far away or on the bridge, vanish after 8 seconds, and helicopters will shoot them.
+- **Crates:** each downed helicopter drops two (the debug panel's crate rate changes this). They sometimes land far away or on the bridge, vanish after 8 seconds, and helicopters will shoot them.
 - **Wrecks** of downed gunships burn on the ground for a while. Crouch behind them for cover.
 - **Rockets and the a-bomb** flatten scenery (plants, pines, snowmen, coral, bridge rails) and scatter snowdrifts.
 

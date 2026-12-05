@@ -13,19 +13,16 @@ import 'map/creatures'
 import 'map/background'
 
 local gfx <const> = playdate.graphics
-local floor <const>, rand <const>, ceil <const> = math.floor, math.random, math.ceil
+local floor <const>, rand <const> = math.floor, math.random
 
 local SPEED <const> = 0.5                                     -- px per frame, in background space
 local FIRST_MIN <const>, FIRST_MAX <const> = 20 * 30, 40 * 30   -- frames before the first of a run
+local BIGFOOT_MIN <const>, BIGFOOT_MAX <const> = 3 * 30, 6 * 30 -- ...but bigfoot, who starts the music, comes soon
 local GAP_MIN <const>, GAP_MAX <const> = 25 * 30, 45 * 30       -- frames between creatures
 local ENTER_FRAMES <const> = 24                               -- fading into the dark
-local ENCORE_DELAY <const> = 10 * 30                          -- a finished band plays again each run
 local STEP_FRAMES <const> = 9                                 -- walk animation speed
 local MEMBERS <const> = #Song.PARTS
 
-local function songFrames(loops)
-    return ceil(loops * Song.LENGTH / Song.STEPS_PER_SECOND * 30)
-end
 
 -- ---------------------------------------------------------------- fire
 
@@ -155,9 +152,7 @@ function Band:init()
     Band.super.init(self)
     self.members = math.min(Save.get("band") or 0, MEMBERS)   -- in the cave
     self.walker = nil
-    self.waitLeft = rand(FIRST_MIN, FIRST_MAX)
-    self.finaleLeft = 0
-    self.encoreLeft = self:isComplete() and ENCORE_DELAY or nil
+    self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or rand(FIRST_MIN, FIRST_MAX)
     self.tick = 0
     self.fireFrames = {fireImage(1), fireImage(2)}
     self.walkerSprite = bgSprite(Z.BIGFOOT)
@@ -165,7 +160,17 @@ function Band:init()
     self.cutawaySprite = bgSprite(Z.BIGFOOT - 1)
     self.cutawayImage = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
     self.cutawayShown = nil
-    Music.stop()
+    self:playCave()
+end
+
+-- The music never stops once bigfoot is in: the band in the cave plays the
+-- song over and over with the parts it has so far (all of it when complete).
+function Band:playCave()
+    if self.members == 0 then
+        Music.stop()
+    else
+        Music.play(self.members)
+    end
 end
 
 function Band:isComplete()
@@ -183,9 +188,7 @@ function Band:setMembers(n)
     Save.set("band", self.members)
     self.walker = nil
     self.waitLeft = rand(GAP_MIN, GAP_MAX)
-    self.finaleLeft = 0
-    self.encoreLeft = nil
-    Music.stop()
+    self:playCave()
 end
 
 -- starts the next creature's walk, from the side farther from the cave
@@ -210,11 +213,8 @@ function Band:enterCave()
     self.walker = nil
     self.members += 1
     Save.set("band", self.members)
-    Music.stop()
-    if self:isComplete() then
-        self.finaleLeft = songFrames(2)
-        Music.play(MEMBERS, nil, 2)
-    else
+    self:playCave()   -- (keeps playing; the newcomer joins the others)
+    if not self:isComplete() then
         self.waitLeft = rand(GAP_MIN, GAP_MAX)
     end
 end
@@ -223,18 +223,7 @@ function Band:update()
     self.tick += 1
     local walker = self.walker
     if self:isComplete() then
-        if self.encoreLeft then
-            self.encoreLeft -= 1
-            if self.encoreLeft <= 0 then
-                self.encoreLeft = nil
-                self.finaleLeft = songFrames(1)
-                Music.play(MEMBERS, nil, 1)
-            end
-        end
-        if self.finaleLeft > 0 then
-            self.finaleLeft -= 1
-            if self.finaleLeft == 0 then Music.stop() end
-        end
+        -- nothing left to do but play
     elseif walker then
         local caveX = Background.cave(Level.current and Level.current.background)
         if walker.entering then
@@ -308,4 +297,3 @@ function Band:destroy()
 end
 
 Band.MEMBERS = MEMBERS
-Band.songFrames = songFrames

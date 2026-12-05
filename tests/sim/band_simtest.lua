@@ -29,7 +29,8 @@ SimTest.add("band: bigfoot comes first, playing the pan flute, and lights a fire
     local band = game.band
     SimTest.expectEq(band.members, 0, "nobody in the cave yet")
     SimTest.expect(band:current() == nil and not band.walkerSprite:isVisible(), "nobody walking at first")
-    SimTest.expect(band.waitLeft >= 20 * 30, "the first one takes a while: " .. band.waitLeft)
+    SimTest.expect(band.waitLeft >= 3 * 30 and band.waitLeft <= 6 * 30, "bigfoot comes soon: " .. band.waitLeft)
+    SimTest.expect(not Music.state.playing, "no music before him")
     SimTest.expect(not band.fireSprite:isVisible(), "no fire yet")
     SimTest.screenshot("130_band_cave")
 
@@ -55,7 +56,8 @@ SimTest.add("band: bigfoot comes first, playing the pan flute, and lights a fire
 
     walkIn(band)
     SimTest.expect(band:current() == nil, "inside now")
-    SimTest.expect(not Music.state.playing, "quiet once he's in")
+    SimTest.expect(Music.state.playing, "the music keeps going once he's in")
+    SimTest.expectEq(Music.state.members, 1, "his part, from the cave")
     SimTest.expectEq(Save.get("band"), 1, "saved")
     SimTest.waitFrames(2)
     SimTest.expect(band.fireSprite:isVisible(), "fire lit")
@@ -77,6 +79,9 @@ SimTest.add("band: the next creature only comes once the one before is inside", 
     walkIn(band)
     SimTest.expectEq(band.members, 2, "two in the cave")
     SimTest.expect(band.waitLeft >= 25 * 30, "a gap before the next: " .. band.waitLeft)
+    SimTest.expect(Music.state.playing and Music.state.members == 2 and Music.state.featured == nil, "both keep playing in the gap")
+    SimTest.waitFrames(60)
+    SimTest.expect(Music.state.playing, "still playing")
     SimTest.expect(Debug.summonCreature(), "debug: summon the next now")
     SimTest.expectEq(band:current().name, "minotaur", "the minotaur next")
 end)
@@ -113,11 +118,20 @@ SimTest.add("band: eleven creatures, each with its own instrument and part", fun
     end
 end)
 
-SimTest.add("band: the song builds into a sequencer track per instrument (checked silently)", function()
-    local tracks, length, playing = Music.silentCheck()
+SimTest.add("band: the sequencer really plays: steps advance and notes sound (at zero volume)", function()
+    Music.startSilentProbe()
+    SimTest.waitFrames(45)
+    local tracks, step, sounding = Music.probe()
+    local maxSounding = sounding
+    for _ = 1, 30 do
+        SimTest.waitFrames(1)
+        local _, _, n = Music.probe()
+        if n > maxSounding then maxSounding = n end
+    end
+    Music.stopSilentProbe()
     SimTest.expectEq(tracks, 11, "a track per creature")
-    SimTest.expect(length >= Song.LENGTH, "the whole song: " .. tostring(length))
-    SimTest.expect(playing, "it plays")
+    SimTest.expect(step > 40, "the song moves along: step " .. step)
+    SimTest.expect(maxSounding >= 3, "notes are sounding: up to " .. maxSounding .. " voices")
     SimTest.expect(not Music.isEnabled(), "and tests stay muted")
 end)
 
@@ -130,8 +144,8 @@ SimTest.add("band: the last one in completes the band: all around the fire, play
     walkIn(band)
     SimTest.expect(band:isComplete(), "complete")
     SimTest.expect(Music.state.playing and Music.state.featured == nil, "everyone loud")
-    SimTest.expectEq(Music.state.loops, 2, "the whole song, twice")
-    SimTest.expect(band.finaleLeft > Band.songFrames(2) - 5, "for the length of two times through: " .. band.finaleLeft)
+    SimTest.expectEq(Music.state.members, 11, "the whole song")
+    SimTest.expectEq(Music.state.loops, nil, "over and over")
     SimTest.waitFrames(3)
     SimTest.expect(band.cutawaySprite:isVisible(), "the cave opens up")
     SimTest.expect(not band.fireSprite:isVisible(), "(the small fire is in the cutaway now)")
@@ -145,11 +159,8 @@ SimTest.add("band: the last one in completes the band: all around the fire, play
     game:loadLevel("reef")
     SimTest.waitFrames(3)
     SimTest.screenshot("136_band_finale_reef")
-    -- the song ends; they rest by the fire
-    band.finaleLeft = 1
-    SimTest.waitFrames(2)
-    SimTest.expect(not Music.state.playing, "song over")
-    SimTest.expect(band.cutawaySprite:isVisible(), "they stay")
+    SimTest.waitFrames(90)
+    SimTest.expect(Music.state.playing and band.cutawaySprite:isVisible(), "they keep playing")
 end)
 
 SimTest.add("band: the gathering is saved across runs and levels", function()
@@ -165,13 +176,13 @@ SimTest.add("band: the gathering is saved across runs and levels", function()
     SimTest.expectEq(game.band:current().index, 4, "still walking")
     SimTest.expect(game.band.walkerSprite:isVisible(), "shown in the snow")
     SimTest.screenshot("137_band_snow_walk")
-    -- a finished band plays again at the start of each run
+    -- the band plays from the start of a run (it doesn't wait for anyone)
+    game:newGame()
+    SimTest.waitFrames(2)
+    SimTest.expect(Music.state.playing and Music.state.members == 3, "playing right away")
     game.band:setMembers(11)
     game:newGame()
     SimTest.waitFrames(2)
-    SimTest.expect(game.band.encoreLeft ~= nil and not Music.state.playing, "waits a moment")
-    game.band.encoreLeft = 1
-    SimTest.waitFrames(2)
-    SimTest.expect(Music.state.playing and Music.state.loops == 1, "then plays the song once")
+    SimTest.expect(Music.state.playing and Music.state.members == 11, "a finished band plays the whole song right away")
     Save.set("band", 0)
 end)

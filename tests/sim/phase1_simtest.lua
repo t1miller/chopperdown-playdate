@@ -246,6 +246,30 @@ SimTest.add("crates: some land far away or up on the bridge", function()
     SimTest.expect(bridge > 5, "some land on the bridge: " .. bridge)
 end)
 
+SimTest.add("crates: the crate rate sets how many a helicopter drops", function()
+    local game = setup()
+    local heli = H.spawnOnly(game, "gunship", "hover")
+    heli:stopFlying()
+    local function drops(rate, times)
+        Debug.crateRate = rate
+        for _, c in ipairs(H.spritesTagged("crate")) do c:pickUp() end
+        SimTest.waitFrames(1)
+        for _ = 1, times do game:dropCrate(heli) end
+        local n = H.countTagged("crate")
+        for _, c in ipairs(H.spritesTagged("crate")) do c:pickUp() end
+        return n
+    end
+    SimTest.expectEq(Debug.crateRateValue(), 2, "2x by default")
+    SimTest.expectEq(drops("1x", 10), 10, "1x: one each")
+    SimTest.expectEq(drops("2x", 10), 20, "2x: two each")
+    SimTest.expectEq(drops("3x", 10), 30, "3x: three each")
+    local half = drops("0.5x", 40)
+    SimTest.expect(half > 8 and half < 32, "0.5x: about half: " .. half)
+    local one5 = drops("1.5x", 40)
+    SimTest.expect(one5 > 48 and one5 < 72, "1.5x: about one and a half: " .. one5)
+    Debug.crateRate = "2x"
+end)
+
 SimTest.add("crates: the same seed gives the same crate sequence", function()
     local function sequence(seed)
         local game = H.freshGame()
