@@ -57,6 +57,9 @@ function DebugPanel:init()
         {label = "Show stats", toggle = "showStats"},
         {label = "Level", choices = Director.LEVELS, index = 1, action = function(v) Debug.setLevel(v) end, done = "level loaded"},
         {label = "Sky", choices = SKIES, index = 1, onChange = function(v) Debug.setSky(v) end},
+        {label = "Creatures in cave", number = true, min = 0, get = function() return Debug.game.band.members end,
+            onChange = function(n) Debug.setBand(n) end},
+        {label = "Summon next creature", action = Debug.summonCreature, done = "on its way", close = true},
         {section = "TIME, CRANK AND SAVE"},
         {label = "Game speed", choices = SPEEDS, index = 2, onChange = function(v) Debug.setSpeed(v) end},
         {label = "Freeze enemies", toggle = "freezeEnemies"},
@@ -125,7 +128,7 @@ function DebugPanel:change(d)
     if r.toggle then
         Debug[r.toggle] = not Debug[r.toggle]
     elseif r.number then
-        r.onChange(math.max(1, r.get() + d))
+        r.onChange(math.max(r.min or 1, r.get() + d))
     elseif r.choices then
         r.index = (r.index - 1 + d) % #r.choices + 1
         if r.onChange then r.onChange(r.choices[r.index]) end

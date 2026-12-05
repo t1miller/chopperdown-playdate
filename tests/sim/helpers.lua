@@ -17,6 +17,7 @@ function H.freshGame()
     Debug.showFPS, Debug.showHitboxes, Debug.showStats, Debug.sky = false, false, false, "auto"
     Debug.setSpeed("1x")
     if SimTest.game and SimTest.game.debugPanel:isOpen() then SimTest.game.debugPanel:close() end
+    Save.set("band", 0)   -- no creatures gathered (tests that want some set it)
     if SimTest.game then
         SimTest.game:newGame()
     else

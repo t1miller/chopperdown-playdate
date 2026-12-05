@@ -47,6 +47,7 @@ import 'save'
 import 'sfx'
 Sfx.muteAll()   -- never make noise while testing or watching
 import 'game'
+Music.muteAll()
 
 local OPTIONS = {}
 for _, arg in ipairs(playdate.argv or {}) do

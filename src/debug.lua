@@ -109,6 +109,19 @@ function Debug.setLevel(name)
     g.sky:set(Debug.sky == "auto" and g.director:sky(Level.current.skies) or Debug.sky)
 end
 
+-- how many creatures are in the cave (0 .. Band.MEMBERS)
+function Debug.setBand(n)
+    assert(Debug.game).band:setMembers(n)
+end
+
+-- sends the next creature walking to the cave now
+function Debug.summonCreature()
+    local band = assert(Debug.game).band
+    if band:isComplete() or band:current() then return false end
+    band:appear()
+    return true
+end
+
 function Debug.setWave(n)
     local g = assert(Debug.game)
     g.director.wave = n
@@ -168,4 +181,5 @@ end
 
 function Debug.resetSave()
     Save.reset()
+    if Debug.game and Debug.game.band then Debug.game.band:setMembers(0) end
 end

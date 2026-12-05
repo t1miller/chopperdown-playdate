@@ -2,7 +2,8 @@
 
 local DEFAULTS <const> = {
     bestScore = 0,       -- most points
-    soundOn = false,     -- sound effects (off by default; turn on in the system menu)
+    audio = "music",     -- the "sound" menu option: "off", "music" (the creatures' band) or "all"
+    band = 0,            -- how many creatures have gathered in the cave
 }
 
 Save = {}
@@ -13,10 +14,14 @@ Save = {}
 local LEGACY_KEYS <const> = {
     "soundEnabled",   -- replaced by soundOn (sound now defaults to off)
     "highScore",      -- kills-based best, replaced by bestScore
+    "soundOn",        -- replaced by audio (sound effects on became "all")
 }
 
 local data = playdate.datastore.read() or {}
 local cleaned = false
+if data.soundOn ~= nil and data.audio == nil then
+    data.audio = data.soundOn and "all" or "music"
+end
 for _, key in ipairs(LEGACY_KEYS) do
     if data[key] ~= nil then
         data[key] = nil

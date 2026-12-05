@@ -205,7 +205,7 @@ SimTest.add("debug panel: unlock everything, reset save (with confirm), restart 
     SimTest.expect(panel.message:find("again", 1, true) ~= nil, "asks to confirm: " .. panel.message)
     press(panel, "A")
     SimTest.expect(not Progress.isUnlocked("RAIL", Save.get("stats") or {}), "save reset")
-    SimTest.expectEq(Save.get("soundOn"), false, "defaults back")
+    SimTest.expectEq(Save.get("audio"), "music", "defaults back")
 
     game.score.total = 500
     panel:select("Restart run")

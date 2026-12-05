@@ -19,6 +19,7 @@ import 'save'
 import 'sfx'
 Sfx.muteAll()   -- never make noise while testing or watching
 import 'game'
+Music.muteAll()
 
 import 'simtests/helpers'
 import 'simtests/player_simtest'
@@ -35,6 +36,7 @@ import 'simtests/debug_simtest'
 import 'simtests/jeep_simtest'
 import 'simtests/round5_simtest'
 import 'simtests/levels_simtest'
+import 'simtests/band_simtest'
 import 'simtests/round_simtest'
 
 playdate.display.setRefreshRate(30)

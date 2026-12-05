@@ -1,6 +1,6 @@
 ---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
--- Levels: the jungle overhaul (background, canopy, river and sharks,
--- bigfoot) and level rotation.
+-- Levels: the jungle overhaul (background, canopy, river and sharks)
+-- and level rotation.
 
 local gfx <const> = playdate.graphics
 
@@ -54,21 +54,6 @@ SimTest.add("jungle: sharks circle in the river under the bridge and leap", func
     SimTest.expect(H.countClass(Splash) > 0, "splash")
 end)
 
-SimTest.add("jungle: bigfoot strolls across the background now and then", function()
-    local game = setup()
-    local bigfoot = Map.current.bigfoot
-    SimTest.expect(not bigfoot:isVisible(), "not there at first")
-    bigfoot.waitLeft = 1
-    SimTest.waitFrames(60)
-    SimTest.expect(bigfoot.walking and bigfoot:isVisible(), "walking")
-    SimTest.expect(bigfoot:getZIndex() < Z.MAP, "behind the plants")
-    SimTest.screenshot("122_bigfoot")
-    -- ...and leaves the screen again
-    bigfoot:moveTo(bigfoot.endX - bigfoot.dir, bigfoot.y)
-    SimTest.waitFrames(5)
-    SimTest.expect(not bigfoot:isVisible(), "gone again")
-end)
-
 SimTest.add("levels: blasts leave see-through holes in the scenery", function()
     local game = setup()
     local map = Map.current
@@ -119,7 +104,6 @@ SimTest.add("levels: swapping the level mid-game cleans up the old one", functio
     SimTest.expectEq(H.countClass(Background), 1, "one background")
     SimTest.expectEq(H.countClass(Canopy), 1, "one canopy")
     SimTest.expectEq(H.countClass(Shark), 2, "two sharks")
-    SimTest.expectEq(H.countClass(Bigfoot), 1, "one bigfoot")
     SimTest.expect(#gfx.sprite.getAllSprites() <= before + 2, ("no sprite leak: %d -> %d"):format(before, #gfx.sprite.getAllSprites()))
     SimTest.expect(#playdate.timer.allTimers() <= timers, ("no timer leak: %d -> %d"):format(timers, #playdate.timer.allTimers()))
     SimTest.expect(game.player.onGround or game.player.position.x == PLAYER_START_X, "player back at the start")

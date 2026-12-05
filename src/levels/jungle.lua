@@ -1,6 +1,6 @@
 -- The jungle: your original tilemap, opened up with a parallax background
 -- (the sky tile is see-through now), vines hanging from the canopy, a river
--- with sharks under the bridge, toucans, and the odd bigfoot sighting.
+-- with sharks under the bridge and toucans.
 
 import 'levels/levels'
 import 'map/toucan'
@@ -77,6 +77,5 @@ Levels.jungle = {
     setup = function(map)
         map:spawnToucans()
         map:addRiver(322, 418, 212)   -- in the gap under the bridge: sharks
-        map:addBigfoot()
     end,
 }

@@ -5,6 +5,7 @@ import 'levels/jungle'
 import 'levels/snow'
 import 'levels/reef'
 import 'map/crate'
+import 'map/band'
 import 'helicopter/helicopter'
 import 'inventory'
 import 'gun/animatedgun'
@@ -54,10 +55,15 @@ end
 
 function Game:setupSystemMenu()
     local menu = playdate.getSystemMenu()
-    Sfx.setEnabled(Save.get("soundOn"))
-    menu:addCheckmarkMenuItem("sound", Save.get("soundOn"), function(enabled)
-        Save.set("soundOn", enabled)
-        Sfx.setEnabled(enabled)
+    -- (the system menu holds 3 items, so music and effects share one)
+    local function applyAudio(audio)
+        Sfx.setEnabled(audio == "all")
+        Music.setEnabled(audio ~= "off")
+    end
+    applyAudio(Save.get("audio"))
+    menu:addOptionsMenuItem("sound", {"off", "music", "all"}, Save.get("audio"), function(audio)
+        Save.set("audio", audio)
+        applyAudio(audio)
     end)
     if DEBUG_PANEL then
         menu:addMenuItem("debug", function() self.debugPanel:show() end)
@@ -128,6 +134,7 @@ function Game:newGame(seed)
 
     self.levelName = self.director:level()
     self.map = Map(Levels[self.levelName])
+    self.band = Band()   -- (its sprites went with removeAll; progress is saved)
     self.sky = Sky()
     self.hud = Hud()
     self.inventory = Inventory()
@@ -432,6 +439,7 @@ function Game:update()
     if player.onGround or not self.groundY then self.groundY = py end
     self.sky:update(self.helicopters, px, self.groundY)
     self:updateCamera(px)
+    self.band:update()
     self.hud:show{
         health = player:getHealth(), maxHealth = player.maxHealth,
         gun = self.gun.gun, reload = self.gun:getReloadProgress(),

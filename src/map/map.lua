@@ -2,7 +2,6 @@ import 'levels/levels'
 import 'map/toucan'
 import 'map/background'
 import 'map/river'
-import 'map/bigfoot'
 import 'map/snowdrift'
 import 'map/reef'
 
@@ -85,10 +84,6 @@ function Map:addRiver(x1, x2, surfaceY)
     for i = 1, 2 do
         self.sharks[i] = self:addPart(Shark(self.water))
     end
-end
-
-function Map:addBigfoot()
-    self.bigfoot = self:addPart(Bigfoot(220))
 end
 
 -- the top of the ground (first wall tile from the top) in the column at x

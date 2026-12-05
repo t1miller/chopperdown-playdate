@@ -13,7 +13,7 @@ A side-scrolling arcade shooter for the [Playdate](https://play.date). You're on
 | ↑ | Switch weapon |
 | Crank | Aims the heavy weapons (rail, RPG, grenades, a-bomb, harpoon) with an aim line. For the rail gun and a-bomb: hold Ⓑ, crank to charge (up to 2x damage), release to fire. Crank while a helicopter is harpooned to reel it down faster. With the crank docked, everything auto-aims. |
 
-The system menu has **sound** (off by default), **debug** and **mode** (normal or daily).
+The system menu has **sound** (off, music or all; music only by default), **debug** and **mode** (normal or daily).
 
 ### Debug panel
 
@@ -30,10 +30,11 @@ The panel takes the menu slot "restart" used to have (the menu fits three items)
 
 - **Waves:** every 5 kills starts a new wave, with a banner, a health crate and a new sky (clear, rain or snow, then night with searchlights).
 - **Levels** change every 2 waves:
-  - **Jungle** (waves 1-2): sharks circle in the river under the bridge, and keep an eye out for bigfoot in the background.
+  - **Jungle** (waves 1-2): sharks circle in the river under the bridge.
   - **Snowfield** (3-4): ice you slide on, snowdrifts that slow you down, and a log bridge over a crevasse.
   - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. The helicopters hover above the surface, and the general's jeep stays ashore.
   - Then back to the jungle.
+- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, into a cave in the mountain. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. Each adds a part of Hava Nagila, until all eleven play the whole tune together around the fire. Progress is saved across runs.
 - **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering, strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
 - **A boss** shows up every 5 waves. Destroy both gun pods to expose the rotor.
 - **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300.
@@ -88,6 +89,7 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/utils.lua` | Logging, math helpers, image cache |
 | `src/save.lua` | High score and settings (datastore) |
 | `src/sfx.lua` | Synthesized sound effects (no audio files) |
+| `src/music/` | The creatures' song (Hava Nagila, 11 parts) and its sequencer |
 | `src/gun_ammo_types.lua` | Weapon and ammo definitions |
 | `src/perk_types.lua` | Timed power-ups |
 | `src/player/` | Player movement and physics |
