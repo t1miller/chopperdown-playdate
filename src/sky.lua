@@ -3,8 +3,43 @@
 --
 -- Dithers use ditherBlack(coverage) from utils: 0 clear, 1 solid.
 
+import 'crank'
+import 'settings'
+
 local gfx <const> = playdate.graphics
 local rand <const>, floor <const> = math.random, math.floor
+local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
+
+-- ------------------------------------------------------------ flashlight
+
+local FLASHLIGHT_RANGE <const> = 320
+local DARK_COVERAGE <const> = 0.8      -- "dark" mode: how black the night is outside the beams
+
+-- The player's flashlight at night (Settings "flashlight"): with the crank
+-- out it shines where the crank points. Helicopters outside the beam take
+-- only Settings.unlitDamage of a hit; in "dark" mode the night is much
+-- darker and covers the helicopters too, so you see them only in a beam.
+-- Off (everything lit) by day, with the crank docked, or with the setting off.
+Flashlight = {active = false, x = 0, y = 0, angle = 0}
+
+-- is (x, y) in the beam? (always true when the flashlight isn't in play)
+function Flashlight.lights(x, y)
+    if not Flashlight.active then return true end
+    local dx, dy = x - Flashlight.x, y - Flashlight.y
+    if dx * dx + dy * dy > FLASHLIGHT_RANGE * FLASHLIGHT_RANGE then return false end
+    local diff = (angleTo(Flashlight.x, Flashlight.y, x, y) - Flashlight.angle + 540) % 360 - 180
+    return math.abs(diff) <= Settings.get("flashlightCone")
+end
+
+-- what a player's hit at (x, y) is multiplied by
+function Flashlight.damageScale(x, y)
+    if Flashlight.lights(x, y) then return 1 end
+    return Settings.get("unlitDamage")
+end
+
+function Flashlight.dark()
+    return Flashlight.active and Settings.get("flashlight") == "dark"
+end
 
 -- ------------------------------------------------------------------ rain
 
@@ -124,7 +159,7 @@ class("SearchLamp").extends(gfx.sprite)
 
 function SearchLamp:init()
     SearchLamp.super.init(self, LAMP_IMAGE)
-    self:setZIndex(Z.HELICOPTER + 2)
+    self:setZIndex(Z.HELICOPTER + 4)   -- above the dark-mode night, so lamps give them away
     self:setCenter(0.5, 0)
     self:add()
 end
@@ -165,16 +200,28 @@ end
 function NightOverlay:update()
     local ox, oy = gfx.getDrawOffset()
     local img = self.image
+    local dark = Flashlight.dark()
+    -- in dark mode the night covers the helicopters too
+    local z = dark and Z.HELICOPTER + 3 or Z.SKY
+    if z ~= self:getZIndex() then self:setZIndex(z) end
     img:clear(gfx.kColorClear)
     gfx.pushContext(img)
         gfx.setColor(gfx.kColorBlack)
-        ditherBlack(0.45, gfx.image.kDitherTypeBayer8x8)
-        gfx.fillRect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT)
+        ditherBlack(dark and DARK_COVERAGE or 0.45, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT - Hud.HEIGHT)
         gfx.setColor(gfx.kColorClear)
         for _, l in ipairs(self.lights) do
             local x, y, tx, ty = l.x + ox, l.y + oy, l.tx + ox, l.ty + oy
             gfx.fillPolygon(x - 2, y, x + 2, y, tx + LIGHT_SPREAD, ty, tx - LIGHT_SPREAD, ty)
             gfx.fillEllipseInRect(tx - LIGHT_SPREAD, ty - 12, LIGHT_SPREAD * 2, 24)
+        end
+        if Flashlight.active then
+            -- the player's beam: a cone from the flashlight
+            local x, y = Flashlight.x + ox, Flashlight.y + oy
+            local cone = Settings.get("flashlightCone")
+            local a1, a2 = rad(Flashlight.angle - cone), rad(Flashlight.angle + cone)
+            local r = FLASHLIGHT_RANGE
+            gfx.fillPolygon(x, y, x + r * cos(a1), y + r * sin(a1), x + r * cos(a2), y + r * sin(a2))
         end
     gfx.popContext()
     self:markDirty()
@@ -208,8 +255,13 @@ end
 
 -- At night every helicopter carries a lamp, aimed at the ground under the
 -- player (groundY stays put while the player jumps, so the pool of light
--- doesn't bob).
-function Sky:update(helicopters, playerX, groundY)
+-- doesn't bob). (lightX, lightY): where the player's flashlight shines from.
+function Sky:update(helicopters, playerX, groundY, lightX, lightY)
+    Flashlight.active = self.kind == "night" and Settings.on("flashlight") and not Crank.docked
+    if Flashlight.active then
+        Flashlight.x, Flashlight.y = lightX or playerX, lightY or groundY - 20
+        Flashlight.angle = Crank.aimAngle()
+    end
     if self.kind ~= "night" then return end
     local lights, alive = {}, {}
     for _, heli in ipairs(helicopters) do

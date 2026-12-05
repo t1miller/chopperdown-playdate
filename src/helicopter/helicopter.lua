@@ -140,6 +140,47 @@ function Helicopter:advanceFlight()
     return x, y
 end
 
+-- ------------------------------------------------------ harpoon tug-of-war
+
+local HOOK_DROP <const> = 90         -- reeled all the way in, it's this much lower
+local PULL_DX <const>, PULL_DY <const> = 1.6, 0.8
+
+-- On the end of a harpoon line, fighting it (ammo/tug.lua). Its attack
+-- pattern stops; the gun keeps shooting.
+function Helicopter:hook(tug)
+    self.hooked = tug
+    self.hookY = self.y
+    self:stopFlying()
+    if self.aimLine then self.aimLine:hide() end
+end
+
+-- off the line: `escaped` (the line snapped) flies off and comes back
+-- around; otherwise it's about to crash
+function Helicopter:unhook(escaped)
+    if not self.hooked then return end
+    self.hooked = nil
+    if escaped and self.phase ~= "crash" and not self.exploded then
+        self:exit(function() self.pattern.start(self) end)
+    end
+end
+
+function Helicopter:updateHooked()
+    local tug = self.hooked
+    local scale = enemyTimeScale()
+    local away = self:centerX() >= self.playerX and 1 or -1
+    local x = self.x
+    if tug.pulling then
+        x += away * PULL_DX * scale
+        self.hookY = math.max(self.hookY - PULL_DY * scale, -20)
+    end
+    -- reeled in: lower, and dragged back toward the player
+    local goalY = self.hookY + tug.progress * HOOK_DROP
+    local y = self.y + (goalY - self.y) * 0.15
+    local half = self.width / 2
+    x = clamp(x, self.playerX - 240 - half, self.playerX + 240 - half)
+    self:moveTo(x, y)
+end
+
 -- Speeds up a harpooned helicopter's fall (cranking the harpoon in).
 -- `frames` extra progress this frame, capped so it still reads as a fall.
 function Helicopter:reel(frames)
@@ -182,6 +223,7 @@ function Helicopter:takeDown(cause)
         return false
     end
     self.phase = "crash"
+    self.hooked = nil
     self.killCause = cause or "shot"
     self.gun:stopShooting()
     self.gun:setVisible(false)
@@ -205,6 +247,9 @@ function Helicopter:hit(shot)
 
     local damage = shot.ammo.damage * (shot.damageScale or 1)
     damage *= playerDamageScale()
+    if not shot.lit then   -- in the dark? (an airstrike doesn't care)
+        damage *= Flashlight.damageScale(self:centerX(), self.y + self.height / 2)
+    end
     self.health -= damage
     Sfx.heliHit()
     if shot.ammo.freezeFrames then
@@ -229,7 +274,7 @@ function Helicopter:explode(onGround)
     if self.kind == "gunship" then
         Explosion(self.x, self.y, self.facingLeft)
         if onGround then
-            Wreck(self.x + self.width / 2, self.y + self.height - 5)
+            Wreck(self.x + self.width / 2, self.y + self.height - 5, "gunship")
         end
     else
         Effects.blast(self.x + self.width / 2, self.y + self.height / 2, 24)
@@ -263,7 +308,9 @@ function Helicopter:update()
     end
     self.ageFrames += 1
 
-    if self:isFlying() then
+    if self.hooked then
+        self:updateHooked()
+    elseif self:isFlying() then
         local x, y = self:advanceFlight()
         if self.exploded then return end   -- the crash finished this frame
         if self.phase == "crash" then
@@ -282,7 +329,7 @@ function Helicopter:update()
         end
     end
 
-    if self.phase ~= "crash" then
+    if self.phase ~= "crash" and not self.hooked then
         self.pattern.update(self)
     end
     if self.exploded then return end

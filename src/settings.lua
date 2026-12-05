@@ -1,0 +1,99 @@
+-- Crank experiments: features and tuning values that can be switched on
+-- and off from the debug panel ("CRANK SETTINGS") and are saved between
+-- launches. Every crank feature falls back to the old behavior when the
+-- crank is docked.
+--
+-- Adding one: add an entry to Settings.DEFS (key, label, choices, default)
+-- and read it with Settings.get(key). The debug panel builds its rows from
+-- this list. Labels starting with two spaces tune the feature above them.
+
+Settings = {}
+
+Settings.DEFS = {
+    {key = "gatling", label = "Gatling machine gun", choices = {"off", "crank", "crank+B"}, default = "crank"},
+    {key = "gatlingDegreesPerShot", label = "  crank deg per shot", choices = {30, 45, 60, 90}, default = 45},
+    {key = "gatlingOverheat", label = "  overheats above", choices = {20, 30, 45, "never"}, default = 30,
+        unit = " deg/f"},
+
+    {key = "rocketSteer", label = "Steer rockets", choices = {"off", "rpg", "all"}, default = "rpg"},
+    {key = "steerRate", label = "  turn rate", choices = {2, 4, 6, 10}, default = 4, unit = " deg/f"},
+
+    {key = "tug", label = "Harpoon tug-of-war", choices = {"off", "on"}, default = "on"},
+    {key = "tugStrength", label = "  heli strength", choices = {"weak", "normal", "strong"}, default = "normal"},
+
+    {key = "dig", label = "Dig in (down+crank back)", choices = {"off", "on"}, default = "on"},
+    {key = "digDepth", label = "  depth", choices = {4, 8, 12}, default = 8, unit = " px"},
+    {key = "digDamage", label = "  damage taken dug in", choices = {0.25, 0.5, 0.75}, default = 0.5, percent = true},
+
+    {key = "jeepRide", label = "Ride the wrecked jeep", choices = {"off", "on"}, default = "on"},
+    {key = "jeepSpeed", label = "  top speed", choices = {3, 5, 7}, default = 5, unit = " px/f"},
+
+    {key = "siren", label = "Air-raid siren crate", choices = {"off", "on"}, default = "on"},
+    {key = "sirenSeconds", label = "  crank to call strike", choices = {2, 3, 5}, default = 3, unit = " s"},
+
+    {key = "crateSteer", label = "Steer crate chutes", choices = {"off", "on"}, default = "on"},
+    {key = "crateSteerStrength", label = "  steer strength", choices = {0.05, 0.1, 0.2}, default = 0.1,
+        unit = " px/deg"},
+
+    {key = "flashlight", label = "Night flashlight", choices = {"off", "damage", "dark"}, default = "damage"},
+    {key = "unlitDamage", label = "  unlit damage", choices = {0, 0.25, 0.5}, default = 0.25, percent = true},
+    {key = "flashlightCone", label = "  cone half-angle", choices = {12, 20, 30}, default = 20, unit = " deg"},
+
+    {key = "hotwire", label = "Hotwire wrecks", choices = {"off", "boss", "any"}, default = "any"},
+    {key = "hotwireSeconds", label = "  flight time", choices = {6, 10, 15}, default = 10, unit = " s"},
+}
+
+local byKey = {}
+for _, def in ipairs(Settings.DEFS) do byKey[def.key] = def end
+
+local values = {}
+
+local function load()
+    local saved = Save.get("settings") or {}
+    values = {}
+    for _, def in ipairs(Settings.DEFS) do
+        local v = saved[def.key]
+        -- only keep saved values that are still one of the choices
+        local valid = false
+        for _, c in ipairs(def.choices) do
+            if c == v then valid = true end
+        end
+        values[def.key] = valid and v or def.default
+    end
+end
+
+function Settings.get(key)
+    local def = byKey[key]
+    assert(def, "unknown setting " .. tostring(key))
+    return values[key]
+end
+
+-- true unless the setting is "off" (for the on/off and mode settings)
+function Settings.on(key)
+    return Settings.get(key) ~= "off"
+end
+
+function Settings.set(key, value)
+    assert(byKey[key], "unknown setting " .. tostring(key))
+    values[key] = value
+    Save.set("settings", table.shallowcopy(values))
+end
+
+-- back to the defaults (tests; "Reset save data" clears them too)
+function Settings.reset()
+    for _, def in ipairs(Settings.DEFS) do values[def.key] = def.default end
+    Save.set("settings", nil)
+end
+
+function Settings.reload()
+    load()
+end
+
+-- how a value shows in the debug panel: 0.25 -> "25%", 30 -> "30 deg/f"
+function Settings.format(def, value)
+    if type(value) ~= "number" then return tostring(value) end
+    if def.percent then return math.floor(value * 100 + 0.5) .. "%" end
+    return tostring(value) .. (def.unit or "")
+end
+
+load()

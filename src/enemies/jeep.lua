@@ -34,11 +34,13 @@ local SHOUTS <const> = {"CHAAARGE!", "FOR GLORY!", "HA HA HA!", "NO MERCY!", "OU
 local CIGAR_X <const>, CIGAR_Y <const> = 35, 7
 
 -- The general's jeep, facing right. `frame` 1 or 2 turns the wheel hubs.
-local function jeepImage(frame)
+-- `empty`: no general, and scorched (the jeep the player can drive).
+local function jeepImage(frame, empty)
     local img = gfx.image.new(W, H, gfx.kColorClear)
     gfx.pushContext(img)
         gfx.setColor(gfx.kColorBlack)
 
+      if not empty then
         -- the general: uniform with medals
         gfx.fillRect(18, 12, 10, 7)
         gfx.setColor(gfx.kColorWhite)
@@ -77,6 +79,9 @@ local function jeepImage(frame)
 
         -- arm out to the wheel
         gfx.drawLine(26, 15, 32, 16)
+      else
+        gfx.fillRect(19, 14, 8, 4)             -- the empty seat
+      end
         gfx.drawLine(32, 13, 34, 18)           -- steering wheel
 
         -- the jeep: windshield frame, body, grille, spare tyre
@@ -107,12 +112,21 @@ local function jeepImage(frame)
             gfx.setColor(gfx.kColorBlack)
             if frame == 1 then gfx.drawLine(wx - 2, 25, wx + 2, 25) else gfx.drawLine(wx, 23, wx, 27) end
         end
+        if empty then
+            -- scorch marks and a bent windshield
+            gfx.setColor(gfx.kColorBlack)
+            ditherBlack(0.8)
+            gfx.fillRect(24, 19, 16, 6)
+            gfx.setColor(gfx.kColorBlack)
+            gfx.drawLine(38, 10, 41, 13)
+        end
     gfx.popContext()
     return img
 end
 
 
 local IMAGES <const> = {jeepImage(1), jeepImage(2)}
+local EMPTY_IMAGES <const> = {jeepImage(1, true), jeepImage(2, true)}
 
 -- ------------------------------------------------------------- gunner
 
@@ -208,6 +222,9 @@ end
 -- front (jump over it). After a while it retreats. Any of the player's
 -- shots can destroy it.
 class("Jeep").extends(gfx.sprite)
+
+Jeep.EMPTY_IMAGES = EMPTY_IMAGES   -- the rideable wreck (vehicles/ridejeep.lua)
+Jeep.WIDTH, Jeep.HEIGHT, Jeep.BODY_TOP, Jeep.STEP_UP = W, H, BODY_TOP, STEP_UP
 
 -- x: where to drop in; heads toward the player (playerX)
 function Jeep:init(x, y, playerX)

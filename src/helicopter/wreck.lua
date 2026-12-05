@@ -1,4 +1,5 @@
 import 'effects'
+import 'vehicles/hotwire'
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
@@ -9,7 +10,8 @@ local SMOKE_EVERY <const> = 9
 
 -- What's left of a gunship that hit the ground: a smoking heap that stops
 -- bullets (it counts as a wall), so you can crouch behind it for cover.
--- Burns out after 15 seconds.
+-- Burns out after 15 seconds. With Settings "hotwire" the player can crank
+-- it back to life and fly it (vehicles/hotwire.lua).
 class("Wreck").extends(gfx.sprite)
 
 local IMAGE = nil
@@ -28,13 +30,20 @@ local function wreckImage()
     return img
 end
 
--- centerX: where it hit; groundY: the ground's surface there
-function Wreck:init(centerX, groundY)
+-- centerX: where it hit; groundY: the ground's surface there; kind:
+-- what crashed ("gunship" or "boss")
+function Wreck:init(centerX, groundY, kind)
     Wreck.super.init(self)
     IMAGE = IMAGE or wreckImage()
     self.tag = "wall"           -- blocks bullets and the player like scenery
     self.isWreck = true
     self.lifeLeft = LIFETIME_FRAMES
+    ---@type Meter? shown while the player hotwires it
+    self.meter = nil
+    if Hotwire.allowed(kind or "gunship") then
+        self.hotwire = 0   -- 0..1 toward getting it running
+        if kind == "boss" then self.lifeLeft *= 2 end
+    end
     self:setImage(IMAGE)
     self:setCenter(0.5, 1)
     self:moveTo(centerX, groundY)
@@ -54,13 +63,24 @@ function Wreck:init(centerX, groundY)
 end
 
 function Wreck:update()
+    if self.hotwire and Hotwire.update(self) then
+        self:remove()   -- it flew off with the player in it
+        return
+    end
     self.lifeLeft -= 1
     if self.lifeLeft % SMOKE_EVERY == 0 and self.lifeLeft > FADE_FRAMES then
         Effects.smoke(self.x + rand(-12, 12), self.y - self.height + 4, rand(3, 6))
     end
     if self.lifeLeft <= 0 then
+        if self.meter then self.meter:remove() end
         self:remove()
     elseif self.lifeLeft < FADE_FRAMES then
         self:setVisible(self.lifeLeft % 6 >= 3)
     end
+end
+
+-- removed with its hotwire meter (a level change)
+function Wreck:destroy()
+    if self.meter then self.meter:remove() end
+    self:remove()
 end

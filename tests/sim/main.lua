@@ -38,6 +38,7 @@ import 'simtests/round5_simtest'
 import 'simtests/levels_simtest'
 import 'simtests/band_simtest'
 import 'simtests/round_simtest'
+import 'simtests/crank_simtest'
 
 playdate.display.setRefreshRate(30)
 math.randomseed(1234)   -- repeatable runs

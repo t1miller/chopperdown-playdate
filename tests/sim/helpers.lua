@@ -12,6 +12,7 @@ H.A, H.B = playdate.kButtonA, playdate.kButtonB
 function H.freshGame()
     SimTest.releaseAll()
     Crank.override = {docked = true}   -- tests that use the crank set it themselves
+    Settings.reset()                   -- crank experiments at their defaults
     -- debug settings last for the session: start every test clean
     Debug.godMode, Debug.infiniteAmmo, Debug.freezeEnemies, Debug.crankDocked = false, false, false, false
     Debug.showFPS, Debug.showHitboxes, Debug.showStats, Debug.sky = false, false, false, "auto"

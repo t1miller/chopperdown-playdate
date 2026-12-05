@@ -105,6 +105,7 @@ GUN_TYPE = {
         fire = "single",
         sound = "light",
         ammoType = "MACHINEGUN_BULLET",
+        gatling = true,   -- with the crank out, the crank fires it (Settings "gatling")
     },
     SHOTGUN = gun{
         label = "shotgun",

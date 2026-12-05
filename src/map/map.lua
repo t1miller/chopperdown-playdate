@@ -151,6 +151,18 @@ function Map:blast(x, y, radius)
     return destroyed
 end
 
+-- The top of the first wall below (x, fromY), or nil (a pit).
+function Map.floorBelow(x, fromY)
+    local best
+    for _, s in ipairs(gfx.sprite.querySpritesInRect(x, fromY, 1, DISPLAY_HEIGHT - fromY)) do
+        if s.tag == "wall" then
+            local _, top = s:getBounds()
+            if top >= fromY and (not best or top < best) then best = top end
+        end
+    end
+    return best
+end
+
 function Map:tileAt(x, y)
     local col, row = math.floor(x / TILE_SIZE) + 1, math.floor(y / TILE_SIZE) + 1
     return self.tiles[(row - 1) * self.columns + col]

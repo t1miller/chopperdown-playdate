@@ -3,6 +3,9 @@ import 'perk_types'
 import 'rng'
 import 'effects'
 import 'progress'
+import 'map/siren'
+import 'crank'
+import 'settings'
 
 local gfx <const> = playdate.graphics
 local frameTimer <const> = playdate.frameTimer
@@ -39,6 +42,9 @@ function Crate_pool()
     for _, kind in ipairs(CRATE_TYPES) do
         if daily or Progress.isUnlocked(kind.item, stats) then pool[#pool + 1] = kind end
     end
+    -- the air-raid siren (a crank experiment; never in the daily, so the
+    -- daily's crates stay the same for everyone)
+    if Settings.on("siren") and not daily then pool[#pool + 1] = Siren_crateKind() end
     return pool
 end
 
@@ -46,7 +52,8 @@ local function crateImage(name)
     return Assets.image("images/crates/" .. name)
 end
 
--- Floats down on a parachute, then sits on the ground until the player
+-- Floats down on a parachute (steerable with the crank, Settings
+-- "crateSteer"), then sits on the ground until the player
 -- walks into it, it expires (blinking first), or a helicopter shoots it.
 class("Crate").extends(gfx.sprite)
 
@@ -63,6 +70,7 @@ function Crate:init(centerX, itemName)
         for _, kind in ipairs(CRATE_TYPES) do
             if kind.item == itemName then self.kind = kind end
         end
+        if itemName == "SIREN" then self.kind = Siren_crateKind() end
         assert(self.kind, "no crate for " .. itemName)
     else
         self.kind = Rngs.crates:pick(Crate.pool())
@@ -70,7 +78,7 @@ function Crate:init(centerX, itemName)
     self.itemName = self.kind.item
     self.landed = false
 
-    local image = crateImage(self.kind.parachute)
+    local image = self.kind.parachuteImage or crateImage(self.kind.parachute)
     local w, h = image:getSize()
     self:setImage(image)
     self:setCenter(0, 0)
@@ -95,7 +103,13 @@ function Crate:update()
     end
     if not self.fallTimer then return end
 
-    local _, _, collisions, count = self:moveWithCollisions(self.x, self.fallTimer.value)
+    -- Settings "crateSteer": with the crank out, turning it steers the chute
+    local x = self.x
+    if Settings.on("crateSteer") and not Crank.docked and Crank.change ~= 0 then
+        local dx = clamp(Crank.change * Settings.get("crateSteerStrength"), -4, 4)
+        x = clamp(x + dx, TILE_SIZE, WORLD_MAX_X - self.width)
+    end
+    local _, _, collisions, count = self:moveWithCollisions(x, self.fallTimer.value)
     for i = 1, count do
         if collisions[i].other.tag == "wall" then
             self:land()
@@ -111,7 +125,7 @@ function Crate:land()
 
     local boxX = self.x + self.width / 2 - 3
     local boxY = self.y + self.height - CRATE_SIZE / 2
-    self:setImage(crateImage(self.kind.crate))
+    self:setImage(self.kind.crateImage or crateImage(self.kind.crate))
     self:setCenter(0.5, 0.5)
     self:moveTo(boxX, boxY)
     self:setCollideRect(0, 0, self.width, self.height)

@@ -1,6 +1,7 @@
 import 'effects'
 import 'gun/minigun'
 import 'helicopter/bomb'
+import 'helicopter/wreck'
 
 local gfx <const> = playdate.graphics
 local abs <const>, min <const>, max <const>, rand <const> = math.abs, math.min, math.max, math.random
@@ -183,6 +184,7 @@ function Boss:hitPart(part, shot)
     end
     local damage = shot.ammo.damage * (shot.damageScale or 1)
     damage *= playerDamageScale()
+    if not shot.lit then damage *= Flashlight.damageScale(cx, cy) end   -- in the dark?
     part.health -= damage
     Sfx.heliHit()
     self.bar:markDirty()
@@ -282,6 +284,12 @@ function Boss:explode()
     end
     Effects.shake(24, 7)
     Sfx.explosion()
+    -- with hotwiring on, it leaves a wreck you can fly
+    if Hotwire.allowed("boss") then
+        local cx = clamp(self:centerX(), 40, WORLD_MAX_X - 40)
+        local groundY = Map.floorBelow(cx, 120)
+        if groundY then Wreck(cx, groundY, "boss") end
+    end
     self:destroy()
 end
 
