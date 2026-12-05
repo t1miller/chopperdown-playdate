@@ -60,6 +60,7 @@ function T.translate(source)
 end
 
 function T.load(path)
+    ---@diagnostic disable-next-line: undefined-global -- desktop Lua
     local file = assert(io.open(SRC .. path, "r"), "missing source file: " .. SRC .. path)
     local source = file:read("a")
     file:close()
@@ -69,6 +70,7 @@ function T.load(path)
 end
 
 function T.fileExists(path)
+    ---@diagnostic disable-next-line: undefined-global -- desktop Lua
     local f = io.open(path, "r")
     if f then f:close() return true end
     return false
@@ -123,6 +125,7 @@ local function imagePathExists(path, isTable)
     if isTable then
         -- imagetables are named <path>-table-<w>-<h>.png
         local dir, base = path:match("^(.-)([^/]+)$")
+        ---@diagnostic disable-next-line: undefined-global -- desktop Lua
         local p = io.popen('ls "' .. SRC .. dir .. '" 2>/dev/null')
         local listing = p:read("a")
         p:close()
@@ -193,6 +196,7 @@ end
 
 function T.done()
     print(("%d checks, %d failures"):format(T.checks, T.failures))
+    ---@diagnostic disable-next-line: undefined-global -- desktop Lua
     os.exit(T.failures == 0 and 0 or 1)
 end
 

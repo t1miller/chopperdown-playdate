@@ -140,28 +140,23 @@ AMMO_TYPE = {
         imgTable = Assets.imagetable("images/guns/abomb"),
         damage = 100,
         frames = {1,1,2,2,3,3,4,4,5,5,6,6},
-        useCollideRect = true,
-        easingFunctionFrameDuration = 50,
-        easingFunctionStartValue = 0,
-        easingFunctionEndValue = 2,
-        easingFunctionType = playdate.easingFunctions.inSine,
+        physics = "lob",       -- a heavy, slow arc
+        speed = 8,             -- enough to reach a hovering helicopter off to the side
+        gravity = 0.13,
+        trail = true,
     },
     GRENADE = {
         blastSize = 14,   -- explosion radius when it hits
         imgTable = Assets.imagetable("images/guns/grenade"),
         damage = 25,
-        frames = {
-            3,3,3,3,4,4,4,4,5,5,5,5,6,6,6,6,
-            1,1,1,2,2,2,1,1,1,1,
-            3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,
-            3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,
-            3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,3,3,4,4,5,5,6,6,
-        },
-        useCollideRect = true,
-        easingFunctionFrameDuration = 40,
-        easingFunctionStartValue = 0,
-        easingFunctionEndValue = 40,
-        easingFunctionType = playdate.easingFunctions.inCubic,
+        frames = {3,3,4,4,5,5,6,6},   -- tumbling
+        physics = "bounce",    -- arcs, bounces off the ground, then the fuse runs out
+        speed = 12,            -- enough to reach a hovering helicopter off to the side
+        gravity = 0.32,
+        bounces = 2,
+        restitution = 0.45,    -- bounce height kept
+        friction = 0.7,        -- sideways speed kept on each bounce
+        fuseFrames = 75,
     },
     RPG = {
         blastSize = 16,   -- explosion radius when it hits
@@ -169,11 +164,12 @@ AMMO_TYPE = {
         imgTable = Assets.imagetable("images/guns/rocket"),
         damage = 33,
         frames = {1,1,2,2,3,3,4,4,5,5,6,6},
-        useCollideRect = true,
-        easingFunctionFrameDuration = 50,
-        easingFunctionStartValue = 3,
-        easingFunctionEndValue = 30,
-        easingFunctionType = playdate.easingFunctions.linear,
+        physics = "rocket",    -- launches slowly, then accelerates
+        startSpeed = 2.5,
+        accel = 0.7,
+        maxSpeed = 13,
+        wobble = 1.5,          -- degrees of weave
+        trail = true,
     },
     MACHINEGUN_BULLET = {
         damage = 2,
@@ -201,26 +197,9 @@ AMMO_TYPE = {
         damage = 100,
         speed = 8,
     },
+    -- instant: traces a line from the barrel (ammo/railshot.lua)
     RAIL = {
-        PROJECTILE = {
-            imgTable = Assets.imagetable("images/guns/rail"),
-            damage = 55,
-            frames = {1,1,2,2},
-            useCollideRect = false,
-            timeToKill = 0.5,
-            easingFunctionFrameDuration = 6,
-            easingFunctionStartValue = 0,
-            easingFunctionEndValue = 0,
-            easingFunctionType = playdate.easingFunctions.inQuint,
-        },
-        BULLET = {
-            damage = 55,
-            speed = 100,
-            width = 8,
-            height = 8,
-            color = gfx.kColorWhite,
-            isPlayerShooting = true,
-            freezeFrames = 9,   -- stuns the helicopter for 0.3 s
-        },
+        damage = 55,
+        freezeFrames = 9,   -- stuns the helicopter for 0.3 s
     },
 }

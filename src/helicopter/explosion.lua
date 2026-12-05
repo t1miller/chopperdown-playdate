@@ -32,7 +32,7 @@ function Explosion:init(x, y, facingLeft)
     for i = 1, #sheet do
         local offsetX = ((i - 1) % columns) * tileW
         local offsetY = floor((i - 1) / columns) * tileH
-        local piece = gfx.sprite.new(sheet[i])
+        local piece = gfx.sprite.new(sheet[i]) --[[@as DebrisPiece]]
         piece:setCenter(0, 0)
         piece:setZIndex(Z.EXPLOSION)
         piece:moveTo(x + offsetX, y + offsetY)

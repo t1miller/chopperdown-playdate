@@ -2,80 +2,125 @@ import 'library/AnimatedSprite'
 import 'effects'
 
 local gfx <const> = playdate.graphics
-local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
+local cos <const>, sin <const>, rad <const>, deg <const> = math.cos, math.sin, math.rad, math.deg
+local atan <const>, min <const>, floor <const> = math.atan, math.min, math.floor
 
--- An animated shot (rocket, grenade, bomb, rail beam) whose speed follows an
--- easing curve defined in AMMO_TYPE. (x, y) is the gun's muzzle: the shot
--- starts with its back end there.
+local ROTATION_STEP <const> = 6     -- re-rotate the sprite only when the heading moves this much
+local TARGETS <const> = {helicopter = true, soldier = true, jeep = true, gunner = true, bosspart = true}
+
+-- A rocket, grenade or bomb, moved by simple physics (AMMO_TYPE.physics):
+--   "rocket"  launches slowly, accelerates hard, wobbles a little, trails smoke
+--   "lob"     thrown in an arc under gravity (a-bomb), trails smoke
+--   "bounce"  arcs under gravity and bounces off the ground until its fuse
+--             runs out (grenade)
+-- Each explodes on hitting an enemy. (x, y) is the gun's muzzle.
 class("Projectile").extends(AnimatedSprite)
 
 function Projectile:init(x, y, angle, ammo)
     Projectile.super.init(self, ammo.imgTable)   -- AnimatedSprite adds itself
 
     self.ammo = ammo
-    self.cosA, self.sinA = cos(rad(angle)), sin(rad(angle))
-
-    -- value = speed in pixels/frame; it holds the end value once finished
-    self.speedTimer = playdate.frameTimer.new(
-        ammo.easingFunctionFrameDuration,
-        ammo.easingFunctionStartValue,
-        ammo.easingFunctionEndValue,
-        ammo.easingFunctionType
-    )
-
-    if ammo.timeToKill then
-        self.killTimer = playdate.timer.performAfterDelay(ammo.timeToKill * 1000, function()
-            self:destroy()
-        end)
-    end
+    self.physics = ammo.physics
+    self.damageScale = 1   -- set by the gun: charged shots hit harder
+    self.charge = 0        -- set by the gun: 0..1, a charged a-bomb blasts wider
+    self.frame = 0
+    self.bounces = ammo.bounces or 0
+    self.heading = angle
+    local speed = ammo.startSpeed or ammo.speed
+    self.speed = speed
+    self.vx, self.vy = speed * cos(rad(angle)), speed * sin(rad(angle))
 
     local width, height = ammo.imgTable[1]:getSize()
     self:addState("run", 1, 6, {frames = ammo.frames, loop = true})
     self:setZIndex(Z.PROJECTILE)
-    self:setRotation(angle)
-    self:moveTo(x + width / 2 * self.cosA, y + width / 2 * self.sinA)
+    self.shownAngle = nil
+    self:faceHeading()
+    -- start with the back end at the muzzle
+    self:moveTo(x + width / 2 * cos(rad(angle)), y + width / 2 * sin(rad(angle)))
     self:changeState("run", true)
+    self:setCollideRect(0, 0, width, height)
+end
 
-    if ammo.useCollideRect then
-        self:setCollideRect(0, 0, width, height)
+-- point the sprite the way it's travelling (a grenade just tumbles)
+function Projectile:faceHeading()
+    if self.physics == "bounce" then return end
+    local a = floor(deg(atan(self.vy, self.vx)) / ROTATION_STEP + 0.5) * ROTATION_STEP
+    if a ~= self.shownAngle then
+        self.shownAngle = a
+        self:setRotation(a)
     end
 end
 
 function Projectile:update()
-    local speed = self.speedTimer.value
-    local nx, ny = self.x + speed * self.cosA, self.y + speed * self.sinA
+    local ammo = self.ammo
+    self.frame += 1
 
-    if not self.ammo.useCollideRect then
-        self:moveTo(nx, ny)
+    if self.physics == "rocket" then
+        self.speed = min(self.speed + ammo.accel, ammo.maxSpeed)
+        -- a slight weave, so it doesn't look like it's on rails
+        local heading = self.heading + sin(self.frame * 0.45) * ammo.wobble
+        self.vx, self.vy = self.speed * cos(rad(heading)), self.speed * sin(rad(heading))
     else
-        local _, _, collisions, count = self:moveWithCollisions(nx, ny)
-        for i = 1, count do
-            local other = collisions[i].other
-            local tag = other.tag
-            if tag == "helicopter" or tag == "soldier" or tag == "bosspart" then
-                if other:hit(self) then
-                    self:explode()
-                    return
-                end
-            elseif tag == "wall" or tag == "boss" then
+        self.vy += ammo.gravity
+    end
+
+    local _, _, collisions, count = self:moveWithCollisions(self.x + self.vx, self.y + self.vy)
+    for i = 1, count do
+        local c = collisions[i]
+        local tag = c.other.tag
+        if TARGETS[tag] then
+            if c.other:hit(self) then
+                self:explode()
+                return
+            end
+        elseif tag == "wall" or tag == "boss" then
+            if self.physics == "bounce" and self.bounces > 0 and tag == "wall" then
+                self:bounceOff(c.normal)
+            else
                 self:explode()
                 return
             end
         end
-        if isOutOfWorld(self.x, self.y) then
-            self:destroy()
-            return
-        end
     end
 
+    if ammo.fuseFrames and self.frame >= ammo.fuseFrames then
+        self:explode()
+        return
+    end
+    -- off the sides or bottom of the map (above the top is fine: it may come back down)
+    if self.x < 0 or self.x > WORLD_MAX_X or self.y > DISPLAY_HEIGHT then
+        self:destroy()
+        return
+    end
+
+    if ammo.trail and self.frame % 2 == 0 then
+        -- smoke puffs from the tail
+        local back = ammo.imgTable[1]:getSize() / 2
+        local h = atan(self.vy, self.vx)
+        Effects.smoke(self.x - back * cos(h), self.y - back * sin(h), 1, 5)
+    end
+    self:faceHeading()
     self:updateAnimation()
 end
 
--- blows up where it is (rockets, grenades, bombs)
+-- reflect off the ground or a wall, losing energy
+function Projectile:bounceOff(normal)
+    local ammo = self.ammo
+    if normal.y ~= 0 then
+        self.vy = -self.vy * ammo.restitution
+        self.vx = self.vx * ammo.friction
+    end
+    if normal.x ~= 0 then
+        self.vx = -self.vx * ammo.restitution
+    end
+    self.bounces -= 1
+end
+
+-- blows up where it is
 function Projectile:explode()
     local size = self.ammo.blastSize
     if size then
-        size *= 1 + (self.charge or 0) * 0.5   -- a charged a-bomb blasts wider
+        size *= 1 + self.charge * 0.5   -- a charged a-bomb blasts wider
         Effects.blast(self.x, self.y, size)
         if size >= 30 then Sfx.explosion() else Sfx.smallBlast() end
     end
@@ -88,13 +133,12 @@ end
 function Projectile:destroy()
     if self.destroyed then return end
     self.destroyed = true
-    self.speedTimer:remove()
-    if self.killTimer then
-        self.killTimer:remove()
-    end
     self:remove()
 end
 
-function Projectile:collisionResponse()
+function Projectile:collisionResponse(other)
+    if other.tag == "wall" and self.physics == "bounce" then
+        return gfx.sprite.kCollisionTypeBounce
+    end
     return gfx.sprite.kCollisionTypeOverlap
 end

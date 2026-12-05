@@ -36,6 +36,7 @@ function MiniGun:init(fireIntervalMS, ammo, scale)
     self.angle = 90
     self.fixedAngle = nil
     self.shownAngle = nil
+    self.paused = false   -- set by the helicopter while it's stunned
 
     self:addState("shoot", nil, nil, {frames = {1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6}, loop = true})
     self:addState("hit", nil, nil, {frames = {7,7,7}, loop = false, nextAnimation = "shoot"})

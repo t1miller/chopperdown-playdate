@@ -1,67 +1,36 @@
+import 'levels/levels'
 import 'map/toucan'
+import 'map/background'
+import 'map/river'
+import 'map/snowdrift'
+import 'map/reef'
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
 
--- Tile ids from images/map/map that are see-through scenery: everything
--- else becomes a wall the player stands on and shots collide with.
-local PASSABLE_TILES <const> = {
-     5,  60, -- blank
-     6,   7,   8,   9,  10,  11,  12,  13,  14, -- bridge
-    22,  23,  24,  25,  26,  27,  28,  29,  30, -- bridge
-    54,  70,  76,  59,  54,  75, -- wall foliage edges
-    33,  34,  49,  50,  65,  66,  81,  82,  97,  98,  99, 113, 114, 115, -- large plant
-    90,  91, 106, 107, 122, 123, -- medium plant
-   103, 119, 120, -- medium bush
-   105, 121, -- small bush
-   102, 118, -- medium bush
-    84,  85, 100, 101, -- medium bush
-    86,  87,  88, 131, 132, -- grass
-     4,  19,  20,  21,  35,  36,  37,
-     1,   2,   3, -- small bush
-    93, 108, 109, 110, 124, 125, 126,
-   129, 130, 145, 146, 147, 148, 161, 162, 163, 186, -- vine
-}
-
--- Scenery that big explosions flatten: plants, bushes, grass, vines and the
--- bridge's rails and posts. The ground and the bridge deck stay, so nobody
--- can fall out of the level.
-local DESTRUCTIBLE = {}
-for _, id in ipairs({
-     6,   7,   8,   9,  10,  11,  12,  13,  14,  22,  23,  24,  25,  26,  27,  28,  29,  30,
-    33,  34,  49,  50,  65,  66,  81,  82,  97,  98,  99, 113, 114, 115,
-    90,  91, 106, 107, 122, 123, 103, 119, 120, 105, 121, 102, 118, 84,  85, 100, 101,
-    86,  87,  88, 131, 132,   1,   2,   3,   4,  19,  20,  21,  35,  36,  37,
-    93, 108, 109, 110, 124, 125, 126, 129, 130, 145, 146, 147, 148, 161, 162, 163, 186,
-}) do DESTRUCTIBLE[id] = true end
-local BLANK_TILE <const> = 5
-
--- The jungle level: a scrolling tilemap, its wall colliders, and toucans.
+-- A level on screen: its scrolling tilemap, wall colliders, background,
+-- and whatever critters and hazards the level adds (see levels/*.lua).
+-- Everything it creates is tracked so the level can be swapped mid-game.
 class("Map").extends(gfx.sprite)
 
-function Map:init()
+function Map:init(level)
     Map.super.init(self)
     Map.current = self   -- explosions find the map through this
+    Level.current = level
+    self.level = level
+    self.parts = {}      -- sprites this level added
+    self.timers = {}     -- timers this level started
 
-    self.tiles = {
-         5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
-         5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
-         5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
-        33,  34,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
-        49,  50,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,
-        65,  66,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   4,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   1,   2,   3,
-        81,  82,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,  19,  20,  21,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,  54,  55,  56,
-        97,  98,  99,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5, 102,   6,   7,   8,   9,  10,  11,  12,  13,  14,   5,   5,   5,   5,   5,   5,   5,   5,   5,  102,  5,   5,   5,   5,  35,  36,  37,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,   5,  70,  72,  72,
-       113, 114, 115,   5,   5,   5,   5,   5,   5,  90,  91,   5,   5, 118,  22,  23,  24,  25,  26,  27,  28,  29,  30,   5,   5,  90,  91,  84,  85,  87,  87,  87,  118, 87,  87, 131, 132,  78,  68,  67,  59,   5,   5,   5,   5,   5,   5,  93,   5,   5,   5,   5,   5,  70,  72,  72,
-        55,  58,  59, 105, 105, 103,   5,   5,   5, 106, 107,   5,  54,  55,  38,  39,  40,  41,  42,  43,  44,  45,  46,  59, 105, 106, 107, 100, 101,  78,  68,  69,  67,  68,  69,  67,  68,  72,  76,  60,   5,   5,   5,   5,   5,   5, 108, 109, 110,   5,   5,  54,  55,  56,  72,  72,
-        31,  32,   5, 121, 121, 119, 120,   5,   5, 122, 123,   5,  70,  80, 129, 130,   5,   5,   5,   5,   5,  70,  71,  77, 121, 122, 123,  78,  68,  73,  73,  74,  31,  32,  31,  32,  74,  73,  59,   5,   5,   5,   5,   5,   5,   5, 124, 125, 126,  54,  55,  56,  72,  72,  72,  72,
-        47,  48,  69,  67,  68,  69,  67,  68,  69,  67,  68,  69,  67,  80, 145, 146, 147, 148,   5,   5,   5,  54,  74,  72,  67,  68,  69,  73,  74,  72,  72,  73,  47,  48,  47,  48,  74,  73,  69,  67,  68,  69,  67,  68,  69,  67,  68,  69,  67,  68,  71,  72,  72,  72,  72,  72,
-    }
-
-
-    self.tilemap = gfx.tilemap.new()
-    self.tilemap:setImageTable(Assets.imagetable("images/map/map"))
+    self.tiles = level.tiles()
     self.columns = TILE_PER_ROW - 1
+    self.tilemap = gfx.tilemap.new()
+    local tileset = level.tileset
+    if type(tileset) == "function" then
+        level.tilesetImages = level.tilesetImages or tileset()   -- drawn in code, once
+        self.tilemap:setImageTable(level.tilesetImages)
+    else
+        self.tilemap:setImageTable(Assets.imagetable(tileset))
+    end
     self.tilemap:setTiles(self.tiles, self.columns)
 
     self:setCenter(0, 0)
@@ -69,23 +38,88 @@ function Map:init()
     self:setTilemap(self.tilemap)
     self:add()
 
-    for _, wall in ipairs(gfx.sprite.addWallSprites(self.tilemap, PASSABLE_TILES)) do
-        wall.tag = "wall"
+    self.wallIds = {}   -- tile ids that are solid
+    local passable = Levels.set(level.passable)
+    for _, id in ipairs(self.tiles) do
+        if id ~= 0 and not passable[id] then self.wallIds[id] = true end
     end
+    for _, wall in ipairs(gfx.sprite.addWallSprites(self.tilemap, level.passable)) do
+        wall.tag = "wall"
+        self.parts[#self.parts + 1] = wall
+    end
+    if level.background then self:addPart(Background(level.background)) end
+    if level.canopy ~= false then self:addPart(Canopy(self.columns * TILE_SIZE)) end
+    if level.setup then level.setup(self) end
+end
 
-    self:spawnToucans()
+function Map:addPart(sprite)
+    self.parts[#self.parts + 1] = sprite
+    return sprite
+end
+
+-- removes the level and everything it added (for a level swap)
+function Map:destroy()
+    for _, t in ipairs(self.timers) do t:remove() end
+    for _, sprite in ipairs(self.parts) do sprite:remove() end
+    self:remove()
 end
 
 function Map:spawnToucans()
-    Toucan(-30, 30, 3)
-    Toucan(-30, 90, 5)
-    Toucan(50, 145, 0):startIdling()   -- perched on the left plant
+    self:addPart(Toucan(-30, 30, 3))
+    self:addPart(Toucan(-30, 90, 5))
+    local perched = self:addPart(Toucan(50, 145, 0))   -- on the left plant
+    self.timers[#self.timers + 1] = perched:startIdling()
 
     -- now and then another one flies across
     local delay = rand(20000, 30000)
-    playdate.timer.keyRepeatTimerWithDelay(delay, delay, function()
-        Toucan(-30, rand(10, 90), rand(3, 7))
+    self.timers[#self.timers + 1] = playdate.timer.keyRepeatTimerWithDelay(delay, delay, function()
+        self:addPart(Toucan(-30, rand(10, 90), rand(3, 7)))
     end)
+end
+
+-- water between x1 and x2 below surfaceY, with a couple of sharks
+function Map:addRiver(x1, x2, surfaceY)
+    self.water = self:addPart(Water(x1, x2, surfaceY))
+    self.sharks = {}
+    for i = 1, 2 do
+        self.sharks[i] = self:addPart(Shark(self.water))
+    end
+end
+
+-- the top of the ground (first wall tile from the top) in the column at x
+function Map:groundY(x)
+    local walls = self.wallIds
+    local col = math.floor(x / TILE_SIZE) + 1
+    for row = 1, Levels.ROWS do
+        local id = self.tiles[(row - 1) * self.columns + col]
+        if id ~= 0 and walls[id] then return (row - 1) * TILE_SIZE end
+    end
+    return DISPLAY_HEIGHT
+end
+
+-- snowdrifts at these x positions, sitting on the ground
+function Map:addDrifts(xs)
+    self.drifts = {}
+    for _, x in ipairs(xs) do
+        self.drifts[#self.drifts + 1] = self:addPart(Snowdrift(x, self:groundY(x)))
+    end
+end
+
+-- the snowdrift at x, if any
+function Map:driftAt(x)
+    for _, d in ipairs(self.drifts or {}) do
+        if not d.scattered and d:contains(x) then return d end
+    end
+    return nil
+end
+
+-- sharks cruising by, and bubble vents at these x positions
+function Map:addReefLife(ventXs)
+    self.reefSharks = {self:addPart(ReefShark()), self:addPart(ReefShark())}
+    self.vents = {}
+    for _, x in ipairs(ventXs) do
+        self.vents[#self.vents + 1] = self:addPart(BubbleVent(x, self:groundY(x)))
+    end
 end
 
 -- Flattens destructible scenery within `radius` of (x, y). Only see-through
@@ -100,14 +134,20 @@ function Map:blast(x, y, radius)
         for col = math.max(c1, 1), math.min(c2, self.columns) do
             local cx, cy = (col - 0.5) * TILE_SIZE, (row - 0.5) * TILE_SIZE
             local index = (row - 1) * self.columns + col
-            if (cx - x) ^ 2 + (cy - y) ^ 2 <= radius * radius and DESTRUCTIBLE[self.tiles[index]] then
-                self.tiles[index] = BLANK_TILE
-                self.tilemap:setTileAtPosition(col, row, BLANK_TILE)
+            if (cx - x) ^ 2 + (cy - y) ^ 2 <= radius * radius and self.level.destructible[self.tiles[index]] then
+                self.tiles[index] = 0   -- empty: the background shows through
+                self.tilemap:setTileAtPosition(col, row, 0)
                 destroyed += 1
             end
         end
     end
     if destroyed > 0 then self:markDirty() end
+    for _, d in ipairs(self.drifts or {}) do
+        if not d.scattered and math.abs(d.x - x) < radius + 20 and math.abs(d.y - y) < radius + 10 then
+            d.scattered = true
+            d:scatter()
+        end
+    end
     return destroyed
 end
 

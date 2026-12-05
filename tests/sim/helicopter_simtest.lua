@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Helicopter flight, damage, crash, explosion, crate drop and difficulty.
 
 SimTest.add("helicopter: flies in and settles into a hover over the player", function()
@@ -80,7 +81,7 @@ SimTest.add("helicopter: explosion debris is cleaned up", function()
     -- debris, follow-up blasts and smoke take about 2 seconds to finish
     SimTest.waitUntil(function()
         for _, sprite in ipairs(playdate.graphics.sprite.getAllSprites()) do
-            if sprite:isa(Explosion) or sprite:isa(Blast) then return false end
+            if H.isA(sprite, Explosion) or H.isA(sprite, Blast) then return false end
         end
         return true
     end, 150, "the explosion effects to finish")

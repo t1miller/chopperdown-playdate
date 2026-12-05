@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Third round of requests: rail gun stun, no shooting while swooping, and
 -- the pilot in the cockpit.
 
@@ -27,7 +28,7 @@ SimTest.add("rail gun: a hit freezes the helicopter for a moment", function()
     heli:flyTo(heli.x, 0, heli.x + 300, 0, playdate.easingFunctions.linear, 60)
     SimTest.waitFrames(2)
 
-    heli:hit({ammo = AMMO_TYPE.RAIL.BULLET})
+    heli:hit({ammo = AMMO_TYPE.RAIL})
     SimTest.expect(heli:isFrozen(), "frozen right after the hit")
     local x, frame = heli.x, heli:getCurrentFrameIndex()
     SimTest.waitFrames(5)
@@ -132,7 +133,7 @@ SimTest.add("pilot: hidden on the tilted swoop frames and while crashing", funct
     SimTest.expect(not heli.pilot:isVisible(), "hidden while crashing")
     SimTest.waitUntil(function() return heli.exploded end, 60, "explosion")
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        SimTest.expect(not s:isa(Pilot), "pilot removed with the helicopter")
+        SimTest.expect(not H.isA(s, Pilot), "pilot removed with the helicopter")
     end
 end)
 

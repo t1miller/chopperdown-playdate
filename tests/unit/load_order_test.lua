@@ -4,7 +4,9 @@
 -- imported. pdc only checks syntax, so this would otherwise crash at launch.
 --   lua tests/unit/load_order_test.lua   (from the repo root)
 
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 package.path = "tests/unit/?.lua;" .. package.path
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 local T = require("support")
 
 -- A stand-in for any Playdate API: every field exists and every call
@@ -58,6 +60,7 @@ end
 
 -- follow main.lua's imports in order (its startup code needs the real device)
 local ok, err = pcall(function()
+    ---@diagnostic disable-next-line: undefined-global -- desktop Lua
     for line in io.lines("src/main.lua") do
         local name = line:match("^import%s+['\"](.-)['\"]")
         if name then import(name) end
@@ -67,6 +70,7 @@ loaded["main.lua"] = true
 T.check(ok, "the game loads in import order: " .. tostring(err))
 
 -- every source file is reachable from main.lua (no dead files)
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 local p = io.popen('cd src && find . -name "*.lua" | sed "s|^./||"')
 for path in p:lines() do
     T.check(loaded[path], "imported somewhere: " .. path)
@@ -74,7 +78,7 @@ end
 p:close()
 
 for _, name in ipairs({"Game", "Player", "Helicopter", "MiniGun", "AnimatedGun", "Bullet", "Projectile",
-        "Spear", "Crate", "Map", "Toucan", "Explosion", "Hud", "GameOverScreen", "Inventory", "Difficulty", "Sfx", "Save", "Paratrooper", "Boss", "Wreck", "Sky", "Director", "Progress", "Crank"}) do
+        "Spear", "Crate", "Map", "Toucan", "Explosion", "Hud", "GameOverScreen", "Inventory", "Difficulty", "Sfx", "Save", "Paratrooper", "Boss", "Jeep", "Wreck", "Sky", "Director", "Progress", "Crank"}) do
     T.check(_G[name] ~= nil, "defined after loading: " .. name)
 end
 

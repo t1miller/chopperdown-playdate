@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Helpers shared by the simulator tests.
 
 local gfx <const> = playdate.graphics
@@ -11,6 +12,12 @@ H.A, H.B = playdate.kButtonA, playdate.kButtonB
 function H.freshGame()
     SimTest.releaseAll()
     Crank.override = {docked = true}   -- tests that use the crank set it themselves
+    -- debug settings last for the session: start every test clean
+    Debug.godMode, Debug.infiniteAmmo, Debug.freezeEnemies, Debug.crankDocked = false, false, false, false
+    Debug.showFPS, Debug.showHitboxes, Debug.showStats, Debug.sky = false, false, false, "auto"
+    Debug.setSpeed("1x")
+    if SimTest.game and SimTest.game.debugPanel:isOpen() then SimTest.game.debugPanel:close() end
+    Save.set("band", 0)   -- no creatures gathered (tests that want some set it)
     if SimTest.game then
         SimTest.game:newGame()
     else
@@ -85,10 +92,18 @@ function H.spawnOnly(game, kind, pattern)
     return heli
 end
 
+-- sprite:isa(Class), typed loosely: the Playdate stubs expect a plain table
+---@param sprite any
+---@param cls any
+---@return boolean
+function H.isA(sprite, cls)
+    return sprite:isa(cls)
+end
+
 function H.countClass(cls)
     local n = 0
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        if s:isa(cls) then n += 1 end
+        if H.isA(s, cls) then n += 1 end
     end
     return n
 end

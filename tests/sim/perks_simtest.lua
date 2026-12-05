@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Each perk does what it says, and the HUD shows it.
 
 SimTest.add("perks: invincible blocks bullet damage", function()

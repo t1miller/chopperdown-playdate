@@ -1,7 +1,9 @@
 -- Rng, Score and Director: the rules behind waves, scoring and spawning.
 --   lua tests/unit/progression_test.lua   (from the repo root)
 
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 package.path = "tests/unit/?.lua;" .. package.path
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 local T = require("support")
 
 T.load("rng.lua")
@@ -33,6 +35,25 @@ for i = 1, 3 do
     T.check(counts[i] > 850 and counts[i] < 1150, "roughly uniform (" .. i .. ": " .. counts[i] .. ")")
 end
 T.check(Rng.new(0):random() >= 0, "seed 0 works")
+
+-- the exact sequence for a seed; tests/sim checks the Playdate gets the same
+local known = Rng.new(20261204)
+local first = {}
+for i = 1, 8 do first[i] = known:random(1000) end
+T.eq(table.concat(first, ","), "156,536,200,91,412,719,767,590", "known sequence for seed 20261204")
+local zero = Rng.new(0)
+T.check(zero:random(1000) ~= zero:random(1000) or zero:random(1000) ~= zero:random(1000), "seed 0 doesn't get stuck")
+
+-- levels rotate every WAVES_PER_LEVEL waves
+do
+    local saved = Director.LEVELS
+    Director.LEVELS = {"jungle", "snow", "reef"}
+    local d = Director.new()
+    local seen = {}
+    for w = 1, 7 do d.wave = w; seen[w] = d:level() end
+    T.eq(table.concat(seen, ","), "jungle,jungle,snow,snow,reef,reef,jungle", "two waves per level, repeating")
+    Director.LEVELS = saved
+end
 
 -- ------------------------------------------------------------------ score
 
@@ -77,7 +98,7 @@ T.check(onlyHover and onlyGunships, "wave 1 is all hovering gunships")
 for i = 1, 4 do T.eq(d:onKill("gunship"), false, "kill " .. i .. " stays in wave 1") end
 T.eq(d:onKill("gunship"), true, "5th kill starts wave 2")
 T.eq(d.wave, 2, "wave 2")
-T.eq(d:sky(), "dusk", "dusk in wave 2")
+T.eq(d:sky(), "rain", "rain in wave 2")
 T.eq(#d:patternsUnlocked(), 2, "strafing unlocked in wave 2")
 
 for _ = 1, 5 do d:onKill("gunship") end
@@ -87,17 +108,20 @@ local kinds = {}
 for _ = 1, 100 do kinds[d:nextHelicopter().kind] = true end
 T.check(kinds.scout and kinds.gunship, "scouts appear from wave 3")
 
-for _ = 1, 30 do d:onKill("gunship") end
-T.eq(d.wave, 9, "wave 9 after 40 kills")
-T.eq(#d:patternsUnlocked(), 4, "all patterns by now")
 for _ = 1, 5 do d:onKill("gunship") end
-T.eq(d.wave, 10, "wave 10")
-T.check(d:isBossWave(), "wave 10 is a boss wave")
+T.eq(d.wave, 4, "wave 4 after 15 kills")
+T.eq(#d:patternsUnlocked(), 4, "all patterns by now")
+T.check(not d:isBossWave(), "wave 4 is normal")
+for _ = 1, 5 do d:onKill("gunship") end
+T.eq(d.wave, 5, "wave 5")
+T.check(d:isBossWave(), "wave 5 is a boss wave")
 T.eq(d:maxHelicopters(), 1, "boss fights alone")
 T.eq(d:nextHelicopter().kind, "boss", "spawns the boss")
 T.eq(d:onKill("gunship"), false, "only the boss ends a boss wave")
-T.eq(d:onKill("boss"), true, "killing the boss starts wave 11")
-T.check(not d:isBossWave(), "wave 11 is normal")
+T.eq(d:onKill("boss"), true, "killing the boss starts wave 6")
+T.check(not d:isBossWave(), "wave 6 is normal")
+d.wave = 10
+T.check(d:isBossWave(), "and again at wave 10")
 
 -- same seed, same helicopters (daily challenge)
 local d1, d2 = Director.new(Rng.new(99)), Director.new(Rng.new(99))

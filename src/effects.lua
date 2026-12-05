@@ -50,7 +50,7 @@ function Impact:draw()
     elseif f <= 3 then
         gfx.drawCircleAtPoint(6, 6, 1 + f)
     else
-        gfx.setDitherPattern(0.5, gfx.image.kDitherTypeBayer4x4)
+        ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
         gfx.drawCircleAtPoint(6, 6, 2 + f)
     end
 end
@@ -138,7 +138,7 @@ function Blast:draw()
         local age = f - p.start
         if age >= 0 and age <= p.life then
             gfx.setColor(gfx.kColorBlack)
-            gfx.setDitherPattern(0.6 * (1 - age / p.life) + 0.05, gfx.image.kDitherTypeBayer4x4)
+            ditherBlack(0.6 * (1 - age / p.life) + 0.05, gfx.image.kDitherTypeBayer4x4)
             gfx.fillCircleAtPoint(cx + p.x, cy + p.y, p.r)
         end
     end
@@ -154,7 +154,7 @@ function Blast:draw()
     elseif f < 10 then
         local r = size * (1 - (f - 3) * 0.08)
         gfx.setColor(gfx.kColorBlack)
-        gfx.setDitherPattern(0.95 - f * 0.06, gfx.image.kDitherTypeBayer8x8)   -- dense, then thinning
+        ditherBlack(0.95 - f * 0.06, gfx.image.kDitherTypeBayer8x8)   -- dense, then thinning
         gfx.fillCircleAtPoint(cx, cy, r)
         gfx.setColor(gfx.kColorWhite)
         gfx.fillCircleAtPoint(cx + rand(-2, 2), cy + rand(-2, 2), r * 0.35)
@@ -174,7 +174,12 @@ end
 
 local shakeTimer = nil
 
--- Jolts the whole screen for `frames`, easing off. Skipped when the player
+-- How far the camera is jolted this frame; Game adds it to the camera.
+-- (Shaking the camera rather than the display means no black bars at the
+-- screen edges on the device, and the HUD stays still.)
+Effects.shakeX, Effects.shakeY = 0, 0
+
+-- Jolts the game world for `frames`, easing off. Skipped when the player
 -- has Reduce Flashing turned on.
 function Effects.shake(frames, strength)
     if calm() then return end
@@ -182,10 +187,10 @@ function Effects.shake(frames, strength)
     shakeTimer = playdate.frameTimer.new(frames)
     shakeTimer.updateCallback = function(t)
         local s = strength * (1 - t.frame / frames)
-        playdate.display.setOffset(rand(-1, 1) * s, rand(-1, 1) * s)
+        Effects.shakeX, Effects.shakeY = math.floor(rand(-1, 1) * s), math.floor(rand(-1, 1) * s)
     end
     shakeTimer.timerEndedCallback = function()
-        playdate.display.setOffset(0, 0)
+        Effects.shakeX, Effects.shakeY = 0, 0
         shakeTimer = nil
     end
 end
@@ -193,7 +198,7 @@ end
 function Effects.stopShake()
     if shakeTimer then shakeTimer:remove() end
     shakeTimer = nil
-    playdate.display.setOffset(0, 0)
+    Effects.shakeX, Effects.shakeY = 0, 0
 end
 
 -- convenience wrappers
@@ -254,8 +259,24 @@ end
 
 local BANNER_FONT <const> = gfx.font.new("fonts/Roobert-24-Medium")
 local BANNER_FRAMES <const> = 60
+local BANNER_SLIDE <const> = 8   -- frames to slide in and out
 
--- "WAVE 2" across the middle of the screen for two seconds.
+-- Text drawn black with a white outline, so it reads over anything.
+local function outlinedText(text, x, y, font)
+    gfx.setFont(font)
+    gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
+    for dx = -2, 2 do
+        for dy = -2, 2 do
+            if dx ~= 0 or dy ~= 0 then gfx.drawTextAligned(text, x + dx, y + dy, kTextAlignment.center) end
+        end
+    end
+    gfx.setImageDrawMode(gfx.kDrawModeFillBlack)
+    gfx.drawTextAligned(text, x, y, kTextAlignment.center)
+    gfx.setImageDrawMode(gfx.kDrawModeCopy)
+end
+
+-- "WAVE 2" in big outlined text that slides in from the right, holds for
+-- two seconds and slides out to the left. No backing box.
 class("Banner").extends(gfx.sprite)
 
 function Banner:init(text, subtitle)
@@ -272,23 +293,23 @@ end
 
 function Banner:update()
     self.frame += 1
+    local f, out = self.frame, BANNER_FRAMES - self.frame
+    -- ease in from the right, out to the left
+    local x = 0
+    if f < BANNER_SLIDE then
+        x = DISPLAY_WIDTH * (1 - f / BANNER_SLIDE) ^ 2
+    elseif out < BANNER_SLIDE then
+        x = -DISPLAY_WIDTH * (1 - out / BANNER_SLIDE) ^ 2
+    end
+    self:moveTo(x, 60)
     if self.frame > BANNER_FRAMES then self:remove() end
 end
 
 function Banner:draw()
-    gfx.setColor(gfx.kColorBlack)
-    gfx.fillRect(0, 4, DISPLAY_WIDTH, 48)
-    gfx.setColor(gfx.kColorWhite)
-    gfx.drawLine(0, 6, DISPLAY_WIDTH, 6)
-    gfx.drawLine(0, 49, DISPLAY_WIDTH, 49)
-    gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
-    gfx.setFont(BANNER_FONT)
-    gfx.drawTextAligned(self.text, DISPLAY_WIDTH / 2, self.subtitle and 8 or 14, kTextAlignment.center)
+    outlinedText(self.text, DISPLAY_WIDTH / 2, self.subtitle and 6 or 12, BANNER_FONT)
     if self.subtitle then
-        gfx.setFont(POPUP_FONT)
-        gfx.drawTextAligned(self.subtitle, DISPLAY_WIDTH / 2, 32, kTextAlignment.center)
+        outlinedText(self.subtitle, DISPLAY_WIDTH / 2, 34, POPUP_FONT)
     end
-    gfx.setImageDrawMode(gfx.kDrawModeCopy)
 end
 
 -- -------------------------------------------------------------- aim line
@@ -343,9 +364,10 @@ local SMOKE_FRAMES <const> = 34
 -- A single grey puff that rises, grows and thins (burning wrecks).
 class("Smoke").extends(gfx.sprite)
 
-function Smoke:init(x, y, r)
+function Smoke:init(x, y, r, growth)
     Smoke.super.init(self)
     self.r0 = r or 4
+    self.growth = growth or 10   -- how much the puff swells as it rises
     self.frame = 0
     self.drift = (rand() - 0.5) * 0.6
     self:setSize(self.r0 * 2 + 24, self.r0 * 2 + 24)
@@ -367,10 +389,95 @@ end
 function Smoke:draw()
     local t = self.frame / SMOKE_FRAMES
     gfx.setColor(gfx.kColorBlack)
-    gfx.setDitherPattern(0.55 * (1 - t), gfx.image.kDitherTypeBayer4x4)
-    gfx.fillCircleAtPoint(self.width / 2, self.height / 2, self.r0 + t * 10)
+    ditherBlack(0.55 * (1 - t), gfx.image.kDitherTypeBayer4x4)
+    gfx.fillCircleAtPoint(self.width / 2, self.height / 2, self.r0 + t * self.growth)
 end
 
-function Effects.smoke(x, y, r)
-    Smoke(x, y, r)
+function Effects.smoke(x, y, r, growth)
+    Smoke(x, y, r, growth)
+end
+
+-- ---------------------------------------------------------------- splash
+
+local SPLASH_FRAMES <const> = 16
+
+-- Droplets thrown up where something hits the water.
+class("Splash").extends(gfx.sprite)
+
+function Splash:init(x, y)
+    Splash.super.init(self)
+    self.frame = 0
+    self.drops = {}
+    for i = 1, 7 do
+        self.drops[i] = {x = 0, y = 0, vx = (rand() - 0.5) * 3, vy = -1.5 - rand() * 2.5}
+    end
+    self:setSize(36, 30)
+    self:setZIndex(Z.EFFECT)
+    self:moveTo(x, y - 10)
+    self:add()
+end
+
+function Splash:update()
+    self.frame += 1
+    if self.frame > SPLASH_FRAMES then self:remove() return end
+    for _, d in ipairs(self.drops) do
+        d.x += d.vx
+        d.y += d.vy
+        d.vy += 0.3
+    end
+    self:markDirty()
+end
+
+function Splash:draw()
+    gfx.setColor(gfx.kColorBlack)
+    for _, d in ipairs(self.drops) do
+        gfx.fillRect(18 + d.x, 22 + d.y, 2, 2)
+    end
+end
+
+function Effects.splash(x, y)
+    Splash(x, y)
+end
+
+-- ---------------------------------------------------------------- bubble
+
+local BUBBLE_IMAGES <const> = {}
+for r = 1, 3 do
+    local img = gfx.image.new(r * 2 + 3, r * 2 + 3, gfx.kColorClear)
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillCircleAtPoint(r + 1, r + 1, r)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawCircleAtPoint(r + 1, r + 1, r)
+        if r > 1 then gfx.drawPixel(r, r) end   -- a glint
+    gfx.popContext()
+    BUBBLE_IMAGES[r] = img
+end
+
+-- A bubble wobbling up until it reaches the surface (Level surfaceY).
+class("Bubble").extends(gfx.sprite)
+
+function Bubble:init(x, y, size)
+    Bubble.super.init(self, BUBBLE_IMAGES[size or rand(1, 3)])
+    self.baseX = x
+    self.frame = rand(0, 30)
+    self.speed = 0.6 + rand() * 0.6
+    self:moveTo(x, y)
+    self:setZIndex(Z.EFFECT)
+    self:add()
+end
+
+function Bubble:update()
+    self.frame += 1
+    local surface = Level.current and Level.current.physics and Level.current.physics.surfaceY or 0
+    local y = self.y - self.speed
+    if y <= surface or self.frame > 300 then
+        self:remove()
+        return
+    end
+    self:moveTo(self.baseX + math.floor(math.sin(self.frame / 6) * 2 + 0.5), y)
+end
+
+function Effects.bubble(x, y, size)
+    Bubble(x, y, size)
 end

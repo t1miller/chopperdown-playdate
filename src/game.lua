@@ -1,6 +1,11 @@
 import 'player/player'
 import 'map/map'
+import 'levels/levels'
+import 'levels/jungle'
+import 'levels/snow'
+import 'levels/reef'
 import 'map/crate'
+import 'map/band'
 import 'helicopter/helicopter'
 import 'inventory'
 import 'gun/animatedgun'
@@ -14,6 +19,9 @@ import 'sky'
 import 'crank'
 import 'enemies/paratrooper'
 import 'enemies/boss'
+import 'enemies/jeep'
+import 'debug'
+import 'ui/debugpanel'
 
 local gfx <const> = playdate.graphics
 local floor <const>, abs <const>, rand <const> = math.floor, math.abs, math.random
@@ -22,15 +30,18 @@ local isPressed <const>, justPressed <const> = playdate.buttonIsPressed, playdat
 local SPAWN_GAP_FRAMES <const> = 45        -- breather between a kill and the next arrival
 local MAX_SOLDIERS <const> = 3
 local TROOPS_FROM_WAVE <const> = 2
+local JEEPS_FROM_WAVE <const> = 3
+local JEEP_GAP_MIN <const>, JEEP_GAP_MAX <const> = 20 * 30, 40 * 30   -- frames between jeeps
 local WAVE_PAUSE_FRAMES <const> = 75       -- longer pause while the wave banner shows
-local BRIDGE_X1 <const>, BRIDGE_X2 <const> = 290, 440   -- crates sometimes land on the bridge
 
 -- Owns one round of play and wires the pieces together. Not a sprite:
--- main.lua calls update() once per frame before the sprites update.
+-- Game.frame (below) runs it once per frame before the sprites update.
 class("Game").extends()
 
 function Game:init()
     Game.super.init(self)
+    Debug.game = self
+    self.debugPanel = DebugPanel()
 
     self.mode = "normal"   -- or "daily"
     self.gameOverScreen = GameOverScreen(function(loadout)
@@ -44,14 +55,21 @@ end
 
 function Game:setupSystemMenu()
     local menu = playdate.getSystemMenu()
-    Sfx.setEnabled(Save.get("soundOn"))
-    menu:addCheckmarkMenuItem("sound", Save.get("soundOn"), function(enabled)
-        Save.set("soundOn", enabled)
-        Sfx.setEnabled(enabled)
+    -- (the system menu holds 3 items, so music and effects share one)
+    local function applyAudio(audio)
+        Sfx.setEnabled(audio == "all")
+        Music.setEnabled(audio ~= "off")
+    end
+    applyAudio(Save.get("audio"))
+    menu:addOptionsMenuItem("sound", {"off", "music", "all"}, Save.get("audio"), function(audio)
+        Save.set("audio", audio)
+        applyAudio(audio)
     end)
-    menu:addMenuItem("restart", function()
-        self:newGame()
-    end)
+    if DEBUG_PANEL then
+        menu:addMenuItem("debug", function() self.debugPanel:show() end)
+    else
+        menu:addMenuItem("restart", function() self:newGame() end)
+    end
     menu:addOptionsMenuItem("mode", {"normal", "daily"}, self.mode, function(mode)
         self.mode = mode
         self:newGame()
@@ -86,6 +104,7 @@ function Game:newGame(seed)
     for _, t in ipairs(table.shallowcopy(playdate.timer.allTimers())) do t:remove() end
     for _, t in ipairs(table.shallowcopy(playdate.frameTimer.allTimers())) do t:remove() end
     gfx.sprite.removeAll()
+    Debug.overlay = nil   -- removed with everything else; re-added if still on
     resetPerks()
     Effects.stopShake()
 
@@ -104,13 +123,18 @@ function Game:newGame(seed)
     self.score = Score.new(self.modifier.score)
     self.playing = true
     self.helisDestroyed = 0
-    self.cameraX = nil
+    self.cameraX, self.offsetX, self.offsetY = nil, nil, nil
+    self.groundY = nil
     self.helicopters = {}
     self.helicopter = nil        -- the newest one (handy for tests and debugging)
     self.soldiers = {}
+    self.jeeps = {}
+    self.jeepDelay = rand(JEEP_GAP_MIN, JEEP_GAP_MAX)
     self.spawnDelay = 0
 
-    self.map = Map()
+    self.levelName = self.director:level()
+    self.map = Map(Levels[self.levelName])
+    self.band = Band()   -- (its sprites went with removeAll; progress is saved)
     self.sky = Sky()
     self.hud = Hud()
     self.inventory = Inventory()
@@ -147,7 +171,11 @@ end
 -- ------------------------------------------------------------ helicopters
 
 function Game:spawnHelicopter()
-    local spec = self.director:nextHelicopter()
+    return self:spawnSpec(self.director:nextHelicopter())
+end
+
+-- spawns a helicopter from {kind, pattern} (kind "boss" for the boss)
+function Game:spawnSpec(spec)
     local p = self.player.position
     local heli
     if spec.kind == "boss" then
@@ -179,8 +207,9 @@ end
 
 -- ------------------------------------------------------------- soldiers
 
-function Game:dropTrooper(heli)
-    if self.director.wave < TROOPS_FROM_WAVE or #self.soldiers >= MAX_SOLDIERS then return end
+-- force: skip the wave and count limits (debug panel)
+function Game:dropTrooper(heli, force)
+    if not force and (self.director.wave < TROOPS_FROM_WAVE or #self.soldiers >= MAX_SOLDIERS) then return end
     local soldier = Paratrooper(heli:centerX(), heli.y + heli.height * 0.9)
     soldier.onKilled = function(s)
         self.run.soldiers += 1
@@ -189,6 +218,48 @@ function Game:dropTrooper(heli)
     end
     table.insert(self.soldiers, soldier)
     return soldier
+end
+
+-- ------------------------------------------------------------------ jeeps
+
+-- Drops the general's jeep onto the ground a little way from the player.
+-- The pit under the bridge splits the ground in two, so it lands on the
+-- player's side of it (it can't cross, and neither can bullets).
+function Game:spawnJeep(side)
+    local p = self.player.position
+    side = side or (rand(2) == 1 and 1 or -1)
+    local lo, hi = self:groundStretch(p.x)
+    for _, pit in ipairs(Level.current.pits or {}) do
+        if p.x > pit[1] and p.x < pit[2] then   -- standing over a pit (on the bridge): pick a side
+            if side > 0 then lo, hi = self:groundStretch(pit[2] + 1) else lo, hi = self:groundStretch(pit[1] - 1) end
+        end
+    end
+    local x = clamp(p.x + side * 200, lo, hi)
+    local jeep = Jeep(x, 120, p.x)
+    jeep.onKilled = function(j)
+        local _, lines = self.score:kill("jeep", {})
+        Popup(j.x, j.y - 40, lines)
+    end
+    jeep.onGunnerKilled = function(g)
+        local _, lines = self.score:kill("gunner", {})
+        lines[1] = lines[1] .. " GUNNER"
+        Popup(g.x, g.y - 30, lines)
+    end
+    table.insert(self.jeeps, jeep)
+    return jeep
+end
+
+function Game:updateJeeps(px, py)
+    for i = #self.jeeps, 1, -1 do
+        if self.jeeps[i].removed then table.remove(self.jeeps, i) else self.jeeps[i]:setTarget(px, py) end
+    end
+    if self.director.wave >= JEEPS_FROM_WAVE and #self.jeeps == 0 and Level.current.jeeps ~= false then
+        self.jeepDelay -= 1
+        if self.jeepDelay <= 0 then
+            self.jeepDelay = rand(JEEP_GAP_MIN, JEEP_GAP_MAX)
+            self:spawnJeep()
+        end
+    end
 end
 
 function Game:updateSoldiers(px, py)
@@ -206,12 +277,17 @@ end
 -- be hurt.
 function Game:nearestTarget(x, y)
     local best, bestDist = self:nearestHelicopter(x, y)
-    for _, s in ipairs(self.soldiers) do
+    local function consider(s)
         if s:isAlive() then
             local sx, sy = s:aimPoint()
             local d = (sx - x) ^ 2 + (sy - y) ^ 2
             if not bestDist or d < bestDist then best, bestDist = s, d end
         end
+    end
+    for _, s in ipairs(self.soldiers) do consider(s) end
+    for _, j in ipairs(self.jeeps) do
+        consider(j)
+        consider(j.gunner)
     end
     return best
 end
@@ -254,8 +330,14 @@ end
 
 function Game:startWave()
     local d = self.director
-    Banner("WAVE " .. d.wave, d:isBossWave() and "BOSS INCOMING" or nil)
-    self.sky:set(d:sky())
+    local level = d:level()
+    local subtitle = d:isBossWave() and "BOSS INCOMING" or nil
+    if level ~= self.levelName then
+        self:loadLevel(level)
+        subtitle = Levels[level].title .. (subtitle and (" - " .. subtitle) or "")
+    end
+    Banner("WAVE " .. d.wave, subtitle)
+    self.sky:set(Debug.sky == "auto" and d:sky(Level.current.skies) or Debug.sky)
     -- a health crate to celebrate, dropped near the player
     if self.cratesEnabled then
         Crate(self.player.position.x + rand(-80, 80), PERK_NAMES.ADD_HEALTH)
@@ -263,21 +345,54 @@ function Game:startWave()
     self.spawnDelay = WAVE_PAUSE_FRAMES
 end
 
+-- Swaps in another level mid-game: the terrain changes, so everything
+-- standing on it goes (crates, wrecks, ground troops); helicopters stay.
+function Game:loadLevel(name)
+    self.map:destroy()
+    for _, s in ipairs(self.soldiers) do s:destroy() end
+    self.soldiers = {}
+    for _, j in ipairs(self.jeeps) do j:destroy() end
+    self.jeeps = {}
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if s.tag == "crate" or (s --[[@as Wreck]]).isWreck then s:remove() end
+    end
+    self.levelName = name
+    self.map = Map(Levels[name])
+    local p = self.player
+    p.position.x, p.position.y = PLAYER_START_X, PLAYER_START_Y
+    p.vx, p.vy = 0, 0
+    p:moveTo(p.position.x, p.position.y)
+end
+
 -- Where a downed helicopter's crate lands: usually right there, sometimes
--- far away or up on the bridge, so going for it is a choice.
+-- far away or up on a high platform, so going for it is a choice.
 function Game:dropCrate(heli)
     if not self.cratesEnabled then return end
     local x = heli:centerX()
     local roll = rand()
+    local bridge = Level.current.bridge
     if roll < 0.25 then
         for _ = 1, 5 do
             x = rand(TILE_SIZE * 2, WORLD_MAX_X - TILE_SIZE * 3)
             if abs(x - self.player.position.x) > 200 then break end
         end
-    elseif roll < 0.45 then
-        x = rand(BRIDGE_X1, BRIDGE_X2)
+    elseif roll < 0.45 and bridge then
+        x = rand(bridge[1], bridge[2])
     end
     Crate(x)
+end
+
+-- the ground stretch (x range) containing x: between the level's pits
+function Game:groundStretch(x)
+    local lo, hi = 40, WORLD_MAX_X - 40
+    for _, pit in ipairs(Level.current.pits or {}) do
+        if x <= pit[1] then
+            hi = math.min(hi, pit[1] - 30)
+        elseif x >= pit[2] then
+            lo = math.max(lo, pit[2] + 30)
+        end
+    end
+    return lo, hi
 end
 
 function Game:updateHelicopters(px, py)
@@ -312,6 +427,7 @@ function Game:update()
     local px, py = player.position.x, player.position.y
     self:updateHelicopters(px, py)
     self:updateSoldiers(px, py)
+    self:updateJeeps(px, py)
 
     local target = self:nearestTarget(self.gun.x, self.gun.y)
     if target then
@@ -319,8 +435,11 @@ function Game:update()
     end
     self.gun:track(px, py, self.aimX or px, self.aimY or 0)
 
-    self.sky:update(self.helicopters, px, py)
+    -- the ground under the player: searchlights aim there (steady while jumping)
+    if player.onGround or not self.groundY then self.groundY = py end
+    self.sky:update(self.helicopters, px, self.groundY)
     self:updateCamera(px)
+    self.band:update()
     self.hud:show{
         health = player:getHealth(), maxHealth = player.maxHealth,
         gun = self.gun.gun, reload = self.gun:getReloadProgress(),
@@ -352,6 +471,8 @@ function Game:gameOver()
     self.helicopters = {}
     for _, s in ipairs(self.soldiers) do s:destroy() end
     self.soldiers = {}
+    for _, j in ipairs(self.jeeps) do j:destroy() end
+    self.jeeps = {}
     self.gun:remove()
     self.player:remove()
     Sfx.gameOver()
@@ -390,11 +511,38 @@ function Game:gameOver()
 end
 
 -- scrolls horizontally to keep the player a little left of center
+-- (plus any explosion shake)
 function Game:updateCamera(playerX)
     local x = floor(clamp(playerX - DISPLAY_WIDTH_HALF + 60, CAMERA_MIN_X, CAMERA_MAX_X))
-    if x ~= self.cameraX then
-        self.cameraX = x
-        gfx.setDrawOffset(-x, 0)
-        gfx.sprite.addDirtyRect(x, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT)
+    local ox, oy = -x + Effects.shakeX, Effects.shakeY
+    if x ~= self.cameraX or ox ~= self.offsetX or oy ~= self.offsetY then
+        self.cameraX, self.offsetX, self.offsetY = x, ox, oy
+        gfx.setDrawOffset(ox, oy)
+        gfx.sprite.addDirtyRect(-ox - 8, -oy - 8, DISPLAY_WIDTH + 16, DISPLAY_HEIGHT + 16)
+    end
+end
+
+-- ------------------------------------------------------------------ frame
+
+local spriteUpdate <const> = gfx.sprite.update
+local frameTimerUpdate <const> = playdate.frameTimer.updateTimers
+local timerUpdate <const> = playdate.timer.updateTimers
+
+-- One frame of the whole game, shared by main.lua, the Simulator tests and
+-- autoplay. While the debug panel is open the game is paused: only the
+-- panel draws.
+function Game.frame(game)
+    if game.debugPanel:isOpen() then
+        game.debugPanel:draw()
+        return
+    end
+    game:update()
+    Debug.updateOverlay()
+    spriteUpdate()
+    frameTimerUpdate()
+    timerUpdate()
+    if DEBUG or Debug.showFPS then
+        -- below the stats line when that's showing too
+        playdate.drawFPS(DISPLAY_WIDTH - 18, Debug.showStats and 16 or 0)
     end
 end

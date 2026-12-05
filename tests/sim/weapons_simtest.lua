@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Every weapon fires, uses ammo and actually hits a helicopter parked above
 -- the player (which also checks the gun's aiming math).
 

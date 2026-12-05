@@ -1,6 +1,7 @@
 import 'ammo/bullet'
 import 'ammo/projectile'
 import 'ammo/spear'
+import 'ammo/railshot'
 import 'library/AnimatedSprite'
 import 'crank'
 import 'effects'
@@ -13,6 +14,7 @@ local now <const> = playdate.getCurrentTimeMilliseconds
 -- and the sprite is only re-rotated when the snapped angle changes
 local ROTATION_STEP <const> = 2
 local AIM_LINE_LENGTH <const> = 130
+local LOB_AIM_DROP <const> = 30        -- lobs aim this far below the target's top
 local CHARGE_DEGREES <const> = 720     -- two full crank turns = full charge
 local MAX_EXTRA_DAMAGE <const> = 1     -- full charge doubles the damage
 
@@ -84,7 +86,14 @@ function AnimatedGun:update()
     elseif self:manualAim() then
         self.angle = Crank.aimAngle()
     else
-        self.angle = angleTo(self.x, self.y, self.targetX, self.targetY)
+        local ammo = AMMO_TYPE[self.gun.ammoType]
+        if ammo.gravity then
+            -- lobbed shots: tilt up so the arc lands on the target's body
+            -- (a little below the aim point, which is its top edge)
+            self.angle = ballisticAngle(self.x, self.y, self.targetX, self.targetY + LOB_AIM_DROP, ammo.speed, ammo.gravity)
+        else
+            self.angle = angleTo(self.x, self.y, self.targetX, self.targetY)
+        end
     end
 
     -- face left when aiming into the left half of the circle
@@ -175,7 +184,7 @@ function AnimatedGun:fire(charge)
     Sfx.gun(self.gun.sound)
 
     local gun = self.gun
-    if not gun.infinite and not PERKS.INFINITE_AMMO:isActive() then
+    if not gun.infinite and not PERKS.INFINITE_AMMO:isActive() and not Debug.infiniteAmmo then
         gun.ammo -= 1
         if gun.ammo <= 0 and self.onOutOfAmmo then
             self.onOutOfAmmo()
@@ -200,9 +209,7 @@ function AnimatedGun:spawnShot(x, y, angle, charge)
             Bullet(x, y, angle - 25 + i * 4, ammo)
         end
     elseif kind == "rail" then
-        local beam = Projectile(x, y, angle, ammo.PROJECTILE)
-        local bolt = Bullet(x, y, angle, ammo.BULLET, function() beam:destroy() end)
-        bolt.damageScale = damageScale
+        RailShot(x, y, angle, ammo, damageScale)
     elseif kind == "spear" then
         Spear(self, x, y, angle, ammo)
     else

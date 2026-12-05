@@ -27,9 +27,13 @@ HELICOPTER_WIDTH = 136
 
 -- z-order (higher draws on top)
 Z = {
+    BACKGROUND = -20, -- parallax scenery behind the level
+    BIGFOOT = -15,    -- strolling in the background
+    CANOPY = -10,     -- vines hanging behind the action
     MAP = 0,
-    SKY = 1,          -- dusk and night shading over the map
+    SKY = 1,          -- night shading over the map
     HELICOPTER = 500,
+    WATER = -5,       -- behind the ground, which frames it
     CRATE = 700,
     PLAYER = 1000,
     GUN = 1000,

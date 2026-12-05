@@ -1,14 +1,18 @@
--- A small seedable random number generator (Park-Miller) for gameplay
--- decisions: which helicopters come next and what crates contain.
--- Visual effects use math.random instead, so sparks and smoke never shift
--- the gameplay sequence: the same seed always plays out the same way (the
--- daily challenge relies on this). Pure Lua, no Playdate APIs.
+-- A small seedable random number generator (xorshift32) for gameplay
+-- decisions: which helicopters come next and what crates contain, and for
+-- procedural art. Visual effects use math.random instead, so sparks and
+-- smoke never shift the gameplay sequence: the same seed always plays out
+-- the same way (the daily challenge relies on this).
+--
+-- The Playdate's Lua uses 32-bit integers and single-precision floats, so
+-- this only uses 32-bit bit operations (masked, so desktop Lua's 64-bit
+-- integers give the exact same sequence) and 24-bit fractions.
 
 Rng = {}
 Rng.__index = Rng
 
-local MOD <const> = 2147483647
-local MULT <const> = 48271
+local MASK <const> = 0xFFFFFFFF          -- -1 (no-op) on the Playdate's 32-bit integers
+local FRACTION <const> = 16777216.0      -- 2^24: exact in a single-precision float
 
 function Rng.new(seed)
     local r = setmetatable({}, Rng)
@@ -17,17 +21,23 @@ function Rng.new(seed)
 end
 
 function Rng:seed(seed)
-    self.state = (math.floor(seed) % (MOD - 1)) + 1   -- 1 .. MOD-1
+    local s = math.floor(seed) & MASK
+    if s == 0 then s = 0x2545F491 end    -- xorshift must never start at 0
+    self.state = s
 end
 
 function Rng:next()
-    self.state = (self.state * MULT) % MOD
-    return self.state
+    local x = self.state
+    x = (x ~ (x << 13)) & MASK
+    x = x ~ (x >> 17)
+    x = (x ~ (x << 5)) & MASK
+    self.state = x
+    return x
 end
 
 -- like math.random: () -> [0,1), (n) -> 1..n, (a, b) -> a..b
 function Rng:random(a, b)
-    local r = (self:next() - 1) / (MOD - 1)
+    local r = (self:next() >> 8) / FRACTION   -- 24 random bits
     if not a then return r end
     if not b then a, b = 1, a end
     return a + math.floor(r * (b - a + 1))

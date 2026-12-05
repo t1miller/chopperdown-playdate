@@ -1,4 +1,4 @@
-import 'blood'
+import 'player/blood'
 import 'perk_types'
 
 local gfx <const> = playdate.graphics
@@ -14,15 +14,48 @@ local MAX_VELOCITY <const> = 600
 local GRAVITY_STEP <const> = 1680 * DT
 local JUMP_VELOCITY <const> = 390
 local SUPERJUMP_VELOCITY <const> = 440       -- jumping while running
-local JUMP_HOLD_BOOST <const> = 45           -- upward push each frame A is held
+local JUMP_HOLD_BOOST <const> = 60           -- upward push each frame A is held while rising
+local JUMP_HOLD_FRAMES <const> = 14          -- ...for at most this long (full jump ~ the old height)
+local JUMP_CUT_VELOCITY <const> = 300        -- letting go of A early caps the rise (short hop)
 local MAX_JUMP_VELOCITY <const> = 420
-local MAX_FALL_VELOCITY <const> = 280
-local GROUND_FRICTION <const> = 0.8
-local RUN_VELOCITY <const> = 14
-local AIR_RUN_VELOCITY <const> = 10
+local MAX_FALL_VELOCITY <const> = 320
+local FALL_GRAVITY <const> = 1.25            -- falling is a bit heavier than rising: snappier
+local APEX_GRAVITY <const> = 0.6             -- ...and a little hang time at the top
+local APEX_SPEED <const> = 60
+local COYOTE_FRAMES <const> = 5              -- can still jump just after running off a ledge
+local JUMP_BUFFER_FRAMES <const> = 6         -- a jump pressed just before landing still happens
+local GROUND_FRICTION <const> = 0.55          -- letting go stops you almost at once
+local AIR_DRAG <const> = 0.97                -- stop drifting sideways in the air when not steering
+local TURN_SKID <const> = 0.5                -- reversing on the ground: shed speed fast
+local RUN_VELOCITY <const> = 20
+local AIR_RUN_VELOCITY <const> = 14
+local AIR_START_VELOCITY <const> = 70       -- steering in the air snaps to at least this
 local SPEED_OF_RUNNING <const> = 50          -- above this, a jump becomes a super jump
 local MAX_RUN_VELOCITY <const> = 120
 local HEAD_BUMP_VELOCITY <const> = 100
+
+-- How the ground (or water) changes movement; see Player:footing.
+--   accel     multiplies RUN_VELOCITY      friction  slow-down when not running
+--   skid      speed kept when reversing    maxRun    top speed
+--   start     speed you get the instant a direction is pressed (0: build up)
+--   gravity   multiplies gravity           maxFall   terminal velocity
+--   airDrag   sideways slow-down in the air (or water)
+local FOOTING <const> = {
+    normal = {accel = 1, friction = GROUND_FRICTION, skid = TURN_SKID, maxRun = MAX_RUN_VELOCITY, start = 95,
+              gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- slow to get going, slow to stop, and turning around barely brakes
+    ice = {accel = 0.3, friction = 0.985, skid = 0.97, maxRun = 135, start = 0,
+           gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- wading through a snowdrift
+    drift = {accel = 0.6, friction = 0.6, skid = TURN_SKID, maxRun = 50, start = 40,
+             gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- underwater: floaty, slow sinking, A swims upward
+    swim = {accel = 0.8, friction = 0.8, skid = 0.6, maxRun = 90, start = 50,
+            gravity = 0.3, maxFall = 60, airDrag = 0.9, swim = true},
+}
+local SWIM_STROKE_VELOCITY <const> = 230   -- each press of A underwater
+local SWIM_STROKE_FRAMES <const> = 7       -- frames between strokes
+local BREATH_FRAMES <const> = 55           -- a bubble from the helmet this often underwater
 
 -- sprite
 local SPRITE_WIDTH <const> = 17
@@ -33,14 +66,127 @@ local MAX_HEALTH <const> = 100
 -- frames in images/player
 local STAND <const>, JUMP <const>, CROUCH <const> = 1, 5, 6   -- 2-4 are run frames
 
+-- ------------------------------------------------------- battle damage
+
+local STAGES <const> = 5   -- 1 = fresh, 5 = barely standing
+
+-- where the helmet is in a frame: top row and left/right edge, found from
+-- the pixels so the damage lines up in every pose (crouching sits lower)
+local function helmetBox(img)
+    local w, h = img:getSize()
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            if img:sample(x, y) ~= gfx.kColorClear then
+                local left, right = w, 0
+                for yy = y, math.min(y + 6, h - 1) do
+                    for xx = 0, w - 1 do
+                        if img:sample(xx, yy) ~= gfx.kColorClear then
+                            left, right = min(left, xx), max(right, xx)
+                        end
+                    end
+                end
+                return y, left, right
+            end
+        end
+    end
+    return 0, 0, w - 1
+end
+
+-- A copy of one player frame, roughed up for health stage `stage`.
+local function damagedFrame(src, stage)
+    local w, h = src:getSize()
+    local img = gfx.image.new(w, h, gfx.kColorClear)
+    local top, left, right = helmetBox(src)
+    local hw = right - left
+    local function px(fx, dy) return floor(left + hw * fx), top + dy end
+    gfx.pushContext(img)
+        src:draw(0, 0)
+        gfx.setColor(gfx.kColorBlack)
+        if stage >= 2 then
+            -- a zig-zag crack down the helmet, and a dirt smudge
+            local x, y = px(0.65, 1)
+            for i = 0, 4 do gfx.drawPixel(x + i % 2, y + i) end
+            for _, p in ipairs({{0.2, 4}, {0.27, 6}, {0.13, 7}, {0.33, 3}}) do gfx.drawPixel(px(p[1], p[2])) end
+        end
+        if stage >= 3 then
+            -- a second crack, a dirty cheek, a torn shirt
+            local x, y = px(0.3, 2)
+            for i = 0, 3 do gfx.drawPixel(x - i % 2, y + i) end
+            gfx.drawPixel(px(0.17, 12))
+            gfx.drawPixel(px(0.2, 13))
+            gfx.setColor(gfx.kColorWhite)
+            local tx, ty = px(0.55, 18)
+            gfx.fillRect(tx, ty, 2, 1)
+            gfx.drawPixel(px(0.3, 21))
+            gfx.setColor(gfx.kColorBlack)
+        end
+        if stage >= 4 then
+            -- a black eye, and a chunk knocked out of the helmet
+            local ex, ey = px(0.55, 10)
+            gfx.fillRect(ex, ey, 4, 3)
+            gfx.setColor(gfx.kColorClear)
+            gfx.fillRect(right - 2, top + 1, 3, 2)
+            gfx.setColor(gfx.kColorBlack)
+            gfx.drawLine(right - 3, top + 3, right, top + 3)
+            gfx.drawPixel(right - 3, top + 2)
+        end
+        if stage >= 5 then
+            -- a bandage strapped across the battered helmet, another chunk gone
+            local x1, y1 = px(0.1, 7)
+            local x2, y2 = px(0.9, 3)
+            gfx.setLineWidth(3)
+            gfx.drawLine(x1, y1, x2, y2)
+            gfx.setColor(gfx.kColorWhite)
+            gfx.setLineWidth(1)
+            gfx.drawLine(x1, y1, x2, y2)
+            gfx.setColor(gfx.kColorBlack)
+            gfx.drawPixel(floor((x1 + x2) / 2), floor((y1 + y2) / 2))   -- tape stitch
+            gfx.setColor(gfx.kColorClear)
+            gfx.fillRect(left, top + 2, 2, 2)
+            gfx.setColor(gfx.kColorWhite)
+            gfx.drawPixel(px(0.7, 23))   -- more tears
+            gfx.drawPixel(px(0.2, 19))
+        end
+    gfx.popContext()
+    return img
+end
+
+-- One imagetable per health stage, built once from the base frames.
+local function buildStages(base)
+    local stages = {base}
+    for stage = 2, STAGES do
+        local t = gfx.imagetable.new(#base)
+        for i = 1, #base do
+            t:setImage(i, damagedFrame(base[i], stage))
+        end
+        stages[stage] = t
+    end
+    return stages
+end
+
+local STAGE_IMAGES <const> = buildStages(Assets.imagetable("images/player"))
+
 class("Player").extends(gfx.sprite)
+Player.FOOTING = FOOTING   -- for tests
+
+Player.STAGES = STAGES
+Player.STAGE_IMAGES = STAGE_IMAGES
+
+-- 1 (healthy) .. 5 (badly hurt): each fifth of health lost looks worse
+function Player:damageStage()
+    local lost = 1 - max(self.health, 0) / self.maxHealth
+    return clamp(floor(lost * STAGES) + 1, 1, STAGES)
+end
 
 function Player:init()
     Player.super.init(self)
 
-    self.images = Assets.imagetable("images/player")
     self.tag = "player"
     self.position = Point.new(PLAYER_START_X, PLAYER_START_Y)
+    ---@type fun(crate: Crate)? set by Game: what picking up a crate does
+    self.onPickup = nil
+    ---@type fun()? set by Game: getting hurt resets the combo
+    self.onHurt = nil
     self:setZIndex(Z.PLAYER)
     self:setCenter(0.5, 1)  -- position is the player's feet
     self:reset()
@@ -55,6 +201,10 @@ function Player:reset()
     self.crouching = nil       -- forces setCrouching to apply the collide rect
     self.facingLeft = false
     self.runFrame = 1
+    self.coyote, self.jumpBuffer = 0, 0
+    self.jumping, self.holdFrames = false, 0   -- in a jump that A can still extend
+    self.foot = FOOTING.normal
+    self.strokeWait, self.breath = 0, 0       -- underwater
     self.shownFrame, self.shownFlip = nil, nil
     self:setCrouching(false)
     self:updateImage()
@@ -71,7 +221,24 @@ end
 
 -- Called by Game each frame (not by the sprite system) so the gun can be
 -- positioned after the player has moved, without lagging a frame behind.
+-- what the player is standing on (or swimming in) this frame
+function Player:footing()
+    local level, map = Level.current, Map.current
+    local physics = level and level.physics
+    if not (physics and map) then return FOOTING.normal end
+    if physics.swim then return FOOTING.swim end
+    if self.onGround then
+        local x, y = self.position.x, self.position.y
+        if physics.ice and (physics.ice[map:tileAt(x - 5, y + 2)] or physics.ice[map:tileAt(x + 5, y + 2)]) then
+            return FOOTING.ice
+        end
+        if map:driftAt(x) then return FOOTING.drift end
+    end
+    return FOOTING.normal
+end
+
 function Player:step()
+    self.foot = self:footing()
     self:handleInput()
     self:applyPhysics()
     self:moveAndCollide()
@@ -80,6 +247,9 @@ end
 
 function Player:handleInput()
     local left, right = isPressed(kLeft), isPressed(kRight)
+    local foot = self.foot or FOOTING.normal
+    local accel = RUN_VELOCITY * foot.accel
+    self.steering = left or right
 
     if isPressed(kDown) and self.onGround then
         self:setCrouching(true)
@@ -90,41 +260,91 @@ function Player:handleInput()
         if left then
             self.facingLeft = true
             if self.onGround then
-                self.vx = max(self.vx - RUN_VELOCITY, -MAX_VELOCITY)
+                if self.vx > 0 then self.vx *= foot.skid end
+                self.vx = min(max(self.vx - accel, -MAX_VELOCITY), -foot.start)
             else
-                self.vx -= AIR_RUN_VELOCITY   -- slower steering in the air
+                -- slower steering in the air, but a press still turns you at once
+                self.vx = min(self.vx - AIR_RUN_VELOCITY, -AIR_START_VELOCITY)
             end
         elseif right then
             self.facingLeft = false
             if self.onGround then
-                self.vx = min(self.vx + RUN_VELOCITY, MAX_VELOCITY)
+                if self.vx < 0 then self.vx *= foot.skid end
+                self.vx = max(min(self.vx + accel, MAX_VELOCITY), foot.start)
             else
-                self.vx += AIR_RUN_VELOCITY
+                self.vx = max(self.vx + AIR_RUN_VELOCITY, AIR_START_VELOCITY)
             end
         end
     end
 
     if self.onGround and (self.crouching or not (left or right)) then
-        self.vx *= GROUND_FRICTION
+        self.vx *= foot.friction
+    elseif not self.onGround and not (left or right) then
+        self.vx *= foot.airDrag
     end
 
+    if foot.swim then
+        self:swim()
+        return
+    end
+
+    -- jumping: buffered presses, coyote time, and a height you control
     if justPressed(kA) then
-        if self.onGround then
-            self.vy = abs(self.vx) > SPEED_OF_RUNNING and -SUPERJUMP_VELOCITY or -JUMP_VELOCITY
+        self.jumpBuffer = JUMP_BUFFER_FRAMES
+    elseif self.jumpBuffer > 0 then
+        self.jumpBuffer -= 1
+    end
+    if self.jumpBuffer > 0 and (self.onGround or self.coyote > 0) then
+        self.vy = abs(self.vx) > SPEED_OF_RUNNING and -SUPERJUMP_VELOCITY or -JUMP_VELOCITY
+        self.jumpBuffer, self.coyote = 0, 0
+        self.jumping, self.holdFrames = true, 0
+        self.onGround = false
+    elseif self.jumping then
+        if isPressed(kA) and self.vy < 0 and self.holdFrames < JUMP_HOLD_FRAMES then
+            self.vy -= JUMP_HOLD_BOOST       -- holding A carries the jump higher
+            self.holdFrames += 1
+        elseif not isPressed(kA) or self.vy >= 0 then
+            if self.vy < -JUMP_CUT_VELOCITY then self.vy = -JUMP_CUT_VELOCITY end   -- let go early: a short hop
+            self.jumping = false
         end
-    elseif isPressed(kA) then
-        self.vy -= JUMP_HOLD_BOOST   -- holding A makes the jump floatier
+    end
+end
+
+-- underwater: every press of A is a stroke upward (from the ground too),
+-- and the diver breathes out bubbles
+function Player:swim()
+    if self.strokeWait > 0 then self.strokeWait -= 1 end
+    if justPressed(kA) and self.strokeWait == 0 then
+        self.vy = min(self.vy, -SWIM_STROKE_VELOCITY)
+        self.strokeWait = SWIM_STROKE_FRAMES
+        self.onGround, self.jumping = false, false
+        Effects.bubble(self.position.x, self.position.y - STAND_HEIGHT, 1)
+    end
+    self.breath += 1
+    if self.breath >= BREATH_FRAMES then
+        self.breath = 0
+        local x = self.position.x + (self.facingLeft and -4 or 4)
+        Effects.bubble(x, self.position.y - STAND_HEIGHT + 4, 2)
+        Effects.bubble(x + 1, self.position.y - STAND_HEIGHT, 1)
     end
 end
 
 function Player:applyPhysics()
-    self.vy += GRAVITY_STEP
-    self.vx = clamp(self.vx, -MAX_RUN_VELOCITY, MAX_RUN_VELOCITY)
-    self.vy = clamp(self.vy, -MAX_JUMP_VELOCITY, MAX_FALL_VELOCITY)
+    local foot = self.foot or FOOTING.normal
+    local gravity = GRAVITY_STEP * foot.gravity
+    if self.vy > 0 then
+        gravity *= FALL_GRAVITY
+    end
+    if self.jumping and abs(self.vy) < APEX_SPEED then
+        gravity *= APEX_GRAVITY
+    end
+    self.vy += gravity
+    self.vx = clamp(self.vx, -foot.maxRun, foot.maxRun)
+    self.vy = clamp(self.vy, -MAX_JUMP_VELOCITY, foot.maxFall)
 
     -- advance the run animation faster when moving quickly
     local speed = abs(self.vx)
-    if speed < 10 then
+    if speed < 10 and not self.steering then   -- (while steering, a slow start on ice still counts)
         self.vx = 0
         self.runFrame = 1
     else
@@ -135,6 +355,13 @@ function Player:applyPhysics()
     local pos = self.position
     pos.x += self.vx * DT
     pos.y += self.vy * DT
+
+    -- underwater: the surface is as high as you can swim
+    local surface = foot.swim and Level.current.physics.surfaceY
+    if surface and pos.y - STAND_HEIGHT < surface + 4 then
+        pos.y = surface + 4 + STAND_HEIGHT
+        if self.vy < 0 then self.vy = 0 end
+    end
 
     if pos.x < PLAYER_MIN_X then
         pos.x, self.vx = PLAYER_MIN_X, 0
@@ -163,8 +390,13 @@ function Player:moveAndCollide()
                 self.vx = 0
             end
         elseif other.tag == "crate" and self.onPickup then
-            self.onPickup(other)
+            self.onPickup(other --[[@as Crate]])
         end
+    end
+    if self.onGround then
+        self.coyote = COYOTE_FRAMES
+    elseif self.coyote > 0 then
+        self.coyote -= 1
     end
 end
 
@@ -182,9 +414,10 @@ function Player:updateImage()
     end
 
     local flip = self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped
-    if frame ~= self.shownFrame or flip ~= self.shownFlip then
-        self.shownFrame, self.shownFlip = frame, flip
-        self:setImage(self.images:getImage(frame), flip)
+    local stage = self:damageStage()
+    if frame ~= self.shownFrame or flip ~= self.shownFlip or stage ~= self.shownStage then
+        self.shownFrame, self.shownFlip, self.shownStage = frame, flip, stage
+        self:setImage(assert(STAGE_IMAGES[stage]:getImage(frame)), flip)
     end
 end
 
@@ -198,7 +431,7 @@ end
 -- Called by enemy bullets and bombs (bullets always stop on the player).
 -- With the shield perk active the hit does no damage.
 function Player:hit(bullet)
-    if PERKS.INVINCIBLE:isActive() then
+    if PERKS.INVINCIBLE:isActive() or (Debug and Debug.godMode) then
         return
     end
     Blood(self.position.x, self.position.y)

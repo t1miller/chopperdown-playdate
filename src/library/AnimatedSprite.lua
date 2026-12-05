@@ -1,3 +1,4 @@
+---@diagnostic disable: redundant-parameter -- vendored library: its empty default callbacks are called with self
 -----------------------------------------------
 --- Sprite class extension with support of  ---
 --- imagetables and finite state machine,   ---

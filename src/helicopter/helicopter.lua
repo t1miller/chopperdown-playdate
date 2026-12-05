@@ -53,6 +53,17 @@ function Helicopter:init(opts)
     self.exploded = false
     self.frozenFrames = 0
     self.ageFrames = 0
+    ---@type fun(heli: Helicopter, cause: string)? set by Game: scores the kill
+    self.onDowned = nil
+    ---@type fun(heli: Helicopter)? set by Game for gunships: may drop a paratrooper
+    self.onDropTrooper = nil
+    ---@type AimLine? the sniper's warning line
+    self.aimLine = nil
+    ---@type Crate? what the gun aims at instead of the player (a crate it's shooting)
+    self.gunTarget = nil
+    -- countdowns and counters the attack patterns use (patterns.lua)
+    self.hoverLeft, self.snipeLeft, self.waitLeft, self.bombLeft = 0, 0, 0, 0
+    self.aimLeft, self.coolLeft, self.shots = 0, 0, 0
     self.playerX, self.playerY = opts.playerX or PLAYER_START_X, opts.playerY or PLAYER_START_Y
 
     self:addState("fly_left", 1, 4, {loop = true})
