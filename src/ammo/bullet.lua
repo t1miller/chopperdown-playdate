@@ -36,16 +36,22 @@ function Bullet:init(x, y, angle, ammoType, hitCallback)
 end
 
 function Bullet:update()
-    local x,y,c,n = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
+    local _,_,c,n = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
     for i=1,n do
         local other = c[i].other
-        if self.ammo.isPlayerShooting and other.tag == "helicopter" then
+        if self:isPlayerShooting() and other.tag == "helicopter" then
             other:hit(self)
+            print("remove bullet: helicopter")
             self:remove()
         elseif other.tag == "wall" then
             if self.hitCallback then
                 self.hitCallback()
             end
+            print("remove bullet: wall")
+            self:remove()
+        elseif not self:isPlayerShooting() and other.tag == "player" and not PERKS[PERK_NAMES.INVINCIBLE]:isPerkActive() then
+            other:hit(self)
+            print("remove bullet: player")
             self:remove()
         end
     end
@@ -54,6 +60,13 @@ function Bullet:update()
         if self.hitCallback then
             self.hitCallback()
         end
+        print("remove bullet: x="..self.x.." y="..self.y)
+        self:remove()
+    end
+end
+
+function Bullet:removeMe()
+    if self:isVisible() then
         self:remove()
     end
 end

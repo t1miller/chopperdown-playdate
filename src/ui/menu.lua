@@ -40,10 +40,6 @@ function Menu:updateMenu(ammo, health, helisDestroyed, gun, progress)
         gun.imgTable == self.gunImagePath and
         progress == self.progress then return end
 
-    print("updateMenu() ammo:"..ammo.." health:"..health.." helisDestroyed:"..helisDestroyed.."progress:"..progress)
-    print("self updateMenu() ammo:"..self.ammo.." health:"..self.health.." helisDestroyed:"..self.helisDestroyed.."progress:"..self.progress)
-
-    
     if gun.imgTable ~= self.gunImagePath then
         self.gunImagePath = gun.imgTable
         self.gunImage = gfx.image.new(gun.imgTable)

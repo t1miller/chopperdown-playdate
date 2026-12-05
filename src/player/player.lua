@@ -156,6 +156,11 @@ function Player:update()
 	self:updateImage()
 end
 
+function Player:hit(other)
+	self:showBlood()
+	self:updateHealth(-other.ammo.damage)
+end
+
 function Player:getHealth()
 	return self.health
 end

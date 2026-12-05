@@ -177,6 +177,9 @@ function Game:movePlayer()
 	-- 	self.player:moveTo(self.player.position)
 	-- 	return
 	-- end
+	if self.player:getHealth() <= 0 and not self.gameOverDialog:isShowing() then
+		self:gameOver()
+	end
 
 	local collisions, len
 	self.player.position.x, self.player.position.y, collisions, len = self.player:moveWithCollisions(self.player.position)
@@ -201,14 +204,14 @@ function Game:movePlayer()
 			-- todo check this
 			self.inventory:addItem(self.crate, self.player)
 			c.other:remove()
-		elseif c.other.tag == "bullet" and not c.other:isPlayerShooting() and not PERKS[PERK_NAMES.INVINCIBLE]:isPerkActive() then
-			self.player:updateHealth(-AMMO_TYPE.MINIGUN_BULLET.damage)
-			self.player:showBlood()
-			c.other:remove()
-
-			if self.player:getHealth() <= 0 then
-				self:gameOver()
-			end
+		-- elseif c.other.tag == "bullet" and not c.other:isPlayerShooting() and not PERKS[PERK_NAMES.INVINCIBLE]:isPerkActive() then
+		-- 	self.player:updateHealth(-AMMO_TYPE.MINIGUN_BULLET.damage)
+		-- 	self.player:showBlood()
+		-- 	c.other:remove()
+		-- 	print("moveWithCollisions: hit player")
+		-- 	if self.player:getHealth() <= 0 then
+		-- 		self:gameOver()
+		-- 	end
 		end
 	end
 

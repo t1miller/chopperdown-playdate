@@ -10,9 +10,15 @@ local min, max, abs, floor, cos, rad, sin, atan = math.min, math.max, math.abs, 
 local RATE_OF_FIRE = 500
 local GUN_X_OFFSET = 10
 local GUN_Y_OFFSET = 5
+
 local GUN_X_FIXED_OFFSET_RIGHT = 95
+local GUN_X_FIXED_OFFSET_RIGHT_MOVING = 85
+
 local GUN_X_FIXED_OFFSET_LEFT = 40
-local GUN_Y_FIXED_OFFSET = 50
+local GUN_X_FIXED_OFFSET_LEFT_MOVING = 50
+
+local GUN_Y_FIXED_OFFSET = 60
+local GUN_Y_FIXED_OFFSET_MOVING = 67
 
 
 local keyTimer
@@ -24,6 +30,7 @@ function MiniGun:init(x,y)
     self.tag = "minigun"
     self.angle = 90
     self.isImageFlipped = false
+    -- self.prevRotatedAngle = self.angle
     -- self.damage = 7
 
 	self:addState("shoot", 1, 14, {frames = {1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6}, loop=true})
@@ -81,17 +88,30 @@ function MiniGun:shouldFlipImage()
 end
 
 
-function MiniGun:updateXY(x,y, playerX, playerY, isFlyingLeft)
-    local xOffset = GUN_X_FIXED_OFFSET_RIGHT
+function MiniGun:updateXY(x,y, playerX, playerY, isFlyingLeft, isFlyingAway)
+    local xOffset, yOffset
     if isFlyingLeft then
-        xOffset = GUN_X_FIXED_OFFSET_LEFT
+        if isFlyingAway then
+            xOffset = GUN_X_FIXED_OFFSET_LEFT_MOVING
+            yOffset = GUN_Y_FIXED_OFFSET_MOVING
+        else
+            xOffset = GUN_X_FIXED_OFFSET_LEFT
+            yOffset = GUN_Y_FIXED_OFFSET
+        end
+    else
+        if isFlyingAway then
+            xOffset = GUN_X_FIXED_OFFSET_RIGHT_MOVING
+            yOffset = GUN_Y_FIXED_OFFSET_MOVING
+        else
+            xOffset = GUN_X_FIXED_OFFSET_RIGHT
+            yOffset = GUN_Y_FIXED_OFFSET
+        end
     end
 
     self:moveTo(
         x + xOffset + GUN_X_OFFSET*cos(rad(self.angle)),
-        y + GUN_Y_FIXED_OFFSET + GUN_Y_OFFSET*sin(rad(self.angle))
+        y + yOffset + GUN_Y_OFFSET*sin(rad(self.angle))
     )
-
     self:aim(playerX, playerY)
 end
 

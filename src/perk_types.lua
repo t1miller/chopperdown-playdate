@@ -28,7 +28,6 @@ function Perk:isPerkActive()
         return false
     else
         local timeDiffSeconds = (playdate.getCurrentTimeMilliseconds() - self.startTimeMS) / 1000
-        printDebug("perk time diff = " .. timeDiffSeconds, DEBUG)
         if timeDiffSeconds < self.durationSeconds then
             return true
         else
