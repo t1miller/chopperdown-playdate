@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Tests for the second round of requests: slow-mo slowing the helicopter,
 -- bullets stopping on the player with an impact, shots coming out of the
 -- barrel tips, scenery not killing helicopters, and the new explosions.
@@ -22,7 +23,7 @@ end
 local function countClass(cls)
     local n = 0
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        if s:isa(cls) then n += 1 end
+        if H.isA(s, cls) then n += 1 end
     end
     return n
 end
@@ -161,7 +162,7 @@ SimTest.add("muzzle: rockets start just ahead of the barrel tip", function()
     SimTest.tap(H.B)
     local rocket
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        if s:isa(Projectile) then rocket = s end
+        if H.isA(s, Projectile) then rocket = s end
     end
     SimTest.expect(rocket ~= nil, "a rocket was fired")
     local half = AMMO_TYPE.RPG.imgTable[1]:getSize() / 2
@@ -197,21 +198,25 @@ SimTest.add("explosions: helicopter blast, follow-ups, shake and falling debris"
     SimTest.waitUntil(function() return heli.exploded end, 60, "the crash")
     local explosion
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        if s:isa(Explosion) then explosion = s end
+        if H.isA(s, Explosion) then explosion = s end
     end
     SimTest.expect(explosion ~= nil, "explosion running")
     SimTest.expect(countClass(Blast) >= 1, "main fireball")
 
-    local shook = false
+    -- the camera shakes (its vertical offset is normally 0); the display itself never moves
+    local shook, displayMoved = false, false
     for frame = 1, 30 do
-        local ox, oy = playdate.display.getOffset()
-        if ox ~= 0 or oy ~= 0 then shook = true end
+        local _, oy = gfx.getDrawOffset()
+        if oy ~= 0 then shook = true end
+        local dx, dy = playdate.display.getOffset()
+        if dx ~= 0 or dy ~= 0 then displayMoved = true end
         if frame == 2 then SimTest.screenshot("23_explosion_a") end
         if frame == 8 then SimTest.screenshot("23_explosion_b") end
         if frame == 18 then SimTest.screenshot("23_explosion_c") end
         coroutine.yield()
     end
-    SimTest.expect(shook, "the screen shook")
+    SimTest.expect(shook, "the camera shook")
+    SimTest.expect(not displayMoved, "the display didn't move (no black bars on the device)")
     SimTest.expect(countClass(Blast) >= 1, "follow-up blasts or smoke still going")
 
     local falling = 0
@@ -221,8 +226,8 @@ SimTest.add("explosions: helicopter blast, follow-ups, shake and falling debris"
     SimTest.expect(falling > #explosion.pieces / 2, ("debris falls under gravity: %d of %d"):format(falling, #explosion.pieces))
 
     SimTest.waitFrames(60)
-    local ox, oy = playdate.display.getOffset()
-    SimTest.expect(ox == 0 and oy == 0, "screen back in place after the shake")
+    local _, oy = gfx.getDrawOffset()
+    SimTest.expect(oy == 0 and Effects.shakeX == 0, "camera back in place after the shake")
     SimTest.expectEq(countClass(Explosion) + countClass(Blast), 0, "all effects cleaned up")
 end)
 
@@ -232,8 +237,8 @@ SimTest.add("explosions: a restart mid-shake puts the screen back", function()
     SimTest.waitFrames(3)
     game:newGame()
     SimTest.waitFrames(2)
-    local ox, oy = playdate.display.getOffset()
-    SimTest.expect(ox == 0 and oy == 0, "screen offset reset")
+    local _, oy = gfx.getDrawOffset()
+    SimTest.expect(oy == 0 and Effects.shakeX == 0 and Effects.shakeY == 0, "camera shake reset")
 end)
 
 -- ------------------------------------------------------------- crates

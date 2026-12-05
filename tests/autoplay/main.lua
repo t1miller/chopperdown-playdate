@@ -173,6 +173,10 @@ function playdate.update()
         manualUntilMS = now() + MANUAL_MS
     end
 
+    if game.debugPanel:isOpen() then
+        Game.frame(game)   -- paused in the debug panel: you're in control
+        return
+    end
     if game.playing then
         if not manual() then Bot.step(game) end
         if OPTIONS.invincible and not PERKS.INVINCIBLE:isActive() then PERKS.INVINCIBLE:activate() end
@@ -191,11 +195,8 @@ function playdate.update()
     end
     wasPlaying = game.playing
 
-    game:update()
-    playdate.graphics.sprite.update()
-    playdate.frameTimer.updateTimers()
-    playdate.timer.updateTimers()
-    playdate.drawFPS(380, 0)
+    Debug.showFPS = true
+    Game.frame(game)
 
     local sprites = #playdate.graphics.sprite.getAllSprites()
     if sprites > maxSprites then maxSprites = sprites end

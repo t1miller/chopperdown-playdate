@@ -174,7 +174,12 @@ end
 
 local shakeTimer = nil
 
--- Jolts the whole screen for `frames`, easing off. Skipped when the player
+-- How far the camera is jolted this frame; Game adds it to the camera.
+-- (Shaking the camera rather than the display means no black bars at the
+-- screen edges on the device, and the HUD stays still.)
+Effects.shakeX, Effects.shakeY = 0, 0
+
+-- Jolts the game world for `frames`, easing off. Skipped when the player
 -- has Reduce Flashing turned on.
 function Effects.shake(frames, strength)
     if calm() then return end
@@ -182,10 +187,10 @@ function Effects.shake(frames, strength)
     shakeTimer = playdate.frameTimer.new(frames)
     shakeTimer.updateCallback = function(t)
         local s = strength * (1 - t.frame / frames)
-        playdate.display.setOffset(rand(-1, 1) * s, rand(-1, 1) * s)
+        Effects.shakeX, Effects.shakeY = math.floor(rand(-1, 1) * s), math.floor(rand(-1, 1) * s)
     end
     shakeTimer.timerEndedCallback = function()
-        playdate.display.setOffset(0, 0)
+        Effects.shakeX, Effects.shakeY = 0, 0
         shakeTimer = nil
     end
 end
@@ -193,7 +198,7 @@ end
 function Effects.stopShake()
     if shakeTimer then shakeTimer:remove() end
     shakeTimer = nil
-    playdate.display.setOffset(0, 0)
+    Effects.shakeX, Effects.shakeY = 0, 0
 end
 
 -- convenience wrappers
@@ -254,8 +259,24 @@ end
 
 local BANNER_FONT <const> = gfx.font.new("fonts/Roobert-24-Medium")
 local BANNER_FRAMES <const> = 60
+local BANNER_SLIDE <const> = 8   -- frames to slide in and out
 
--- "WAVE 2" across the middle of the screen for two seconds.
+-- Text drawn black with a white outline, so it reads over anything.
+local function outlinedText(text, x, y, font)
+    gfx.setFont(font)
+    gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
+    for dx = -2, 2 do
+        for dy = -2, 2 do
+            if dx ~= 0 or dy ~= 0 then gfx.drawTextAligned(text, x + dx, y + dy, kTextAlignment.center) end
+        end
+    end
+    gfx.setImageDrawMode(gfx.kDrawModeFillBlack)
+    gfx.drawTextAligned(text, x, y, kTextAlignment.center)
+    gfx.setImageDrawMode(gfx.kDrawModeCopy)
+end
+
+-- "WAVE 2" in big outlined text that slides in from the right, holds for
+-- two seconds and slides out to the left. No backing box.
 class("Banner").extends(gfx.sprite)
 
 function Banner:init(text, subtitle)
@@ -272,23 +293,23 @@ end
 
 function Banner:update()
     self.frame += 1
+    local f, out = self.frame, BANNER_FRAMES - self.frame
+    -- ease in from the right, out to the left
+    local x = 0
+    if f < BANNER_SLIDE then
+        x = DISPLAY_WIDTH * (1 - f / BANNER_SLIDE) ^ 2
+    elseif out < BANNER_SLIDE then
+        x = -DISPLAY_WIDTH * (1 - out / BANNER_SLIDE) ^ 2
+    end
+    self:moveTo(x, 60)
     if self.frame > BANNER_FRAMES then self:remove() end
 end
 
 function Banner:draw()
-    gfx.setColor(gfx.kColorBlack)
-    gfx.fillRect(0, 4, DISPLAY_WIDTH, 48)
-    gfx.setColor(gfx.kColorWhite)
-    gfx.drawLine(0, 6, DISPLAY_WIDTH, 6)
-    gfx.drawLine(0, 49, DISPLAY_WIDTH, 49)
-    gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
-    gfx.setFont(BANNER_FONT)
-    gfx.drawTextAligned(self.text, DISPLAY_WIDTH / 2, self.subtitle and 8 or 14, kTextAlignment.center)
+    outlinedText(self.text, DISPLAY_WIDTH / 2, self.subtitle and 6 or 12, BANNER_FONT)
     if self.subtitle then
-        gfx.setFont(POPUP_FONT)
-        gfx.drawTextAligned(self.subtitle, DISPLAY_WIDTH / 2, 32, kTextAlignment.center)
+        outlinedText(self.subtitle, DISPLAY_WIDTH / 2, 34, POPUP_FONT)
     end
-    gfx.setImageDrawMode(gfx.kDrawModeCopy)
 end
 
 -- -------------------------------------------------------------- aim line
@@ -343,9 +364,10 @@ local SMOKE_FRAMES <const> = 34
 -- A single grey puff that rises, grows and thins (burning wrecks).
 class("Smoke").extends(gfx.sprite)
 
-function Smoke:init(x, y, r)
+function Smoke:init(x, y, r, growth)
     Smoke.super.init(self)
     self.r0 = r or 4
+    self.growth = growth or 10   -- how much the puff swells as it rises
     self.frame = 0
     self.drift = (rand() - 0.5) * 0.6
     self:setSize(self.r0 * 2 + 24, self.r0 * 2 + 24)
@@ -368,9 +390,9 @@ function Smoke:draw()
     local t = self.frame / SMOKE_FRAMES
     gfx.setColor(gfx.kColorBlack)
     gfx.setDitherPattern(0.55 * (1 - t), gfx.image.kDitherTypeBayer4x4)
-    gfx.fillCircleAtPoint(self.width / 2, self.height / 2, self.r0 + t * 10)
+    gfx.fillCircleAtPoint(self.width / 2, self.height / 2, self.r0 + t * self.growth)
 end
 
-function Effects.smoke(x, y, r)
-    Smoke(x, y, r)
+function Effects.smoke(x, y, r, growth)
+    Smoke(x, y, r, growth)
 end

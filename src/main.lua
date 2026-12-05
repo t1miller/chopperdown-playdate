@@ -12,22 +12,11 @@ import 'save'
 import 'sfx'
 import 'game'
 
-local gfx <const> = playdate.graphics
-local spriteUpdate <const> = gfx.sprite.update
-local frameTimerUpdate <const> = playdate.frameTimer.updateTimers
-local timerUpdate <const> = playdate.timer.updateTimers
-
 playdate.display.setRefreshRate(30)
 math.randomseed(playdate.getSecondsSinceEpoch())
 
 local game = Game()
 
 function playdate.update()
-    game:update()
-    spriteUpdate()
-    frameTimerUpdate()
-    timerUpdate()
-    if DEBUG then
-        playdate.drawFPS(0, 0)
-    end
+    Game.frame(game)
 end

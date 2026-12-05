@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Phase 3: crank aiming, charging the rail gun and a-bomb, reeling in the
 -- harpoon. Crank input comes from Crank.override (see helpers.lua).
 
@@ -101,7 +102,7 @@ SimTest.add("crank: a charged a-bomb blasts wider", function()
     SimTest.release(H.B)
     SimTest.waitUntil(function()
         for _, s in ipairs(gfx.sprite.getAllSprites()) do
-            if s:isa(Blast) and s.size >= 59 then return true end
+            if H.isA(s, Blast) and (s --[[@as Blast]]).size >= 59 then return true end
         end
     end, 240, "a 1.5x a-bomb blast")
 end)

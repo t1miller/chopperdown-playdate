@@ -69,7 +69,7 @@ function Spear:update()
         local _, _, collisions, count = self:moveWithCollisions(self.x + self.dx, self.y + self.dy)
         for i = 1, count do
             local other = collisions[i].other
-            if other.tag == "soldier" or other.tag == "bosspart" then
+            if other.tag == "soldier" or other.tag == "bosspart" or other.tag == "jeep" or other.tag == "gunner" then
                 other:hit({ammo = {damage = 100}})   -- skewered, no hooking
             elseif other.tag == "boss" then
                 self:destroy()   -- glances off the armour

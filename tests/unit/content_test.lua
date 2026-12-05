@@ -3,7 +3,9 @@
 -- game halfway through a round.
 --   lua tests/unit/content_test.lua   (from the repo root)
 
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 package.path = "tests/unit/?.lua;" .. package.path
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 local T = require("support")
 
 T.load("utils.lua")
@@ -13,6 +15,7 @@ T.check(ok, "gun_ammo_types.lua loads (all ammo images exist): " .. tostring(err
 T.load("perk_types.lua")
 
 local function read(path)
+    ---@diagnostic disable-next-line: undefined-global -- desktop Lua
     local f = assert(io.open("src/" .. path, "r"))
     local s = f:read("a")
     f:close()
@@ -51,10 +54,19 @@ for name, gun in pairs(GUN_TYPE) do
     end
 end
 T.check(AMMO_TYPE.SHOTGUN_BULLET.pelletsPerShot > 0, "shotgun fires pellets")
-T.check(AMMO_TYPE.RAIL.PROJECTILE and AMMO_TYPE.RAIL.BULLET, "rail has beam and bullet")
+T.check(AMMO_TYPE.RAIL.damage > 0 and AMMO_TYPE.RAIL.freezeFrames > 0, "rail does damage and stuns")
 T.check(AMMO_TYPE.MINIGUN_BULLET.isPlayerShooting == false, "minigun bullets hurt the player")
+for _, name in ipairs({"RPG", "GRENADE", "ABOMB"}) do
+    local ammo = AMMO_TYPE[name]
+    T.check(ammo.physics == "rocket" or ammo.physics == "lob" or ammo.physics == "bounce", name .. " has a physics model")
+    if ammo.physics ~= "rocket" then
+        T.check(ammo.speed and ammo.gravity, name .. " has a launch speed and gravity")
+    else
+        T.check(ammo.startSpeed and ammo.accel and ammo.maxSpeed, name .. " accelerates")
+    end
+end
 for name, ammo in pairs(AMMO_TYPE) do
-    if ammo.speed and name ~= "SPEAR" then
+    if ammo.speed and not ammo.physics and name ~= "SPEAR" then   -- bullets (not lobbed projectiles)
         T.check(ammo.isPlayerShooting ~= nil, "bullet ammo " .. name .. " says who fired it")
     end
 end
@@ -94,6 +106,7 @@ end
 
 -- width and height from a PNG's header
 local function pngSize(path)
+    ---@diagnostic disable-next-line: undefined-global -- desktop Lua
     local f = io.open(path, "rb")
     if not f then return nil end
     local header = f:read(24)

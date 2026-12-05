@@ -31,23 +31,21 @@ import 'simtests/phase1_simtest'
 import 'simtests/phase2_simtest'
 import 'simtests/phase3_simtest'
 import 'simtests/phase4_simtest'
+import 'simtests/debug_simtest'
+import 'simtests/jeep_simtest'
+import 'simtests/round5_simtest'
 import 'simtests/round_simtest'
-
-local spriteUpdate <const> = playdate.graphics.sprite.update
-local frameTimerUpdate <const> = playdate.frameTimer.updateTimers
-local timerUpdate <const> = playdate.timer.updateTimers
 
 playdate.display.setRefreshRate(30)
 math.randomseed(1234)   -- repeatable runs
 
--- same per-frame order as src/main.lua
+-- the real game's frame (Game.frame), then the tests
 local function frame()
     if SimTest.game then
-        SimTest.game:update()
+        Game.frame(SimTest.game)
+    else
+        playdate.graphics.sprite.update()
     end
-    spriteUpdate()
-    frameTimerUpdate()
-    timerUpdate()
     SimTest.update()
 end
 

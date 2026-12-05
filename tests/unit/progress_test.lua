@@ -1,7 +1,9 @@
 -- Stats, unlocks, modifiers and the daily seed.
 --   lua tests/unit/progress_test.lua   (from the repo root)
 
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 package.path = "tests/unit/?.lua;" .. package.path
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 local T = require("support")
 
 T.load("progress.lua")

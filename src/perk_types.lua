@@ -61,6 +61,9 @@ end
 -- How fast enemies move this frame: 1 normally, slower during slow-mo.
 -- Helicopter flight, its gun and its bullets all scale by this.
 function enemyTimeScale()
+    if Debug and Debug.freezeEnemies then
+        return 0
+    end
     if PERKS.TIME_SLOW:isActive() then
         return 1 / PERKS.TIME_SLOW.value
     end

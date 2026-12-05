@@ -15,6 +15,7 @@ function Bullet:init(x, y, angle, ammo, onRemoved)
     self.tag = "bullet"
     self.ammo = ammo
     self.onRemoved = onRemoved
+    self.damageScale = 1   -- set by the gun: charged rail shots hit harder
     self.dx = ammo.speed * cos(rad(angle))
     self.dy = ammo.speed * sin(rad(angle))
 
@@ -54,7 +55,7 @@ function Bullet:update()
         if tag == "wall" then
             self:destroy(true)
             return
-        elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart") then
+        elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart" or tag == "jeep" or tag == "gunner") then
             if other:hit(self) then
                 self:destroy(true)
                 return

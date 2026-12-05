@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Phase 4: the game-over/loadout screen, run modifiers, starting weapons,
 -- unlocks and the daily challenge. Each sim run starts with a fresh save,
 -- so everything begins locked.

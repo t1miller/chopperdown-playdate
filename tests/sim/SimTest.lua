@@ -35,6 +35,14 @@ SimTest = {
 playdate.buttonIsPressed = function(button) return SimTest.held[button] == true end
 playdate.buttonJustPressed = function(button) return SimTest.just[button] == true end
 
+-- Input handlers (the game-over screen, the debug panel) are kept in a Lua
+-- stack instead of being registered with the system, so real button
+-- presses in the test Simulator's window (say, keys meant for another
+-- window) can't reach them. Tests call the handlers directly.
+local handlerStack = {}
+playdate.inputHandlers.push = function(handler) handlerStack[#handlerStack + 1] = handler end
+playdate.inputHandlers.pop = function() handlerStack[#handlerStack] = nil end
+
 function SimTest.hold(button)
     SimTest.held[button] = true
 end

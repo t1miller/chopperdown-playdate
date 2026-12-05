@@ -33,13 +33,13 @@ local function drawPilot(arm)
     return img
 end
 
-local IMAGES = nil   -- built on first use (needs the graphics system)
+
+local IMAGES <const> = {rest = drawPilot(nil), up = drawPilot("up"), out = drawPilot("out")}
 
 class("Pilot").extends(gfx.sprite)
 
 function Pilot:init()
     Pilot.super.init(self)
-    IMAGES = IMAGES or {rest = drawPilot(nil), up = drawPilot("up"), out = drawPilot("out")}
     self.waveFrame = nil                     -- nil when not waving
     self.untilWave = rand(WAVE_GAP_MIN, WAVE_GAP_MAX)
     self.shown = nil

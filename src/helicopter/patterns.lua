@@ -42,8 +42,9 @@ end
 local function nearbyCrate(heli)
     local cx = heli:centerX()
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        if s.tag == "crate" and s.landed and abs(s.x - cx) < CRATE_SNIPE_RANGE then
-            return s
+        local crate = s --[[@as Crate]]
+        if s.tag == "crate" and crate.landed and abs(s.x - cx) < CRATE_SNIPE_RANGE then
+            return crate
         end
     end
 end
@@ -149,7 +150,9 @@ Patterns.bomber = {
         if heli.phase == "bomb" then
             heli.bombLeft -= enemyTimeScale()
             -- lead the target: drop a stick of bombs that lands across the player
-            local vx = heli:velocity() / enemyTimeScale()
+            local scale = enemyTimeScale()
+            if scale == 0 then return end   -- frozen (debug)
+            local vx = heli:velocity() / scale
             local dropY = heli.y + heli.height * 0.85
             local landX = Bomb.landingX(heli:centerX(), dropY, vx)
             if heli.bombLeft <= 0 and abs(landX - heli.playerX) < BOMB_RANGE_X then

@@ -9,9 +9,12 @@ local BLAST_SIZE <const> = 14
 local BLAST_RADIUS <const> = 30   -- hurts the player this close to the impact
 local DAMAGE <const> = 12
 
--- Dropped by the bomber. Falls with gravity (carrying the helicopter's
--- speed) and explodes on the ground, hurting the player if they're close.
+-- Dropped by the bomber (falls carrying part of the helicopter's speed),
+-- or thrown by the jeep's general (given its own vx and vy). Explodes on
+-- the ground, hurting the player if they're close.
 class("Bomb").extends(gfx.sprite)
+
+Bomb.GRAVITY = GRAVITY
 
 -- Where a bomb dropped now from (x, y) at helicopter speed vx would land.
 function Bomb.landingX(x, y, vx)
@@ -19,10 +22,15 @@ function Bomb.landingX(x, y, vx)
     return x + vx * DRIFT * fallFrames
 end
 
-function Bomb:init(x, y, vx)
+-- vy given: thrown, with exactly (vx, vy); otherwise dropped from a helicopter
+function Bomb:init(x, y, vx, vy)
     Bomb.super.init(self)
     self.tag = "bomb"
-    self.vx, self.vy = (vx or 0) * DRIFT, 0
+    if vy then
+        self.vx, self.vy = vx, vy
+    else
+        self.vx, self.vy = (vx or 0) * DRIFT, 0
+    end
     local img = gfx.image.new(6, 8, gfx.kColorClear)
     gfx.pushContext(img)
         gfx.setColor(gfx.kColorBlack)
@@ -58,7 +66,7 @@ function Bomb:explode()
     local r = BLAST_RADIUS
     for _, s in ipairs(gfx.sprite.querySpritesInRect(self.x - r, self.y - r, r * 2, r * 2)) do
         if s.tag == "player" then
-            s:hit({ammo = {damage = DAMAGE}})
+            (s --[[@as Player]]):hit({ammo = {damage = DAMAGE}})
         end
     end
     self:remove()

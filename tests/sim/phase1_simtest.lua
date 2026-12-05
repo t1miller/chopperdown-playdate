@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Phase 1 of the variety work: attack patterns, scouts, waves and skies,
 -- combo scoring, and crate risk/reward.
 
@@ -53,7 +54,8 @@ SimTest.add("patterns: bomber drops bombs that hurt if you stand under them", fu
     SimTest.waitUntil(function() return H.countClass(Bomb) > 0 end, 150, "a bomb")
     SimTest.waitFrames(6)
     SimTest.screenshot("41_bomber")
-    SimTest.waitUntil(function() return game.player:getHealth() < 100 end, 150, "a bomb to land near the player")
+    -- (one pass's stick can miss; the next pass comes back the other way)
+    SimTest.waitUntil(function() return game.player:getHealth() < 100 end, 450, "a bomb to land near the player")
 end)
 
 SimTest.add("patterns: sniper keeps its distance and warns with an aim line before a heavy shot", function()
@@ -106,8 +108,8 @@ SimTest.add("waves: every 5 kills a banner, a health crate and a new sky", funct
         if c.itemName == "ADD_HEALTH" then health = true end
     end
     SimTest.expect(health, "a health crate dropped for the new wave")
-    SimTest.expectEq(game.sky.kind, "dusk", "dusk sky")
-    SimTest.expectEq(H.countClass(DuskOverlay), 1, "dusk overlay")
+    SimTest.expectEq(game.sky.kind, "rain", "rain in wave 2")
+    SimTest.expectEq(H.countClass(RainOverlay), 1, "rain overlay")
     SimTest.waitFrames(4)
     SimTest.expectEq(game.hud.values.wave, 2, "HUD shows wave 2")
     SimTest.screenshot("44_wave2_banner")

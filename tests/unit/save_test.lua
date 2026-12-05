@@ -1,13 +1,15 @@
 -- Tests for src/save.lua (high score and settings).
 --   lua tests/unit/save_test.lua   (from the repo root)
 
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 package.path = "tests/unit/?.lua;" .. package.path
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 local T = require("support")
 
 -- first launch: nothing saved yet
 T.datastore = nil
 T.load("save.lua")
-T.eq(Save.get("highScore"), 0, "default high score")
+T.eq(Save.get("bestScore"), 0, "default best score")
 T.eq(Save.get("soundOn"), false, "sound off by default")
 T.eq(T.datastoreWrites, 0, "reading defaults doesn't write")
 
@@ -26,9 +28,23 @@ Save.set("soundOn", true)
 T.eq(T.datastoreWrites, writes + 1, "changing a value writes once")
 
 -- next launch reads what was saved, and fills in settings added later
-T.datastore = {highScore = 9}
+T.datastore = {bestScore = 9}
 T.load("save.lua")
-T.eq(Save.get("highScore"), 9, "loads saved best")
+T.eq(Save.get("bestScore"), 9, "loads saved best")
 T.eq(Save.get("soundOn"), false, "missing setting gets its default")
+
+
+-- an older version's save: legacy keys are deleted (and written back once)
+T.datastore = {highScore = 12, soundEnabled = true, bestScore = 500, stats = {kills = 3}}
+local before = T.datastoreWrites
+T.load("save.lua")
+T.eq(T.datastore.highScore, nil, "legacy highScore removed")
+T.eq(T.datastore.soundEnabled, nil, "legacy soundEnabled removed")
+T.eq(Save.get("bestScore"), 500, "current data kept")
+T.eq(Save.get("stats").kills, 3, "stats kept")
+T.eq(T.datastoreWrites, before + 1, "cleaned save written back once")
+before = T.datastoreWrites
+T.load("save.lua")
+T.eq(T.datastoreWrites, before, "a clean save isn't rewritten")
 
 T.done()

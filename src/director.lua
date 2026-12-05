@@ -6,8 +6,8 @@ Director = {}
 Director.__index = Director
 
 Director.KILLS_PER_WAVE = 5
-Director.BOSS_EVERY = 10          -- waves
-Director.SKIES = {"clear", "dusk", "rain", "night"}
+Director.BOSS_EVERY = 5           -- waves
+Director.SKIES = {"clear", "rain", "night"}
 
 -- attack patterns and the wave they first appear in
 Director.PATTERNS = {
@@ -67,7 +67,7 @@ function Director:onKill(kind)
     return false
 end
 
--- the sky for the current wave: clear, dusk, rain, night, clear, ...
+-- the sky for the current wave: clear, rain, night, clear, ...
 function Director:sky()
     return Director.SKIES[(self.wave - 1) % #Director.SKIES + 1]
 end

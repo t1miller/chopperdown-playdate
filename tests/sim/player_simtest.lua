@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Player movement, physics and collisions with the tilemap.
 
 local function settle(game)
@@ -59,14 +60,20 @@ SimTest.add("player: holding A jumps higher than tapping it", function()
     local game = H.freshGame()
     settle(game)
     local p = game.player
+    -- the highest point reached, tracked every frame from the press
     local function peak(holdFrames)
         settle(game)
         local y0, top = p.position.y, p.position.y
-        SimTest.holdFor(H.A, holdFrames)
+        SimTest.hold(H.A)
+        SimTest.just[H.A] = true
+        local frame = 0
         repeat
-            top = math.min(top, p.position.y)
+            frame += 1
             coroutine.yield()
-        until p.onGround
+            if frame == holdFrames then SimTest.release(H.A) end
+            top = math.min(top, p.position.y)
+        until p.onGround and frame > holdFrames
+        SimTest.release(H.A)
         return y0 - top
     end
     local short, tall = peak(1), peak(12)

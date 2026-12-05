@@ -103,7 +103,7 @@ end
 
 -- -------------------------------------------------------------------- boss
 
--- The heavy chopper that shows up every 10 waves. Its hull is armoured:
+-- The heavy chopper that shows up every 5 waves. Its hull is armoured:
 -- only the weak points take damage. It plays the same role as Helicopter
 -- in Game (phase, exploded, aimPoint, onDowned, destroy, ...).
 class("Boss").extends(gfx.sprite)
@@ -112,6 +112,9 @@ function Boss:init(opts)
     Boss.super.init(self)
     self.kind = "boss"
     self.tag = "boss"
+    self.scale = SCALE
+    ---@type fun(boss: Boss, cause: string)? set by Game: scores the kill
+    self.onDowned = nil
     self.images = Assets.scaledImagetable("images/helicopter", SCALE)
     self.playerX, self.playerY = opts.playerX or PLAYER_START_X, opts.playerY or PLAYER_START_Y
     self.facingLeft = true

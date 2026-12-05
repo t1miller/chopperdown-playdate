@@ -18,9 +18,10 @@ function Crank.update()
         Crank.docked, Crank.position, Crank.change = o.docked, o.position or 0, o.change or 0
         return
     end
-    Crank.docked = playdate.isCrankDocked()
+    Crank.docked = playdate.isCrankDocked() or (Debug and Debug.crankDocked) or false
     Crank.position = playdate.getCrankPosition()
-    Crank.change = Crank.docked and 0 or playdate.getCrankChange()
+    local change = playdate.getCrankChange()   -- always read, so it doesn't pile up
+    Crank.change = Crank.docked and 0 or change
 end
 
 -- Crank angle -> screen aim angle: crank up = aim up, crank forward (the

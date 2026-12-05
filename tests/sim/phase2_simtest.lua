@@ -1,3 +1,4 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- Phase 2: paratroopers, the boss, burning wrecks and destructible scenery.
 
 local gfx <const> = playdate.graphics
@@ -99,7 +100,7 @@ SimTest.add("boss: pods first, then the exposed rotor; the hull is armoured", fu
     game.helicopters = {}
     game.spawnDelay = 0
     SimTest.waitUntil(function() return game.helicopter and game.helicopter.kind == "boss" end, 30, "the boss")
-    local boss = game.helicopter
+    local boss = game.helicopter --[[@as Boss]]
     SimTest.expectEq(H.countClass(BossBar), 1, "boss health bar")
     SimTest.waitUntil(function() return boss.phase == "fight" end, 200, "the boss to arrive")
     SimTest.screenshot("52_boss")
@@ -136,7 +137,7 @@ SimTest.add("boss: shots at the hull bounce off; weak points take real shots", f
     game.helicopters = {}
     game.spawnDelay = 0
     SimTest.waitUntil(function() return game.helicopter and game.helicopter.kind == "boss" end, 30, "the boss")
-    local boss = game.helicopter
+    local boss = game.helicopter --[[@as Boss]]
     SimTest.waitUntil(function() return boss.phase == "fight" end, 200, "arrival")
     local hull = Bullet(boss.x + boss.width / 2, boss.y + 70, 270, AMMO_TYPE.MACHINEGUN_BULLET)
     SimTest.waitFrames(6)
@@ -159,7 +160,7 @@ SimTest.add("wrecks: a crashed gunship leaves smoking cover that stops bullets",
     SimTest.waitUntil(function() return heli.exploded end, 60, "the crash")
     local wreck
     for _, s in ipairs(gfx.sprite.getAllSprites()) do
-        if s.isWreck then wreck = s end
+        if H.isA(s, Wreck) then wreck = s end
     end
     SimTest.expect(wreck ~= nil, "a wreck on the ground")
     SimTest.waitFrames(20)

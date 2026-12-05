@@ -61,7 +61,11 @@ local function chuteImage()
     return img
 end
 
-local IMAGES = nil
+
+local IMAGES <const> = {
+    fall = soldierImage("fall"), walk1 = soldierImage("walk1"), walk2 = soldierImage("walk2"),
+    shoot = soldierImage("shoot"), dead = soldierImage("dead"), chute = chuteImage(),
+}
 
 -- A soldier who parachutes in, walks toward the player and shoots at chest
 -- height. Crouch or jump to dodge; any of the player's shots can kill them.
@@ -69,12 +73,10 @@ class("Paratrooper").extends(gfx.sprite)
 
 function Paratrooper:init(x, y)
     Paratrooper.super.init(self)
-    IMAGES = IMAGES or {
-        fall = soldierImage("fall"), walk1 = soldierImage("walk1"), walk2 = soldierImage("walk2"),
-        shoot = soldierImage("shoot"), dead = soldierImage("dead"), chute = chuteImage(),
-    }
     self.tag = "soldier"
     self.health = HEALTH
+    ---@type fun(soldier: Paratrooper)? set by Game: scores the kill
+    self.onKilled = nil
     self.state = "fall"
     self.facingLeft = false
     self.frame = 0

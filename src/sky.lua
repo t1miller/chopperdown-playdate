@@ -1,34 +1,10 @@
--- The weather for the current wave: clear, dusk, rain or night. Each is an
+-- The weather for the current wave: clear, rain or night. Each is an
 -- overlay sprite in screen coordinates (it ignores the camera).
 --
 -- For black, setDitherPattern's alpha is coverage: 0 clear, 1 solid.
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
-
--- ------------------------------------------------------------------ dusk
-
--- a band of dither across the top of the sky, thinning toward the ground
-class("DuskOverlay").extends(gfx.sprite)
-
-function DuskOverlay:init()
-    DuskOverlay.super.init(self)
-    local h = 110
-    local img = gfx.image.new(DISPLAY_WIDTH, h, gfx.kColorClear)
-    gfx.pushContext(img)
-        gfx.setColor(gfx.kColorBlack)
-        for y = 0, h - 1, 10 do
-            gfx.setDitherPattern(0.45 * (1 - y / h), gfx.image.kDitherTypeBayer8x8)
-            gfx.fillRect(0, y, DISPLAY_WIDTH, 10)
-        end
-    gfx.popContext()
-    self:setImage(img)
-    self:setIgnoresDrawOffset(true)
-    self:setCenter(0, 0)
-    self:moveTo(0, 0)
-    self:setZIndex(Z.SKY)
-    self:add()
-end
 
 -- ------------------------------------------------------------------ rain
 
@@ -73,16 +49,53 @@ end
 -- ----------------------------------------------------------------- night
 
 local LIGHT_SPREAD <const> = 46    -- half-width of a searchlight where it hits the ground
+-- where the lamp sits on the helicopter art (facing left, full size): under
+-- the chin, just behind the nose
+local LAMP_X <const>, LAMP_Y <const> = 30, 53
 
--- Darkness over the jungle with a searchlight cone under each helicopter.
--- The overlay sits just above the map, so sprites stay visible on top.
+-- The searchlight lamp itself: a little housing with a bright lens, bolted
+-- under the helicopter's chin at night.
+local function lampImage()
+    local img = gfx.image.new(8, 6, gfx.kColorClear)
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.fillRect(1, 0, 6, 4)
+        gfx.fillRect(3, 4, 2, 2)           -- mount
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillRect(2, 1, 4, 2)           -- lens
+    gfx.popContext()
+    return img
+end
+local LAMP_IMAGE <const> = lampImage()
+
+class("SearchLamp").extends(gfx.sprite)
+
+function SearchLamp:init()
+    SearchLamp.super.init(self, LAMP_IMAGE)
+    self:setZIndex(Z.HELICOPTER + 2)
+    self:setCenter(0.5, 0)
+    self:add()
+end
+
+-- sits on the helicopter's chin (mirrored when it faces right, scaled
+-- with it); returns the lens position, where the beam starts
+function SearchLamp:follow(heli)
+    local scale = heli.scale or 1
+    local x = LAMP_X * scale
+    if not heli.facingLeft then x = heli.width - x end
+    self:moveTo(heli.x + x, heli.y + LAMP_Y * scale)
+    return self.x, self.y + 2
+end
+
+-- Darkness over the jungle with a searchlight cone from each helicopter's
+-- lamp to the ground under the player. The overlay sits just above the
+-- map, so sprites stay visible on top.
 class("NightOverlay").extends(gfx.sprite)
 
 function NightOverlay:init()
     NightOverlay.super.init(self)
     self.image = gfx.image.new(DISPLAY_WIDTH, DISPLAY_HEIGHT, gfx.kColorClear)
     self.lights = {}
-    self.frame = 0
     self:setImage(self.image)
     self:setIgnoresDrawOffset(true)
     self:setCenter(0, 0)
@@ -91,15 +104,14 @@ function NightOverlay:init()
     self:add()
 end
 
--- lights: list of {x, y} world positions (helicopter belly) aiming at (tx, ty)
+-- lights: list of {x, y, tx, ty} in world coordinates: lamp to ground
 function NightOverlay:setLights(lights)
     self.lights = lights
 end
 
+-- redrawn every frame so the beams stay locked to the lamps
 function NightOverlay:update()
-    self.frame += 1
-    if self.frame % 2 == 1 then return end   -- redraw every other frame
-    local ox = gfx.getDrawOffset()
+    local ox, oy = gfx.getDrawOffset()
     local img = self.image
     img:clear(gfx.kColorClear)
     gfx.pushContext(img)
@@ -108,8 +120,8 @@ function NightOverlay:update()
         gfx.fillRect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT)
         gfx.setColor(gfx.kColorClear)
         for _, l in ipairs(self.lights) do
-            local x, y, tx, ty = l.x + ox, l.y, l.tx + ox, l.ty
-            gfx.fillPolygon(x - 4, y, x + 4, y, tx + LIGHT_SPREAD, ty, tx - LIGHT_SPREAD, ty)
+            local x, y, tx, ty = l.x + ox, l.y + oy, l.tx + ox, l.ty + oy
+            gfx.fillPolygon(x - 2, y, x + 2, y, tx + LIGHT_SPREAD, ty, tx - LIGHT_SPREAD, ty)
             gfx.fillEllipseInRect(tx - LIGHT_SPREAD, ty - 12, LIGHT_SPREAD * 2, 24)
         end
     gfx.popContext()
@@ -123,6 +135,7 @@ class("Sky").extends()
 function Sky:init()
     Sky.super.init(self)
     self.kind = "clear"
+    self.lamps = {}   -- helicopter -> SearchLamp, at night
 end
 
 function Sky:set(kind)
@@ -130,24 +143,39 @@ function Sky:set(kind)
     if self.overlay then self.overlay:remove() end
     self.overlay = nil
     self.kind = kind
-    if kind == "dusk" then
-        self.overlay = DuskOverlay()
-    elseif kind == "rain" then
+    for heli, lamp in pairs(self.lamps) do lamp:remove() end
+    self.lamps = {}
+    if kind == "rain" then
         self.overlay = RainOverlay()
     elseif kind == "night" then
         self.overlay = NightOverlay()
     end
 end
 
--- helicopters carry searchlights at night, pointed at the player
-function Sky:update(helicopters, playerX, playerY)
+-- At night every helicopter carries a lamp, aimed at the ground under the
+-- player (groundY stays put while the player jumps, so the pool of light
+-- doesn't bob).
+function Sky:update(helicopters, playerX, groundY)
     if self.kind ~= "night" then return end
-    local lights = {}
+    local lights, alive = {}, {}
     for _, heli in ipairs(helicopters) do
         if not heli.exploded then
-            local cx = heli.x + heli.width / 2
-            lights[#lights + 1] = {x = cx, y = heli.y + heli.height * 0.8, tx = playerX, ty = playerY}
+            alive[heli] = true
+            local lamp = self.lamps[heli]
+            if not lamp then
+                lamp = SearchLamp()
+                self.lamps[heli] = lamp
+            end
+            local x, y = lamp:follow(heli)
+            lights[#lights + 1] = {x = x, y = y, tx = playerX, ty = groundY}
         end
     end
-    self.overlay:setLights(lights)
+    for heli, lamp in pairs(self.lamps) do
+        if not alive[heli] then
+            lamp:remove()
+            self.lamps[heli] = nil
+        end
+    end
+    local night = self.overlay --[[@as NightOverlay]]
+    night:setLights(lights)
 end

@@ -1,7 +1,9 @@
 -- Rng, Score and Director: the rules behind waves, scoring and spawning.
 --   lua tests/unit/progression_test.lua   (from the repo root)
 
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 package.path = "tests/unit/?.lua;" .. package.path
+---@diagnostic disable-next-line: undefined-global -- desktop Lua
 local T = require("support")
 
 T.load("rng.lua")
@@ -77,7 +79,7 @@ T.check(onlyHover and onlyGunships, "wave 1 is all hovering gunships")
 for i = 1, 4 do T.eq(d:onKill("gunship"), false, "kill " .. i .. " stays in wave 1") end
 T.eq(d:onKill("gunship"), true, "5th kill starts wave 2")
 T.eq(d.wave, 2, "wave 2")
-T.eq(d:sky(), "dusk", "dusk in wave 2")
+T.eq(d:sky(), "rain", "rain in wave 2")
 T.eq(#d:patternsUnlocked(), 2, "strafing unlocked in wave 2")
 
 for _ = 1, 5 do d:onKill("gunship") end
@@ -87,17 +89,20 @@ local kinds = {}
 for _ = 1, 100 do kinds[d:nextHelicopter().kind] = true end
 T.check(kinds.scout and kinds.gunship, "scouts appear from wave 3")
 
-for _ = 1, 30 do d:onKill("gunship") end
-T.eq(d.wave, 9, "wave 9 after 40 kills")
-T.eq(#d:patternsUnlocked(), 4, "all patterns by now")
 for _ = 1, 5 do d:onKill("gunship") end
-T.eq(d.wave, 10, "wave 10")
-T.check(d:isBossWave(), "wave 10 is a boss wave")
+T.eq(d.wave, 4, "wave 4 after 15 kills")
+T.eq(#d:patternsUnlocked(), 4, "all patterns by now")
+T.check(not d:isBossWave(), "wave 4 is normal")
+for _ = 1, 5 do d:onKill("gunship") end
+T.eq(d.wave, 5, "wave 5")
+T.check(d:isBossWave(), "wave 5 is a boss wave")
 T.eq(d:maxHelicopters(), 1, "boss fights alone")
 T.eq(d:nextHelicopter().kind, "boss", "spawns the boss")
 T.eq(d:onKill("gunship"), false, "only the boss ends a boss wave")
-T.eq(d:onKill("boss"), true, "killing the boss starts wave 11")
-T.check(not d:isBossWave(), "wave 11 is normal")
+T.eq(d:onKill("boss"), true, "killing the boss starts wave 6")
+T.check(not d:isBossWave(), "wave 6 is normal")
+d.wave = 10
+T.check(d:isBossWave(), "and again at wave 10")
 
 -- same seed, same helicopters (daily challenge)
 local d1, d2 = Director.new(Rng.new(99)), Director.new(Rng.new(99))
