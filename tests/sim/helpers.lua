@@ -15,6 +15,7 @@ function H.freshGame()
     -- debug settings last for the session: start every test clean
     Debug.godMode, Debug.infiniteAmmo, Debug.freezeEnemies, Debug.crankDocked = false, false, false, false
     Debug.showFPS, Debug.showHitboxes, Debug.showStats, Debug.sky = false, false, false, "auto"
+    Debug.crateRate = "2x"
     Debug.setSpeed("1x")
     if SimTest.game and SimTest.game.debugPanel:isOpen() then SimTest.game.debugPanel:close() end
     Save.set("band", 0)   -- no creatures gathered (tests that want some set it)

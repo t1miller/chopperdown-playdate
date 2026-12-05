@@ -17,11 +17,19 @@ Debug = {
     showStats = false,
     sky = "auto",             -- or force clear / rain / snow / night
     speed = "1x",
+    crateRate = "2x",         -- crates per downed helicopter (Debug.CRATE_RATES)
     game = nil,               ---@type Game? set by Game
     overlay = nil,
 }
 
 Debug.SPEEDS = {["0.5x"] = 15, ["1x"] = 30, ["1.7x"] = 50}   -- refresh rates (logic runs per frame)
+Debug.CRATE_RATES = {"0.5x", "1x", "1.5x", "2x", "3x"}
+local CRATE_RATE_VALUES <const> = {["0.5x"] = 0.5, ["1x"] = 1, ["1.5x"] = 1.5, ["2x"] = 2, ["3x"] = 3}
+
+-- crates per downed helicopter: 1.5 means one, and half the time another
+function Debug.crateRateValue()
+    return CRATE_RATE_VALUES[Debug.crateRate] or 2
+end
 
 -- everything unlocked, for "Unlock everything"
 Debug.ALL_STATS = {kills = 999, harpoonKills = 99, airborneKills = 99, bossKills = 9,

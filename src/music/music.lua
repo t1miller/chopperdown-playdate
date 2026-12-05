@@ -9,7 +9,7 @@ import 'music/song'
 
 local snd <const> = playdate.sound
 
-local CAVE_VOLUME <const> = 0.35   -- players heard from inside the cave
+local CAVE_VOLUME <const> = 0.5   -- the cave band, while a newcomer plays out front
 
 -- waveform, attack, decay, sustain, release, volume, voices
 local VOICES <const> = {
@@ -31,6 +31,7 @@ Music = {}
 local enabled = true
 local muted = false
 local sequence, tracks, instruments, volumes   -- built on first use
+local synths = {}                             -- every voice (for Music.probe)
 -- what the band is doing, kept even when silent (tests read it)
 Music.state = {playing = false, members = 0, featured = nil, loops = nil}
 
@@ -43,7 +44,12 @@ local function build()
         local synth = snd.synth.new(v[1])
         synth:setADSR(v[2], v[3], v[4], v[5])
         local inst = snd.instrument.new(synth)
-        for _ = 2, v[7] do inst:addVoice(synth:copy()) end
+        synths[#synths + 1] = synth
+        for _ = 2, v[7] do
+            local voice = synth:copy()
+            inst:addVoice(voice)
+            synths[#synths + 1] = voice
+        end
         local track = snd.track.new()
         track:setInstrument(inst)
         -- (shifted one step: works whether steps count from 0 or 1)
@@ -54,7 +60,10 @@ local function build()
     end
 end
 
+local probing
+
 local function apply()
+    if probing then return end
     local s = Music.state
     if not s.playing or muted or not enabled then
         if sequence and sequence:isPlaying() then
@@ -110,20 +119,35 @@ function Music.isPlaying()
     return Music.state.playing
 end
 
--- Tests: builds the band's sequence and plays it at zero volume for a
--- moment, so the sequencer code runs without making a sound. Returns the
--- track count, the length in steps and whether it was playing.
-function Music.silentCheck()
+-- Tests: plays the whole band at zero volume, so the sequencer really
+-- runs without making a sound (the game leaves it alone meanwhile).
+-- Music.probe() then says how far it got and whether notes are sounding.
+probing = false
+
+function Music.startSilentProbe()
     if not sequence then build() end
+    probing = true
     for i, track in ipairs(tracks) do
         track:setMuted(false)
         instruments[i]:setVolume(0)
     end
+    sequence:stop()
     sequence:goToStep(1)
-    sequence:setLoops(1, Song.LENGTH + 1, 1)
+    sequence:setLoops(1, Song.LENGTH + 1, 0)
     sequence:play()
-    local playing = sequence:isPlaying()
+end
+
+-- returns the track count, the current step, and how many voices are sounding
+function Music.probe()
+    local sounding = 0
+    for _, synth in ipairs(synths) do
+        if synth:isPlaying() then sounding += 1 end
+    end
+    return sequence:getTrackCount(), sequence:getCurrentStep(), sounding
+end
+
+function Music.stopSilentProbe()
     sequence:stop()
     sequence:allNotesOff()
-    return sequence:getTrackCount(), sequence:getLength(), playing
+    probing = false
 end

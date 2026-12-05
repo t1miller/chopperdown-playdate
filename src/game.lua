@@ -368,7 +368,17 @@ end
 -- far away or up on a high platform, so going for it is a choice.
 function Game:dropCrate(heli)
     if not self.cratesEnabled then return end
-    local x = heli:centerX()
+    -- how many: the crate rate (debug panel; 2 by default), the fraction
+    -- as a chance of one more. Extras land a little apart.
+    local rate = Debug.crateRateValue()
+    local count = floor(rate)
+    if Rngs.crates:chance(rate - count) then count += 1 end
+    for i = 1, count do
+        self:dropOneCrate(heli:centerX() + (i - 1) * (i % 2 == 0 and -50 or 50))
+    end
+end
+
+function Game:dropOneCrate(x)
     local roll = rand()
     local bridge = Level.current.bridge
     if roll < 0.25 then

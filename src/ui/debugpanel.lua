@@ -49,6 +49,7 @@ function DebugPanel:init()
         {label = "Wave", number = true, get = function() return Debug.game.director.wave end,
             onChange = function(n) Debug.setWave(n) end},
         {label = "Spawn", choices = SPAWNS, index = 1, action = function(v) Debug.spawn(v) end, done = "spawned"},
+        {label = "Crate rate", choices = Debug.CRATE_RATES, index = 4, onChange = function(v) Debug.crateRate = v end},
         {label = "Drop crate", choices = crateItems(), index = 1, action = function(v) Debug.dropCrate(v) end, done = "crate dropped"},
         {label = "Kill all enemies", action = Debug.killAll, done = "all enemies down"},
         {section = "DISPLAY"},

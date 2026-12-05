@@ -54,7 +54,7 @@ SimTest.add("helicopter: shots flash it, and lethal damage makes it crash, explo
     SimTest.waitFrames(1)
     SimTest.expectEq(game.helisDestroyed, 1, "kill counted")
     SimTest.waitUntil(function() return game.helicopter ~= heli end, 90, "a new helicopter after a short breather")
-    SimTest.expectEq(H.countTagged("crate"), 1, "one crate dropped")
+    SimTest.expectEq(H.countTagged("crate"), 2, "two crates dropped (crate rate 2x by default)")
     SimTest.screenshot("08_explosion")
 end)
 
