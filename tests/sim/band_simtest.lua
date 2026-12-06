@@ -1,8 +1,9 @@
 ---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- The creatures' band: mythical creatures rope their way over the peak and
 -- down into the cave one at a time, each adding its instrument to the song,
--- until they all play together around the fire. They play Hava Nagila or
--- Sumer is icumen in. (Music is muted in tests; Music.state says what would play.)
+-- until they all play together around the fire. They play Hava Nagila,
+-- Sumer is icumen in, Hidden Past or the Agincourt Carol. (Music is muted in tests; Music.state
+-- says what would play.)
 
 local gfx <const> = playdate.graphics
 
@@ -137,11 +138,23 @@ SimTest.add("band: plays different songs, one picked in the settings or taking t
     SimTest.expect(Music.state.playing and Music.state.members == 3, "the same three play it")
     game.director.wave = 5
     SimTest.waitFrames(2)
+    SimTest.expectEq(Music.state.song, "hidden past", "waves 5-6: Hidden Past")
+    SimTest.expectEq(Music.credit(), "Kevin MacLeod", "credited when it's announced")
+    SimTest.expect(Music.credit("sumer") == nil, "(traditional songs need no credit)")
+    game.director.wave = 7
+    SimTest.waitFrames(2)
+    SimTest.expectEq(Music.state.song, "agincourt", "waves 7-8: the Agincourt Carol")
+    SimTest.expect(Music.credit() == nil, "(traditional: no credit line)")
+    game.director.wave = 9
+    SimTest.waitFrames(2)
     SimTest.expectEq(Music.state.song, "hava nagila", "and back")
     Settings.set("songWaves", 1)
     game.director.wave = 6
     SimTest.waitFrames(2)
     SimTest.expectEq(Music.state.song, "sumer", "every wave, if set so")
+    game.director.wave = 8
+    SimTest.waitFrames(2)
+    SimTest.expectEq(Music.state.song, "agincourt", "(wave 8: the fourth song)")
     Settings.set("bandSong", "hava nagila")
     SimTest.waitFrames(2)
     SimTest.expectEq(Music.state.song, "hava nagila", "one song, whatever the wave")
@@ -207,9 +220,11 @@ local function probe(song)
     SimTest.expect(not Music.isEnabled(), "and tests stay muted")
 end
 
-SimTest.add("band: the sequencer really plays both songs: steps advance and notes sound (at zero volume)", function()
+SimTest.add("band: the sequencer really plays every song: steps advance and notes sound (at zero volume)", function()
     probe("hava nagila")
     probe("sumer")
+    probe("hidden past")
+    probe("agincourt")
     Settings.reset()
 end)
 

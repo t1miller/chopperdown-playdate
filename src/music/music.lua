@@ -8,6 +8,8 @@
 
 import 'music/song'
 import 'music/sumer'
+import 'music/hiddenpast'
+import 'music/agincourt'
 
 local snd <const> = playdate.sound
 
@@ -35,6 +37,8 @@ Music = {}
 Music.SONGS = {
     {key = "hava nagila", title = "Hava Nagila", song = Song},
     {key = "sumer", title = Sumer.TITLE, song = Sumer},
+    {key = "hidden past", title = HiddenPast.TITLE, credit = HiddenPast.CREDIT, song = HiddenPast},
+    {key = "agincourt", title = Agincourt.TITLE, song = Agincourt},
 }
 local byKey = {}
 for _, s in ipairs(Music.SONGS) do byKey[s.key] = s end
@@ -165,6 +169,11 @@ end
 
 function Music.title(key)
     return byKey[key or Music.state.song].title
+end
+
+-- who wrote it, for songs that need a credit (nil for traditional ones)
+function Music.credit(key)
+    return byKey[key or Music.state.song].credit
 end
 
 function Music.isPlaying()

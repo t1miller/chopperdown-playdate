@@ -58,7 +58,7 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 | Moves | Duck in the air | `on` (hold ↓ mid-air to tuck up and dodge; you still steer), `fast fall` (also drops you fast), `off` |
 | Harpoon | Harpoon gun and rope | `new` (a chunkier gun with a line reel; a twisted line that droops as it pays out and pulls taut when it hooks, shuddering while a hooked helicopter pulls), `classic` |
 | | Harpoon aimer | `lock-on` (dots that stop at the first thing the harpoon would hit, with a lock-on box round it; put away while reloading), `dashes` (the old aim line) |
-| Creatures' band | Band song | `by wave` (taking turns), `hava nagila`, `sumer` |
+| Creatures' band | Band song | `by wave` (taking turns), `hava nagila`, `sumer`, `hidden past`, `agincourt` |
 | | by wave: switch every | 2 waves (1, 2, 3 or 5) |
 
 ## How a run goes
@@ -69,7 +69,7 @@ More saved switches below the crank settings in the debug panel, also in `src/se
   - **Snowfield** (3-4): ice you slide on, snowdrifts that slow you down, and a log bridge over a crevasse.
   - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. The helicopters hover above the surface, and the general's jeep stays ashore.
   - Then back to the jungle.
-- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a rope over the peak, climbs up, and lets itself down a crack into the cave, which opens up so you can see inside. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know two songs, Hava Nagila and Sumer is icumen in (a 13th-century round); the debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
+- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a rope over the peak, climbs up, and lets itself down a crack into the cave, which opens up so you can see inside. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know four songs: Hava Nagila, Sumer is icumen in (a 13th-century round), Kevin MacLeod's Hidden Past and the Agincourt Carol (about 1415). The debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
 - **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering, strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
 - **A boss** shows up every 5 waves. Destroy both gun pods to expose the rotor.
 - **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300.
@@ -125,7 +125,7 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/utils.lua` | Logging, math helpers, image cache |
 | `src/save.lua` | High score and settings (datastore) |
 | `src/sfx.lua` | Synthesized sound effects (no audio files) |
-| `src/music/` | The creatures' songs (Hava Nagila and Sumer is icumen in, 11 parts each) and their sequencer |
+| `src/music/` | The creatures' songs (Hava Nagila, Sumer is icumen in, Hidden Past and the Agincourt Carol, 11 parts each) and their sequencer |
 | `src/gun_ammo_types.lua` | Weapon and ammo definitions |
 | `src/perk_types.lua` | Timed power-ups |
 | `src/player/` | Player movement and physics |
@@ -145,3 +145,7 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/map/` | Tilemap, crates, toucans, the air-raid siren |
 | `src/ui/` | HUD strip and the game-over/loadout screen |
 | `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun |
+
+## Credits
+
+The creatures' band plays an arrangement of "Hidden Past" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). It was transcribed from the recording, shortened to 24 bars and arranged for the band's eleven parts. The game credits him in the "THE BAND PLAYS" pop-up. Hava Nagila, Sumer is icumen in and the Agincourt Carol are traditional; the carol follows Aaron Pavao's public-domain edition.

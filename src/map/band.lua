@@ -510,7 +510,10 @@ function Band:announce()
     local camX = -gfx.getDrawOffset()
     local x = caveX - Background.scroll()
     if x > -40 and x < DISPLAY_WIDTH + 40 then
-        Popup(camX + clamp(x, 70, DISPLAY_WIDTH - 70), floorY - 100, {"THE BAND PLAYS", Music.title():upper()})
+        local lines = {"THE BAND PLAYS", Music.title():upper()}
+        local credit = Music.credit()
+        if credit then lines[3] = "BY " .. credit:upper() end
+        Popup(camX + clamp(x, 70, DISPLAY_WIDTH - 70), floorY - 100, lines)
     end
 end
 

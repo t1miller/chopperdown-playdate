@@ -60,7 +60,7 @@ Settings.DEFS = {
     {key = "harpoonAim", label = "Harpoon aimer", choices = {"lock-on", "dashes"}, default = "lock-on"},
 
     {section = "CREATURES' BAND (saved)"},
-    {key = "bandSong", label = "Band song", choices = {"by wave", "hava nagila", "sumer"}, default = "by wave"},
+    {key = "bandSong", label = "Band song", choices = {"by wave", "hava nagila", "sumer", "hidden past", "agincourt"}, default = "by wave"},
     {key = "songWaves", label = "  by wave: switch every", choices = {1, 2, 3, 5}, default = 2, unit = " waves"},
 }
 
