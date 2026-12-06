@@ -9,6 +9,9 @@
 -- later). Each adds a part of the song (see music/music), until all eleven
 -- play the whole thing together. Settings "bandSpeed" speeds them up.
 --
+-- Each map can have its own band, with its own cave (map/bands): the band
+-- switches with the level, and each band's count is saved on its own.
+--
 -- The cave is drawn as a cutaway of the mountain (the same outline as the
 -- background's, see Background.drawCaveRock), from the moment bigfoot
 -- climbs in. Which song they play is Settings "bandSong" (a fixed song, or
@@ -19,6 +22,7 @@
 
 import 'music/music'
 import 'map/creatures'
+import 'map/bands'
 import 'map/background'
 import 'settings'
 import 'effects'
@@ -104,8 +108,8 @@ end
 -- the chamber, and the cracks under the peaks that lead down into it.
 -- `lit`: firelight in the chamber (dark until bigfoot lights the fire).
 local baseCache = {}
-local function baseImage(kind, lit)
-    local key = kind .. tostring(lit)
+local function baseImage(kind, lit, band)
+    local key = kind .. tostring(lit) .. band
     if baseCache[key] then return baseCache[key] end
     local img = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
     local chamber = chamberPoints()
@@ -157,6 +161,20 @@ local function baseImage(kind, lit)
                 gfx.drawLine(cx(l[1]), cy(l[3]), cx(l[2]), cy(l[3]))
             end
             gfx.drawLine(cx(-70), cy(CHAMBER_FLOOR - 4), cx(74), cy(CHAMBER_FLOOR - 4))   -- the floor
+        end
+        -- the band's own furnishings, inside the chamber
+        local def = Bands.get(band)
+        local furnish = lit and def.cave or def.caveDark
+        if furnish then
+            local mask = gfx.image.new(CUT_W, CUT_H, gfx.kColorBlack)
+            gfx.pushContext(mask)
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillPolygon(chamberPoly)
+            gfx.popContext()
+            gfx.setStencilImage(mask)
+            furnish(cx, cy)
+            gfx.clearStencil()
+            gfx.setColor(gfx.kColorBlack)
         end
         gfx.setColor(gfx.kColorBlack)
         gfx.setLineWidth(2)
@@ -283,10 +301,11 @@ end
 
 -- The cave with `members` in it, around the fire if it's lit. `playing`:
 -- they play (and sing: notes rise over them).
-local function drawCutaway(img, kind, members, playing, tick)
+local function drawCutaway(img, kind, band, members, playing, tick)
     img:clear(gfx.kColorClear)
+    local def = Bands.get(band)
     gfx.pushContext(img)
-        baseImage(kind, members > 0):draw(0, 0)
+        baseImage(kind, members > 0, band):draw(0, 0)
         if members > 0 then
             -- the fixed rope, behind them all
             local ax, ay = anchor()
@@ -297,13 +316,14 @@ local function drawCutaway(img, kind, members, playing, tick)
             local fireDrawn = false
             for _, row in ipairs({-30, -14, 2}) do
                 if row > FIRE_Y and not fireDrawn then
-                    drawCampfire(cx(FIRE_X), cy(FIRE_Y), floor(tick / 5) % 2)
+                    local fire = def.fire or drawCampfire
+                    fire(cx(FIRE_X), cy(FIRE_Y), floor(tick / 5) % 2)
                     fireDrawn = true
                 end
                 for i = 1, members do
                     local spot = SPOTS[i]
                     if spot[2] == row then
-                        local name = Song.PARTS[i].creature
+                        local name = def.members[i]
                         local creature = Creatures.image(name, (playing and i % 2 == 0) and (7 - pose) or pose)
                         local w, h = creature:getSize()
                         local x, y = cx(spot[1]), cy(spot[2])
@@ -414,7 +434,8 @@ end
 -- wave: the run's wave (picks the song)
 function Band:init(wave)
     Band.super.init(self)
-    self.members = math.min(Save.get("band") or 0, MEMBERS)   -- in the cave
+    self.key = Bands.key()                                    -- which band (map/bands)
+    self.members = math.min(Bands.count(self.key), MEMBERS)   -- in the cave
     self.walker = nil
     self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or gapFrames()
     self.tick = 0
@@ -451,10 +472,27 @@ end
 -- debug and tests: set how many are in the cave
 function Band:setMembers(n)
     self.members = math.max(0, math.min(n, MEMBERS))
-    Save.set("band", self.members)
+    Save.set(Bands.saveKey(self.key), self.members)
     self.walker = nil
     self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or gapFrames()
     self:playCave()
+end
+
+-- The level changed to one with another band: this map's band takes over
+-- the cave, as many as had gathered here before. Whoever was on the way in
+-- goes home.
+function Band:switchTo(key)
+    self.key = key
+    self.members = math.min(Bands.count(key), MEMBERS)
+    self.walker = nil
+    self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or gapFrames()
+    self.cutawayShown = nil
+    self:playCave()
+end
+
+-- the band in the cave now (Bands.LIST)
+function Band:band()
+    return Bands.get(self.key)
 end
 
 -- starts the next creature's walk, from the side farther from the cave
@@ -462,11 +500,12 @@ function Band:appear()
     local index = self.members + 1
     local scroll = Background.scroll()
     local caveX = Background.cave(Level.current and Level.current.background)
-    local w = Creatures.size(Song.PARTS[index].creature)
+    local name = self:band().members[index]
+    local w = Creatures.size(name)
     local fromLeft = caveX - scroll > DISPLAY_WIDTH / 2
     self.walker = {
         index = index,
-        name = Song.PARTS[index].creature,
+        name = name,
         dir = fromLeft and 1 or -1,
         x = fromLeft and (scroll - w) or (scroll + DISPLAY_WIDTH + w),   -- background x, while walking
         frame = 0,
@@ -619,7 +658,7 @@ end
 function Band:enterCave()
     self.walker = nil
     self.members += 1
-    Save.set("band", self.members)
+    Save.set(Bands.saveKey(self.key), self.members)
     self:playCave()   -- (keeps playing; the newcomer joins the others)
     if not self:isComplete() then
         self.waitLeft = gapFrames()
@@ -630,6 +669,8 @@ end
 function Band:update(wave)
     self.tick += 1
     if wave and wave ~= self.wave then self.wave = wave end
+    local key = Bands.key()
+    if key ~= self.key then self:switchTo(key) end
     local song = Band.songFor(self.wave)
     if song ~= Music.state.song then
         Music.setSong(song)
@@ -792,10 +833,10 @@ function Band:show()
     if open then
         local playing = Music.isPlaying() and self.members > 0
         local frame = floor(self.tick / 3)
-        local key = kind .. self.members .. (playing and "p" or "r") .. frame
+        local key = kind .. self.key .. self.members .. (playing and "p" or "r") .. frame
         if key ~= self.cutawayShown then
             self.cutawayShown = key
-            drawCutaway(self.cutawayImage, kind, self.members, playing, self.tick)
+            drawCutaway(self.cutawayImage, kind, self.key, self.members, playing, self.tick)
             cut:setImage(self.cutawayImage)
             cut:markDirty()
         end

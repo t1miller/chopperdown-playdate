@@ -9,6 +9,7 @@
 --   physics              optional: {friction, iceTiles, swim, gravity} for the player
 --   general              optional: what the general drives (a key of Jeep.MODELS; default "jeep")
 --   boats                optional: patrol boats on the surface instead of helicopters
+--   band                 optional: the band that gathers in this map's cave (a key of Bands.LIST)
 --   setup(map)           adds the level's critters and hazards
 --   skies                optional list of weathers (default clear, rain, night)
 

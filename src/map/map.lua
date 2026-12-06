@@ -4,6 +4,7 @@ import 'map/background'
 import 'map/river'
 import 'map/snowdrift'
 import 'map/reef'
+import 'map/embers'
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
@@ -143,6 +144,22 @@ function Map:addDrifts(xs)
     for _, x in ipairs(xs) do
         self.drifts[#self.drifts + 1] = self:addPart(Snowdrift(x, self:groundY(x)))
     end
+end
+
+-- Ember Crags: lava in the pits ({x1, x2} each, its surface at lavaY),
+-- heat vents at ventXs, ravens on these perches ({x, y}), salamanders on
+-- these stretches of rock ({x1, x2})
+function Map:addEmbers(pits, lavaY, ventXs, perches, rocks)
+    self.lava, self.vents = {}, {}
+    for _, pit in ipairs(pits) do
+        self.lava[#self.lava + 1] = self:addPart(LavaPit(pit[1], pit[2], lavaY))
+    end
+    for _, x in ipairs(ventXs) do
+        self.vents[#self.vents + 1] = self:addPart(HeatVent(x, self:groundY(x)))
+    end
+    self.ravens = {}
+    for i = 1, 3 do self.ravens[i] = self:addPart(Raven(perches)) end
+    for _, r in ipairs(rocks) do self:addPart(Salamander(r[1], r[2], self)) end
 end
 
 -- the snowdrift at x, if any

@@ -1,6 +1,6 @@
 # Chopper Down
 
-A side-scrolling arcade shooter for the [Playdate](https://play.date). You're on foot (in the jungle, a snowfield, and on a coral reef); attack helicopters keep coming, each one tougher than the last. Shoot them down, grab the crates they drop, and see how many you can take out.
+A side-scrolling arcade shooter for the [Playdate](https://play.date). You're on foot (in the jungle, a snowfield, on a coral reef and in the dragons' Ember Crags); attack helicopters keep coming, each one tougher than the last. Shoot them down, grab the crates they drop, and see how many you can take out.
 
 ## Controls
 
@@ -19,10 +19,11 @@ The system menu has **sound** (off, music or all; music only by default), **debu
 
 **debug** in the system menu opens a list over the paused game (up/down picks, left/right changes, A toggles or runs, B closes):
 
+- **Restart game** (the first row): a fresh run
 - **Player:** god mode, infinite ammo, give all weapons, refill health
 - **Spawning and waves:** jump to any wave, spawn any helicopter pattern, a scout, the boss, a paratrooper or the jeep, drop any crate, set the crate rate (0.5x-3x; 2x by default), kill all enemies
 - **Display:** FPS counter, collision hitboxes, a stats line (sprites, memory, wave, enemies), force a sky
-- **Time, crank and save:** game speed (0.5x, 1x, 1.7x), freeze enemies, treat the crank as docked, unlock everything, reset save data, restart the run
+- **Time, crank and save:** game speed (0.5x, 1x, 1.7x), freeze enemies, treat the crank as docked, unlock everything, reset save data
 
 - **Crank settings (saved):** the crank experiments below, each switchable, with its tuning values
 
@@ -63,7 +64,8 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 | Weapons | Guns and shots | `new` (new art for every gun but the harpoon, drawn in front of the player: a white rim, recoil, muzzle flashes, spent cases and back-blast; tracer bullets; a rocket with a flickering exhaust flame and puffs of smoke; a tumbling grenade that flashes as its fuse runs down; a fat a-bomb with box fins that wobbles as it falls; a rail beam with a coil spiralling round it and lightning crackling along it), `classic` |
 | Harpoon | Harpoon gun and rope | `new` (a chunkier gun with a line reel; a twisted line that droops as it pays out and pulls taut when it hooks, shuddering while a hooked helicopter pulls), `classic` |
 | | Harpoon aimer | `lock-on` (dots that stop at the first thing the harpoon would hit, with a lock-on box round it; put away while reloading), `dashes` (the old aim line) |
-| Creatures' band | Band song | `by wave` (taking turns), `hava nagila`, `sumer`, `hidden past`, `agincourt` |
+| Creatures' band | A band for each map | `on` (Ember Crags has the dragons, the other maps the legends; each band's count is saved on its own), `off` (the legends everywhere) |
+| | Band song | `by wave` (taking turns), `hava nagila`, `sumer`, `hidden past`, `agincourt` |
 | | by wave: switch every | 2 waves (1, 2, 3 or 5) |
 | | Time between creatures | 5 s (2, 5, 10, 20 or 40): once one's in the cave, the next sets off this long after |
 | | Creatures walk and climb | 2x (1x, 1.5x, 2x or 3x the old pace) |
@@ -83,12 +85,13 @@ More saved switches below the crank settings in the debug panel, also in `src/se
     Its tiles are drawn in code (mossy earth, carved stone, ferns, monsteras, banana plants, vines), and the map is a text grid in `src/levels/jungle.lua`. Palm trees stand along it. Behind it are mountains, palms and a waterfall beside the cave mountain; the backdrop scrolls slower on a long level, so the cave stays in view.
   - **Snowfield** (3-4): ice you slide on, snowdrifts that slow you down, and a log bridge over a crevasse.
   - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. Patrol boats (and small speedboats for the scouts) ride the surface instead of helicopters, firing down from the bow and dropping depth charges; they sink when you shoot them. The boss here is a battleship (below).
+  - **Ember Crags** (7-8): the dragons' land. A burnt village, black volcanic rock split by lava pits (fall in and it burns you and bounces you out), a drawbridge over a castle's lava moat, a ruined courtyard with a broken tower to climb, and crags up toward the dragons' mountain. Heat vents puff hot air you can ride up. Ravens sit in the dead trees and take off when you come near; salamanders potter on the rocks. Behind it a volcano smokes, a ruined castle stands on a hill, and bones are piled outside the dragons' cave. Its weather is clear, ash fall or night.
   - Then back to the jungle.
-- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a grapple hook over the peak, climbs the rope hand over hand up to it, and unhooks it at the top; the mountain opens up so you can see inside. Bigfoot comes first: he ties a fixed rope on the left peak and lets it down a crack into the cave, then lights a fire. Everyone after him crosses the ridge to that rope, slides down it and steps off onto their ledge. The next one sets off a few seconds after the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know four songs: Hava Nagila, Sumer is icumen in (a 13th-century round), Kevin MacLeod's Hidden Past and the Agincourt Carol (about 1415). The debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
+- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a grapple hook over the peak, climbs the rope hand over hand up to it, and unhooks it at the top; the mountain opens up so you can see inside. Bigfoot comes first: he ties a fixed rope on the left peak and lets it down a crack into the cave, then lights a fire. Everyone after him crosses the ridge to that rope, slides down it and steps off onto their ledge. The next one sets off a few seconds after the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. Each map can have its own band (debug panel "A band for each map"): in Ember Crags it's the dragons, eleven of every shape and size (an old bearded one leads them in on the pan flute, Big Red plays the bagpipe, and there's a stubby drummer, a fat one on the hurdy-gurdy, a skinny lutenist, a two-headed crumhorn player, a giraffe-necked harpist, a wyvern with a tambourine, a long noodle on the shawm, a sea serpent with a psaltery and a just-hatched baby on the recorder); their cave has a nest of eggs, scorch marks, a hoard of gold, and a knight's sword and helmet. Each member is drawn playing the part you hear. Everywhere else it's the legends above. Each band's count is saved separately. They know four songs: Hava Nagila, Sumer is icumen in (a 13th-century round), Kevin MacLeod's Hidden Past and the Agincourt Carol (about 1415). The debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
 - **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering (they stay over you a while, then swing across to your other side), strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
 - **A boss** shows up every 5 waves: a twin-rotor heavy gunship, armoured all over its hull. Its weak points hang underneath. The chin turret sweeps bursts across you, and two rocket pods fire slow rockets that home in a little; each part flashes before it fires. Wreck all three and the belly hatch blows open: the core is exposed, and the boss comes lower, charges past and drops bombs. Shoot the core to bring it down.
   - **On the reef** the boss is a battleship riding the surface, its big guns above the waves and its weak points below them where you swim: torpedo tubes in the bow (a pair of torpedoes that find your depth), a sonar dome under the bow (it pings, then the big guns fire a salvo that plunges into the water around you) and the screws at the stern (they churn, then it rolls depth charges fused for your depth). Wreck those and the armoured keel plate blows off the magazine; she rams back and forth dumping charges until you hit it and sink her.
-- **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300. On the snowfield he drives a Bv206 tracked carrier (the gunner rides in the roof hatch); on the reef he crawls the sea floor in an NR-1 research sub on its wheels and fires torpedoes. Hijack any of them: riding, your gun hits harder and you take less damage.
+- **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300. On the snowfield he drives a Bv206 tracked carrier (the gunner rides in the roof hatch); on the reef he crawls the sea floor in an NR-1 research sub on its wheels and fires torpedoes; in Ember Crags he rides a half-track and hoses you with a flamethrower when you're close in front of it. Hijack any of them: riding, your gun hits harder and you take less damage.
 - **Scoring:** kills build a combo (up to x5), and getting hit resets it. Bonuses for fast, mid-air, harpoon and crash kills (a falling wreck hitting another helicopter).
 - **Crates:** each downed helicopter drops two (the debug panel's crate rate changes this). They sometimes land far away or on the bridge, vanish after 8 seconds, and helicopters will shoot them.
 - **Wrecks** of downed gunships burn on the ground for a while. Crouch behind them for cover.
@@ -119,6 +122,8 @@ open ChopperDown.pdx   # opens in the Playdate Simulator
 ```
 
 Set `DEBUG = true` in `src/utils.lua` to turn on logging and the FPS counter.
+
+To put it on a Playdate plugged in over USB (unlocked), run `tools/install.sh`: it builds, copies the game over, and launches it. Every install resets every map's band to 0 (the high score and settings are kept).
 
 ## Tests
 

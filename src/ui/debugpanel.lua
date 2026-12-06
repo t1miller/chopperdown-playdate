@@ -12,7 +12,7 @@ local VISIBLE_ROWS <const> = 13
 local VALUE_X <const> = 230
 
 local SPAWNS <const> = {"hover", "strafe", "bomber", "sniper", "scout", "boss", "paratrooper", "jeep"}
-local SKIES <const> = {"auto", "clear", "rain", "snow", "night"}
+local SKIES <const> = {"auto", "clear", "rain", "snow", "ash", "night"}
 local SPEEDS <const> = {"0.5x", "1x", "1.7x"}
 local CRANK <const> = {"real", "docked"}
 
@@ -39,10 +39,11 @@ class("DebugPanel").extends()
 function DebugPanel:init()
     DebugPanel.super.init(self)
     self.open = false
-    self.selected = 2
+    self.selected = 1
     self.top = 1
     self.message = ""
     self.rows = {
+        {label = "Restart game", action = function() Debug.game:newGame() end, close = true},
         {section = "PLAYER"},
         {label = "God mode", toggle = "godMode"},
         {label = "Infinite ammo", toggle = "infiniteAmmo"},
@@ -70,7 +71,6 @@ function DebugPanel:init()
         {label = "Crank", choices = CRANK, index = 1, onChange = function(v) Debug.crankDocked = v == "docked" end},
         {label = "Unlock everything", action = Debug.unlockAll, done = "everything unlocked"},
         {label = "Reset save data", action = Debug.resetSave, confirm = true, done = "save data reset"},
-        {label = "Restart run", action = function() Debug.game:newGame() end, close = true},
     }
     for _, def in ipairs(Settings.DEFS) do
         self.rows[#self.rows + 1] = def.section and {section = def.section} or {label = def.label, setting = def}
@@ -127,7 +127,7 @@ function DebugPanel:move(d)
     self.confirming = nil
     if i < self.top then self.top = i end
     if i >= self.top + VISIBLE_ROWS then self.top = i - VISIBLE_ROWS + 1 end
-    if i == 2 then self.top = 1 end   -- show the first section header at the top
+    if i <= 3 then self.top = 1 end   -- keep Restart game and the first header in view
 end
 
 function DebugPanel:change(d)

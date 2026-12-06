@@ -16,7 +16,7 @@ local PARALLAX <const> = 0.35  -- moves at about a third of the camera's speed
 -- The creatures' cave: where it sits in every background (x across the
 -- background image, on screen at all camera positions) and its floor.
 local CAVE_X <const> = 320
-local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150}   -- (above most of the foreground)
+local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150, embers = 150}   -- (above most of the foreground)
 
 -- a seeded generator so a background looks the same every time
 -- (Rng: 32-bit safe, unlike a multiply-based one on the Playdate)
@@ -126,7 +126,7 @@ end
 local CAVE_OUTLINE <const> = {{-81, 0}, {-75, -30}, {-45, -60}, {-18, -88}, {6, -76}, {26, -84}, {55, -52},
     {85, -26}, {89, 0}}
 local CAVE_HOOKS <const> = {4, 6}   -- the peaks a rope is thrown over, coming from the left and from the right
-local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35}
+local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35, embers = 0.5}
 -- boulders on the reef's sea mount (x, y, r), where the others have crags
 local BOULDERS <const> = {{-44, -18, 16}, {-8, -30, 20}, {30, -22, 18}, {14, -58, 11}, {-30, -52, 12}, {58, -10, 14}}
 
@@ -360,7 +360,161 @@ local function reefImage()
     return img
 end
 
-local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage}
+-- ---------------------------------------------------------------- embers
+
+-- The volcano, smoking, lava running down its side, centred on x
+local function volcano(x, baseY, h, halfW)
+    local rimW = halfW // 4
+    local cone = playdate.geometry.polygon.new(x - halfW, baseY, x - rimW, baseY - h, x - rimW // 3, baseY - h + 4,
+        x + rimW // 3, baseY - h + 4, x + rimW, baseY - h, x + halfW, baseY)
+    cone:close()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillPolygon(cone)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.4, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillPolygon(cone)
+    ditherBlack(0.55, gfx.image.kDitherTypeBayer8x8)   -- the shady side
+    gfx.fillTriangle(x + rimW, baseY - h, x + halfW, baseY, x + 6, baseY)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawPolygon(cone)
+    -- lava streaming from the crater: white rivulets, outlined
+    for _, s in ipairs({{-4, -30, 0.55}, {3, 20, 0.8}, {-1, -8, 0.95}}) do
+        local x1, y1 = x + s[1], baseY - h + 3
+        local x2, y2 = x + s[2], baseY - h + floor(h * s[3])
+        gfx.setColor(gfx.kColorBlack)
+        gfx.setLineWidth(4)
+        gfx.drawLine(x1, y1, x2, y2)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.setLineWidth(2)
+        gfx.drawLine(x1, y1, x2, y2)
+        gfx.setLineWidth(1)
+    end
+    -- the plume: puffs piling up and drifting right
+    for i = 0, 6 do
+        local px, py, pr = x + i * 9 - 4, baseY - h - 8 - i * 9, 7 + i * 2
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillCircleAtPoint(px, py, pr)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(0.5 - i * 0.05, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillCircleAtPoint(px, py, pr)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawArc(px, py, pr, 260, 100)
+    end
+end
+
+-- the ruined castle on its hill: a broken keep and a tower
+local function castle(x, baseY)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillEllipseInRect(x - 50, baseY - 22, 110, 44)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.35, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillEllipseInRect(x - 50, baseY - 22, 110, 44)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawArc(x + 5, baseY, 55, 290, 70)
+    local function block(bx, by, w, h)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillRect(bx, by, w, h)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(0.18, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(bx, by, w, h)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawRect(bx, by, w, h)
+    end
+    -- the tower, crenellated, a slit of a window
+    block(x + 10, baseY - 74, 18, 60)
+    for i = 0, 2 do block(x + 9 + i * 7, baseY - 79, 5, 6) end
+    gfx.fillRect(x + 17, baseY - 60, 3, 8)
+    -- the keep, its top broken off in a jagged line
+    local keep = playdate.geometry.polygon.new(x - 26, baseY - 14, x - 26, baseY - 44, x - 18, baseY - 50,
+        x - 12, baseY - 40, x - 6, baseY - 47, x + 2, baseY - 36, x + 10, baseY - 38, x + 10, baseY - 14)
+    keep:close()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillPolygon(keep)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.25, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillPolygon(keep)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawPolygon(keep)
+    gfx.fillRect(x - 18, baseY - 32, 4, 7)
+    gfx.fillRect(x - 6, baseY - 30, 4, 7)
+end
+
+-- bones and a skull, piled on a mound of scorched earth outside the
+-- dragons' cave: (x, floorY) is the middle of the mound's foot
+local function bonePile(x, floorY)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.7, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillEllipseInRect(x - 22, floorY - 8, 44, 16)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawArc(x, floorY, 22, 290, 70)
+    local function bone(x1, y1, x2, y2)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.setLineWidth(5)
+        gfx.drawLine(x1, y1, x2, y2)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.setLineWidth(3)
+        gfx.drawLine(x1, y1, x2, y2)
+        gfx.setLineWidth(1)
+        for _, e in ipairs({{x1, y1}, {x2, y2}}) do
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillCircleAtPoint(e[1], e[2], 3)
+            gfx.setColor(gfx.kColorBlack)
+            gfx.drawCircleAtPoint(e[1], e[2], 3)
+        end
+    end
+    bone(x - 18, floorY - 4, x + 4, floorY - 12)
+    bone(x - 4, floorY - 3, x + 18, floorY - 7)
+    -- a ribcage
+    for i = 0, 2 do
+        gfx.setColor(gfx.kColorWhite)
+        gfx.setLineWidth(3)
+        gfx.drawArc(x + 8, floorY - 6, 8 - i * 2, 270, 90)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.setLineWidth(1)
+        gfx.drawArc(x + 8, floorY - 6, 9 - i * 2, 270, 90)
+    end
+    -- the skull, on top
+    local sx, sy = x - 12, floorY - 24
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillEllipseInRect(sx, sy, 16, 13)
+    gfx.fillRect(sx + 3, sy + 10, 10, 5)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawEllipseInRect(sx, sy, 16, 13)
+    gfx.drawRect(sx + 3, sy + 10, 10, 5)
+    gfx.fillEllipseInRect(sx + 3, sy + 4, 4, 4)       -- eye sockets
+    gfx.fillEllipseInRect(sx + 9, sy + 4, 4, 4)
+    gfx.drawLine(sx + 7, sy + 10, sx + 8, sy + 9)      -- nose
+    for tx = sx + 5, sx + 11, 2 do gfx.drawLine(tx, sy + 11, tx, sy + 14) end   -- teeth
+end
+
+-- jagged black rocks along the foot of the background
+local function crags(r, baseY, shade)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(shade, gfx.image.kDitherTypeBayer8x8)
+    local x = 0
+    while x < WIDTH do
+        local h, w = r(8, 20), r(8, 18)
+        gfx.fillTriangle(x - w // 2, baseY, x + w // 2, baseY, x + r(-3, 3), baseY - h)
+        x += r(6, 14)
+    end
+    gfx.fillRect(0, baseY, WIDTH, DISPLAY_HEIGHT - baseY)
+end
+
+local function embersImage()
+    local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorWhite)
+    local r = seeded(31)
+    gfx.pushContext(img)
+        ridge(r, 176, 60, 100, 0.12)     -- jagged peaks, far off
+        volcano(110, 178, 120, 95)
+        castle(520, 178)
+        caveMountain("embers", CAVE_FLOOR.embers)
+        bonePile(CAVE_X - 114, CAVE_FLOOR.embers + 8)
+        crags(r, 198, 0.6)
+    gfx.popContext()
+    return img
+end
+
+local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage, embers = embersImage}
 local cache = {}
 
 -- How far the background has scrolled, and where the cave is: creatures

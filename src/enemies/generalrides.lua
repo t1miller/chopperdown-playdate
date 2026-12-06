@@ -299,3 +299,163 @@ end
 function Torpedo:destroy()
     self:remove()
 end
+
+-- ---------------------------------------------------------- half-track
+
+GeneralRides.HT_W, GeneralRides.HT_H = 80, 36
+GeneralRides.HT_CIGAR = {x = 49, y = 7}
+
+-- an armoured half-track, wheels in front and tracks behind, the general
+-- stood up in the open back at a flamethrower
+function GeneralRides.halftrack(frame, empty)
+    local img = gfx.image.new(GeneralRides.HT_W, GeneralRides.HT_H, gfx.kColorClear)
+    local black, white = gfx.kColorBlack, gfx.kColorWhite
+    gfx.pushContext(img)
+        -- the general, up in the back (behind the armour)
+        if not empty then generalHead(38, 9) end
+        -- the flamethrower on its post, the nozzle forward over the cab
+        gfx.setColor(black)
+        gfx.fillRect(42, 12, 4, 8)
+        gfx.setLineWidth(3)
+        gfx.drawLine(42, 14, 74, 10)
+        gfx.setLineWidth(1)
+        gfx.fillRect(73, 8, 5, 5)
+        gfx.setColor(white)
+        gfx.drawPixel(76, 10)                            -- the pilot light
+        -- the armoured body: the open back, sloping armour over the engine
+        ditherBlack(0.55, gfx.image.kDitherTypeBayer4x4)
+        gfx.fillPolygon(4, 14, 48, 14, 52, 17, 64, 17, 78, 21, 78, 27, 4, 27)
+        gfx.setColor(black)
+        gfx.drawPolygon(4, 14, 48, 14, 52, 17, 64, 17, 78, 21, 78, 27, 4, 27)
+        gfx.drawLine(48, 14, 48, 27)                     -- the back's front wall
+        gfx.setColor(white)
+        gfx.fillRect(54, 18, 8, 3)                       -- the driver's slit
+        gfx.setColor(black)
+        gfx.drawRect(53, 17, 10, 5)
+        for x = 8, 44, 6 do gfx.drawPixel(x, 17) end     -- rivets
+        gfx.setColor(white)
+        gfx.fillRect(18, 20, 5, 1)                       -- a white star
+        gfx.fillRect(19, 21, 3, 1)
+        gfx.drawPixel(20, 19)
+        -- the tracks at the back
+        gfx.setColor(black)
+        gfx.fillRoundRect(2, 26, 44, 10, 4)
+        for wx = 8, 40, 8 do
+            gfx.setColor(white)
+            gfx.fillCircleAtPoint(wx, 31, 3)
+            gfx.setColor(black)
+            gfx.drawPixel(wx, 31)
+        end
+        gfx.setColor(white)
+        for px = 5 + (frame - 1) * 3, 43, 6 do
+            gfx.drawPixel(px, 27)
+            gfx.drawPixel(px - 3, 34)
+        end
+        -- the front wheel, spokes turning
+        gfx.setColor(black)
+        gfx.fillCircleAtPoint(66, 30, 6)
+        gfx.setColor(white)
+        gfx.fillCircleAtPoint(66, 30, 3)
+        gfx.setColor(black)
+        if frame == 1 then gfx.drawLine(64, 30, 68, 30) else gfx.drawLine(66, 28, 66, 32) end
+        if empty then
+            ditherBlack(0.8)
+            gfx.fillRect(10, 20, 60, 5)                  -- scorch marks
+            gfx.setColor(black)
+            gfx.drawLine(55, 18, 61, 21)                 -- the slit's cracked
+        end
+    gfx.popContext()
+    return edged(img, GeneralRides.HT_W, GeneralRides.HT_H)
+end
+
+-- ---------------------------------------------------------- flamethrower
+
+local FLAME_DAMAGE <const> = 8          -- a burst that catches you
+local FLAME_SPEED <const> = 4.2
+local FLAME_LIFE <const> = 22           -- frames a puff flies
+local FLAME_PUFFS <const> = 9           -- puffs in a burst
+local FLAME_EVERY <const> = 3           -- frames between them
+
+-- one puff of flame, growing and flickering as it flies
+class("FlamePuff").extends(gfx.sprite)
+
+function FlamePuff:init(x, y, dir, burst)
+    FlamePuff.super.init(self)
+    self.dir, self.burst, self.t = dir, burst, 0
+    self.vy = (rand() - 0.6) * 0.6
+    self.clearsOnLevelChange = true
+    self:setSize(22, 22)
+    self:setCollideRect(5, 5, 12, 12)
+    self:setZIndex(Z.PROJECTILE)
+    self:moveTo(x, y)
+    self:add()
+end
+
+function FlamePuff:update()
+    local scale = enemyTimeScale()
+    if scale == 0 then return end
+    self.t += scale
+    if self.t >= FLAME_LIFE then self:remove() return end
+    self:moveTo(self.x + self.dir * FLAME_SPEED * scale, self.y + (self.vy - 0.15) * scale)
+    self:markDirty()
+    for _, s in ipairs(self:overlappingSprites()) do
+        if s.tag == "player" and not self.burst.hit then
+            self.burst.hit = true   -- once a burst: you get singed, not roasted
+            local player = s --[[@as Player]]
+            player:hit({ammo = {damage = FLAME_DAMAGE}})
+        elseif s.tag == "wall" then
+            self:remove()
+            return
+        end
+    end
+end
+
+function FlamePuff:draw()
+    local r = 3 + self.t / FLAME_LIFE * 7
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillCircleAtPoint(11, 11, r)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.2 + self.t / FLAME_LIFE * 0.5, gfx.image.kDitherTypeBayer4x4)
+    gfx.fillCircleAtPoint(11, 11, r)
+    gfx.setColor(gfx.kColorBlack)
+    if math.floor(self.t) % 2 == 0 then gfx.drawCircleAtPoint(11, 11, r) end
+end
+
+function FlamePuff:destroy()
+    self:remove()
+end
+
+-- A burst from the flamethrower at (x, y), going dir: a stream of puffs.
+class("FlameBurst").extends(gfx.sprite)
+
+function FlameBurst:init(x, y, dir, source)
+    FlameBurst.super.init(self)
+    self.dir, self.source, self.t, self.sent = dir, source, 0, 0
+    self.hit = false
+    self.clearsOnLevelChange = true
+    self:setSize(1, 1)
+    self:setVisible(false)
+    self:moveTo(x, y)
+    self:add()
+    Sfx.gun("launcher")
+end
+
+function FlameBurst:update()
+    local scale = enemyTimeScale()
+    if scale == 0 then return end
+    self.t += scale
+    -- the nozzle moves with the half-track
+    local nx, ny = self.x, self.y
+    if self.source and self.source.nozzle then nx, ny = self.source:nozzle() end
+    while self.sent < FLAME_PUFFS and self.t >= self.sent * FLAME_EVERY do
+        self.sent += 1
+        FlamePuff(nx, ny, self.dir, self)
+    end
+    if self.sent >= FLAME_PUFFS then self:remove() end
+end
+
+function FlameBurst:destroy()
+    self:remove()
+end
+
+GeneralRides.FLAME_RANGE = FLAME_SPEED * FLAME_LIFE + 20

@@ -264,7 +264,12 @@ SimTest.add("band: eleven creatures, each with its own instrument and part", fun
     n = 0
     for _ in pairs(instruments) do n += 1 end
     SimTest.expectEq(n, 11, "eleven instruments")
-    SimTest.expectEq(#Creatures.NAMES, 11, "a drawing for each")
+    local drawn = {}
+    for _, name in ipairs(Creatures.NAMES) do drawn[name] = true end
+    for key, band in pairs(Bands.LIST) do
+        SimTest.expectEq(#band.members, 11, key .. ": eleven members")
+        for _, name in ipairs(band.members) do SimTest.expect(drawn[name], key .. ": a drawing for " .. name) end
+    end
 
     -- every creature in every pose, zoomed, for a visual check
     if SimTest.outDir and playdate.simulator then

@@ -136,7 +136,7 @@ local TORPEDO_RANGE <const> = 260
 --   w, h, bodyTop: image size and the hitbox's height (from the ground)
 --   gunnerBack, gunnerUp: where the gunner stands, from the ground point
 --     (gunner = false: none)
---   weapon: "grenade" (lobbed by the general) or "torpedo"
+--   weapon: "grenade" (lobbed by the general), "torpedo" or "flame"
 --   seat: the player's feet when riding the wreck, from the ground point
 local GR <const> = GeneralRides
 local MODELS <const> = {
@@ -153,6 +153,14 @@ local MODELS <const> = {
         speed = 2.9, chargeSpeed = 6.5, gravity = GRAVITY, weapon = "grenade",
         shouts = {"CHAAARGE!", "FULL TRACKS AHEAD!", "HA HA HA!", "NO MERCY!", "MUSH! MUSH!", "FIRE IN THE HOLE!"},
         charge = "CHAAARGE!", seat = {x = -19, y = -14},
+    },
+    halftrack = {
+        w = GR.HT_W, h = GR.HT_H, bodyTop = 14,
+        images = {GR.halftrack(1), GR.halftrack(2)}, empty = {GR.halftrack(1, true), GR.halftrack(2, true)},
+        cigar = GR.HT_CIGAR, gunnerBack = 26, gunnerUp = 14,
+        speed = 2.7, chargeSpeed = 6, gravity = GRAVITY, weapon = "flame",
+        shouts = {"BURN IT ALL!", "LIGHT 'EM UP!", "HA HA HA!", "NO MERCY!", "TOO HOT FOR YOU?", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = -12, y = -14},
     },
     nr1 = {
         w = GR.SUB_W, h = GR.SUB_H, bodyTop = 21,
@@ -419,6 +427,25 @@ function Jeep:fireTorpedo(tx, ty)
     Torpedo(self.x + dir * (self.model.w / 2 - 4), self.y - 12, dir)
 end
 
+-- the half-track's nozzle, where its flames come out
+function Jeep:nozzle()
+    local dir = self.facingLeft and -1 or 1
+    return self.x + dir * (self.model.w / 2 - 2), self.y - self.model.h + 10
+end
+
+-- the half-track hoses the player with flame when they're close ahead
+function Jeep:fireFlame(tx, ty)
+    local dir = self.facingLeft and -1 or 1
+    local ahead = dir * (tx - self.x)
+    if ahead < 20 or ahead > GR.FLAME_RANGE or abs(ty - self.y) > 50 then
+        self.grenadeLeft = 15   -- not lined up: look again shortly
+        return
+    end
+    self.grenadeLeft = rand(GRENADE_MIN, GRENADE_MAX)
+    local nx, ny = self:nozzle()
+    FlameBurst(nx, ny, dir, self)
+end
+
 -- the general lobs a grenade that lands on the player (or fires a torpedo)
 function Jeep:updateGrenades(scale)
     self.grenadeLeft -= scale
@@ -426,6 +453,9 @@ function Jeep:updateGrenades(scale)
     if self.grenadeLeft > 0 or not tx or not self.onGround then return end
     if self.model.weapon == "torpedo" then
         self:fireTorpedo(tx, ty)
+        return
+    elseif self.model.weapon == "flame" then
+        self:fireFlame(tx, ty)
         return
     end
     local dx = tx - self.x

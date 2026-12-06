@@ -88,8 +88,10 @@ local FLAKES <const> = 40
 -- big soft flakes drifting down, swaying
 class("SnowOverlay").extends(gfx.sprite)
 
-function SnowOverlay:init()
+-- ash: grey flecks and specks falling slower, for Ember Crags
+function SnowOverlay:init(ash)
     SnowOverlay.super.init(self)
+    self.ash = ash
     self.flakes = {}
     for i = 1, FLAKES do
         self.flakes[i] = {x = rand(0, DISPLAY_WIDTH), y = rand(-10, DISPLAY_HEIGHT), speed = 0.6 + rand() * 1.0,
@@ -107,7 +109,7 @@ end
 function SnowOverlay:update()
     self.frame += 1
     for _, f in ipairs(self.flakes) do
-        f.y += f.speed
+        f.y += self.ash and f.speed * 0.6 or f.speed
         f.x += math.sin(self.frame / 25 + f.phase) * 0.5 - 0.15
         if f.y > self.height then f.y, f.x = rand(-10, 0), rand(0, DISPLAY_WIDTH + 30) end
         if f.x < -4 then f.x = DISPLAY_WIDTH end
@@ -122,7 +124,10 @@ function SnowOverlay:draw()
     gfx.setColor(gfx.kColorXOR)
     for _, f in ipairs(self.flakes) do
         local x, y = floor(f.x), floor(f.y)
-        if f.size == 2 then
+        if self.ash then
+            gfx.fillRect(x, y, f.size, 1)              -- a fleck of ash, tumbling
+            if f.size == 2 then gfx.fillRect(x + 1 - (floor(f.y / 9) % 2) * 2, y + 1, 1, 1) end
+        elseif f.size == 2 then
             gfx.fillRect(x - 2, y, 5, 1)
             gfx.fillRect(x, y - 2, 1, 2)
             gfx.fillRect(x, y + 1, 1, 2)
@@ -248,6 +253,8 @@ function Sky:set(kind)
         self.overlay = RainOverlay()
     elseif kind == "snow" then
         self.overlay = SnowOverlay()
+    elseif kind == "ash" then
+        self.overlay = SnowOverlay(true)
     elseif kind == "night" then
         self.overlay = NightOverlay()
     end

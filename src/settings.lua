@@ -76,6 +76,8 @@ Settings.DEFS = {
     {key = "harpoonAim", label = "Harpoon aimer", choices = {"lock-on", "dashes"}, default = "lock-on"},
 
     {section = "CREATURES' BAND (saved)"},
+    -- each map's own band and cave (map/bands); off: the legends everywhere
+    {key = "bandPerMap", label = "A band for each map", choices = {"on", "off"}, default = "on"},
     {key = "bandSong", label = "Band song", choices = {"by wave", "hava nagila", "sumer", "hidden past", "agincourt"}, default = "by wave"},
     {key = "songWaves", label = "  by wave: switch every", choices = {1, 2, 3, 5}, default = 2, unit = " waves"},
     {key = "bandGap", label = "Time between creatures", choices = {2, 5, 10, 20, 40}, default = 5, unit = " s"},
