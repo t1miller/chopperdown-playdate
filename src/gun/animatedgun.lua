@@ -36,7 +36,8 @@ local GATLING_SPREAD <const> = 3       -- degrees of jitter
 -- Gatling (Settings "gatling", guns with gatling = true): with the crank
 -- out the crank spins the barrels; each Settings.gatlingDegreesPerShot of
 -- turning fires a round. Spinning faster than gatlingOverheat heats it up
--- until it jams. The reload bar shows the heat.
+-- until it jams. The reload bar shows the heat. With the crank still, B
+-- fires it as usual.
 class("AnimatedGun").extends(AnimatedSprite)
 
 function AnimatedGun:init(gun)
@@ -130,6 +131,12 @@ function AnimatedGun:updateGatling()
         Effects.smoke(self:muzzle())   -- running hot
     end
 
+    -- the crank still: B fires it as usual (so leaving the crank out never
+    -- leaves you with a dead gun)
+    if turned == 0 and self.spinShots < 1 then
+        if self.triggerHeld and self:canFire() then self:fire() end
+        return
+    end
     if Settings.get("gatling") == "crank+B" and not self.triggerHeld then
         self.spinShots = 0
         return

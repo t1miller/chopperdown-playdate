@@ -34,7 +34,7 @@ Prototypes for new crank mechanics, switched and tuned under **CRANK SETTINGS** 
 
 | Setting | What the crank does | Tuning |
 | --- | --- | --- |
-| Gatling machine gun | Turning fires the machine gun: one round per N degrees, so crank speed is fire rate. Spin too fast for too long and it jams; the reload bar shows the heat. `crank+B` also needs B held. | degrees per shot, overheat speed |
+| Gatling machine gun | Turning fires the machine gun: one round per N degrees, so crank speed is fire rate. Spin too fast for too long and it jams; the reload bar shows the heat. With the crank still, B fires as usual. `crank+B`: cranking only fires while B is held. | degrees per shot, overheat speed |
 | Steer rockets | Rockets in flight turn toward where the crank points. `all` steers grenades and a-bombs too. | turn rate |
 | Harpoon tug-of-war | A harpooned helicopter stays up and fights. Crank forward to reel it in between pulls; during a pull ("IT'S PULLING!", LINE meter), let line out by cranking back, or reeling snaps the line and it escapes. | helicopter strength |
 | Dig in | Hold ↓ and crank backward to sink into a foxhole (default 8 px, about half your width). You take less damage and a smaller target; moving or jumping climbs out. | depth, damage taken |

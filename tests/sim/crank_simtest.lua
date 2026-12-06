@@ -63,7 +63,7 @@ end)
 
 -- ------------------------------------------------------------------ gatling
 
-SimTest.add("crank gatling: cranking fires the machine gun, stopping stops it", function()
+SimTest.add("crank gatling: cranking fires the machine gun, stopping stops it; B still works", function()
     local game = setup()
     H.pinHelicopter(game)
     local shots = countShots(game)
@@ -79,7 +79,7 @@ SimTest.add("crank gatling: cranking fires the machine gun, stopping stops it", 
     SimTest.hold(H.B)
     SimTest.waitFrames(20)
     SimTest.release(H.B)
-    SimTest.expectEq(shots.n, n, "B doesn't fire it while the crank is out (crank mode)")
+    SimTest.expect(shots.n > n, "with the crank still, B fires it as usual")
 end)
 
 SimTest.add("crank gatling: spinning too fast jams it", function()
