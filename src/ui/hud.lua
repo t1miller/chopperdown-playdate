@@ -39,7 +39,10 @@ function Hud:init()
     self.values = {}
     self:setIgnoresDrawOffset(true)
     self:setCenter(0, 0)
-    self:setSize(WIDTH, HEIGHT)
+    -- drawn into this when something changes, not each time the screen
+    -- behind it redraws (every frame while the camera scrolls or shakes)
+    self.image = gfx.image.new(WIDTH, HEIGHT, gfx.kColorClear)
+    self:setImage(self.image)
     self:setZIndex(Z.HUD)
     self:moveTo(0, DISPLAY_HEIGHT - HEIGHT)
     self:add()
@@ -71,6 +74,10 @@ function Hud:show(s)
         self.gunImage = Assets.image(new.gunImage)
     end
     self.values = new
+    self.image:clear(gfx.kColorClear)
+    gfx.pushContext(self.image)
+        self:render()
+    gfx.popContext()
     self:markDirty()
 end
 
@@ -81,7 +88,7 @@ local function drawHeart(x, y)
     gfx.fillTriangle(x, y + 3, x + 8, y + 3, x + 4, y + 7)
 end
 
-function Hud:draw()
+function Hud:render()
     local v = self.values
     if v.health == nil then return end   -- nothing shown yet
     gfx.pushContext()

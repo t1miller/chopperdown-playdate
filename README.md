@@ -58,6 +58,7 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 | Helicopters | Hover time | 3x (1x is the old 2 s, shorter every kill; 2x, 3x or 4x as long) |
 | | then | `swing over` (cross to the other side of you, still on screen and shooting, and hover again), `fly off` (the old swoop off screen and back) |
 | Moves | Duck in the air | `on` (hold ↓ mid-air to tuck up and dodge; you still steer), `fast fall` (also drops you fast), `off` |
+| Weapons | Guns and shots | `new` (new art for every gun but the harpoon, drawn in front of the player: a white rim, recoil, muzzle flashes, spent cases and back-blast; tracer bullets; a rocket with a flickering exhaust flame and puffs of smoke; a tumbling grenade that flashes as its fuse runs down; a fat a-bomb with box fins that wobbles as it falls; a rail beam with a coil spiralling round it and lightning crackling along it), `classic` |
 | Harpoon | Harpoon gun and rope | `new` (a chunkier gun with a line reel; a twisted line that droops as it pays out and pulls taut when it hooks, shuddering while a hooked helicopter pulls), `classic` |
 | | Harpoon aimer | `lock-on` (dots that stop at the first thing the harpoon would hit, with a lock-on box round it; put away while reloading), `dashes` (the old aim line) |
 | Creatures' band | Band song | `by wave` (taking turns), `hava nagila`, `sumer`, `hidden past`, `agincourt` |
@@ -83,7 +84,7 @@ More saved switches below the crank settings in the debug panel, also in `src/se
   - Then back to the jungle.
 - **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a grapple hook over the peak, climbs the rope hand over hand up to it, and unhooks it at the top; the mountain opens up so you can see inside. Bigfoot comes first: he ties a fixed rope on the left peak and lets it down a crack into the cave, then lights a fire. Everyone after him crosses the ridge to that rope, slides down it and steps off onto their ledge. The next one sets off a few seconds after the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know four songs: Hava Nagila, Sumer is icumen in (a 13th-century round), Kevin MacLeod's Hidden Past and the Agincourt Carol (about 1415). The debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
 - **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering (they stay over you a while, then swing across to your other side), strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
-- **A boss** shows up every 5 waves. Destroy both gun pods to expose the rotor.
+- **A boss** shows up every 5 waves: a twin-rotor heavy gunship, armoured all over its hull. Its weak points hang underneath. The chin turret sweeps bursts across you, and two rocket pods fire slow rockets that home in a little; each part flashes before it fires. Wreck all three and the belly hatch blows open: the core is exposed, and the boss comes lower, charges past and drops bombs. Shoot the core to bring it down.
 - **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300.
 - **Scoring:** kills build a combo (up to x5), and getting hit resets it. Bonuses for fast, mid-air, harpoon and crash kills (a falling wreck hitting another helicopter).
 - **Crates:** each downed helicopter drops two (the debug panel's crate rate changes this). They sometimes land far away or on the bridge, vanish after 8 seconds, and helicopters will shoot them.
@@ -153,10 +154,10 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/helicopter/` | Helicopter kinds, attack patterns, bombs, crash, explosion, wrecks, pilot |
 | `src/enemies/` | Paratroopers and the boss |
 | `src/gun/` | Player gun and the helicopter's minigun |
-| `src/ammo/` | Bullets, projectiles, the harpoon and its tug-of-war |
+| `src/ammo/` | Bullets, projectiles and their trails, the rail beam, the harpoon and its tug-of-war |
 | `src/map/` | Tilemap, crates, toucans, the air-raid siren |
 | `src/ui/` | HUD strip and the game-over/loadout screen |
-| `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun |
+| `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun (`harpoon_art.py`), the new guns and their shots (`weapon_art.py`) |
 
 ## Credits
 

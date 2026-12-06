@@ -1,7 +1,7 @@
 import 'effects'
 
 local gfx <const> = playdate.graphics
-local floor <const>, rand <const> = math.floor, math.random
+local rand <const> = math.random
 
 local LIFETIME_FRAMES <const> = 50
 local GRAVITY <const> = 0.45
@@ -13,6 +13,28 @@ local SHEETS <const> = {
     left = Assets.imagetable("images/helicopter-explosion-left"),
     right = Assets.imagetable("images/helicopter-explosion-right"),
 }
+local CHUNK <const> = 3   -- the sheet's tiles go in chunks this many across (fewer sprites)
+
+-- the sheet's tiles joined into chunks, CHUNK tiles across: {image, x, y}
+local chunkCache = {}
+local function chunks(sheet)
+    if chunkCache[sheet] then return chunkCache[sheet] end
+    local columns, rows = sheet:getSize()
+    local tileW, tileH = sheet[1]:getSize()
+    local out = {}
+    for row = 0, rows - 1 do
+        for col = 0, columns - 1, CHUNK do
+            local n = math.min(CHUNK, columns - col)
+            local img = gfx.image.new(tileW * n, tileH, gfx.kColorClear)
+            gfx.pushContext(img)
+                for k = 0, n - 1 do sheet[row * columns + col + k + 1]:draw(k * tileW, 0) end
+            gfx.popContext()
+            out[#out + 1] = {img, col * tileW, row * tileH}
+        end
+    end
+    chunkCache[sheet] = out
+    return out
+end
 
 -- The helicopter blowing apart: a fireball and shake, follow-up blasts,
 -- and the hull broken into tiles that are thrown up and out, then fall.
@@ -29,16 +51,16 @@ function Explosion:init(x, y, facingLeft)
     local centerX, centerY = self.width_ / 2, self.height_ / 2
 
     self.pieces = {}
-    for i = 1, #sheet do
-        local offsetX = ((i - 1) % columns) * tileW
-        local offsetY = floor((i - 1) / columns) * tileH
-        local piece = gfx.sprite.new(sheet[i]) --[[@as DebrisPiece]]
+    for i, chunk in ipairs(chunks(sheet)) do
+        local offsetX, offsetY = chunk[2], chunk[3]
+        local w = chunk[1]:getSize()
+        local piece = gfx.sprite.new(chunk[1]) --[[@as DebrisPiece]]
         piece:setCenter(0, 0)
         piece:setZIndex(Z.EXPLOSION)
         piece:moveTo(x + offsetX, y + offsetY)
         piece:add()
         -- thrown away from the middle and upward, harder near the center
-        local fromCenter = (offsetX + tileW / 2 - centerX) / centerX   -- -1 .. 1
+        local fromCenter = (offsetX + w / 2 - centerX) / centerX   -- -1 .. 1
         piece.vx = fromCenter * rand(2, 5) + (rand() - 0.5) * 2
         piece.vy = -rand(2, 7) + (offsetY - centerY) / centerY * 2
         self.pieces[i] = piece

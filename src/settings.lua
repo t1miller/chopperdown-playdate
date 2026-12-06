@@ -60,6 +60,11 @@ Settings.DEFS = {
     {section = "MOVES (saved)"},
     {key = "airDuck", label = "Duck in the air (down)", choices = {"off", "on", "fast fall"}, default = "on"},
 
+    {section = "WEAPONS (saved)"},
+    -- new art for every gun but the harpoon, its shots and how they fly
+    -- (tools/weapon_art.py); classic is the old art
+    {key = "weaponLook", label = "Guns and shots", choices = {"new", "classic"}, default = "new"},
+
     {section = "HARPOON (saved)"},
     {key = "harpoonLook", label = "Harpoon gun and rope", choices = {"new", "classic"}, default = "new"},
     {key = "harpoonAim", label = "Harpoon aimer", choices = {"lock-on", "dashes"}, default = "lock-on"},

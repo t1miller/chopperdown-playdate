@@ -19,11 +19,11 @@ SimTest.add("rail: hits instantly and leaves a fading flash, not a flying beam",
     H.equip(game, "RAIL")
     SimTest.tap(H.B)
     SimTest.expect(heli.health < 100, "hit on the same frame it fired")
-    SimTest.expectEq(H.countClass(RailFlash), 1, "beam flash")
+    SimTest.expectEq(H.countClass(RailFlash) + H.countClass(RailBeam), 1, "beam flash (classic or new look)")
     SimTest.expectEq(H.countClass(Projectile), 0, "no long beam image flying across the screen")
     SimTest.screenshot("100_rail_flash")
-    SimTest.waitFrames(8)
-    SimTest.expectEq(H.countClass(RailFlash), 0, "flash gone after a few frames")
+    SimTest.waitFrames(12)   -- (the new look's crackling beam lingers a little longer)
+    SimTest.expectEq(H.countClass(RailFlash) + H.countClass(RailBeam), 0, "flash gone after a few frames")
 end)
 
 SimTest.add("rail: walls stop it; a crashing helicopter doesn't", function()
@@ -54,7 +54,11 @@ SimTest.add("physics: rockets launch slowly, accelerate and trail smoke", functi
     local s0 = rocket.speed
     SimTest.waitFrames(8)
     SimTest.expect(rocket.speed > s0 * 2, ("accelerates: %.1f -> %.1f"):format(s0, rocket.speed))
-    SimTest.expect(H.countClass(Smoke) > 0, "smoke trail")
+    local puffs = 0
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if H.isA(s, TrailPuff) and s:isVisible() then puffs += 1 end
+    end
+    SimTest.expect(H.countClass(Smoke) > 0 or puffs > 0, "smoke trail (classic or new look)")
     SimTest.screenshot("101_rocket")
 end)
 

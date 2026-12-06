@@ -569,14 +569,18 @@ local function tileFor(col, row)
     return PROPS[ch] or 0
 end
 
+-- (worked out once; each load gets its own copy, since blasts change it)
+local built = nil
 local function tiles()
-    local t = {}
-    for row = 1, #MAP do
-        for col = 1, COLUMNS do
-            t[(row - 1) * COLUMNS + col] = tileFor(col, row)
+    if not built then
+        built = {}
+        for row = 1, #MAP do
+            for col = 1, COLUMNS do
+                built[(row - 1) * COLUMNS + col] = tileFor(col, row)
+            end
         end
     end
-    return t
+    return table.move(built, 1, #built, 1, {})
 end
 
 local DECOR <const> = {RAIL, STRUT, FERN, GRASS, BUSH, FLOWER, MUSHROOMS, ROCK, MONSTERA_TOP, MONSTERA,

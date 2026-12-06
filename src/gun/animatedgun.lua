@@ -41,10 +41,12 @@ local GATLING_SPREAD <const> = 3       -- degrees of jitter
 class("AnimatedGun").extends(AnimatedSprite)
 
 function AnimatedGun:init(gun)
-    local sheet, muzzleInset = gunLook(gun)
+    local sheet, muzzleInset, look = gunLook(gun)
     AnimatedGun.super.init(self, Assets.imagetable(sheet))
 
     self.gun = gun   -- inventory entry: a GUN_TYPE copy with its own ammo count
+    self.hold = look or gun   -- where it's held (xOffset etc.): the look's own, or the gun's
+    self.kick = look and look.kick   -- a jolt of the screen when it fires
     -- the barrel points along the aim angle, ending at the image's edge
     -- (or muzzleInset in from it)
     self.muzzleDistance = self.imagetable[1]:getSize() / 2 - muzzleInset
@@ -71,7 +73,8 @@ function AnimatedGun:init(gun)
     self:addState("ready_flipped", gun.framesIdleReloadedFlipped, gun.framesIdleReloadedFlipped)
     self:addState("reloading", gun.framesIdleNotReloaded, gun.framesIdleNotReloaded)
     self:addState("reloading_flipped", gun.framesIdleNotReloadedFlipped, gun.framesIdleNotReloadedFlipped)
-    self:setZIndex(Z.GUN)
+    -- the new guns are drawn in front of the player (the old art hid behind)
+    self:setZIndex(look and look.setting == "weaponLook" and Z.GUN + 1 or Z.GUN)
     self:showPose("ready")
 end
 
@@ -85,10 +88,10 @@ end
 -- at (the nearest helicopter).
 function AnimatedGun:track(playerX, playerY, targetX, targetY)
     self.targetX, self.targetY = targetX, targetY
-    local gun = self.gun
+    local hold = self.hold
     self:moveTo(
-        playerX + gun.xOffsetFixed + gun.xOffset * cos(rad(self.angle)),
-        playerY + gun.yOffsetFixed + gun.yOffset * sin(rad(self.angle))
+        playerX + hold.xOffsetFixed + hold.xOffset * cos(rad(self.angle)),
+        playerY + hold.yOffsetFixed + hold.yOffset * sin(rad(self.angle))
     )
 end
 
@@ -262,6 +265,7 @@ function AnimatedGun:fire(charge, jitter)
     local mx, my = self:muzzle()
     self:spawnShot(mx, my, self.angle + (jitter or 0), charge or 0)
     Sfx.gun(self.gun.sound)
+    if self.kick then Effects.shake(self.kick + 2, self.kick) end
 
     local gun = self.gun
     if not gun.infinite and not PERKS.INFINITE_AMMO:isActive() and not Debug.infiniteAmmo then

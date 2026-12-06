@@ -43,6 +43,15 @@ for name, gun in pairs(GUN_TYPE) do
         what .. " sound '" .. tostring(gun.sound) .. "' is handled in Sfx.gun")
     T.check(pcall(Assets.image, gun.imgTable), what .. " HUD image exists: " .. gun.imgTable)
     T.check(pcall(Assets.imagetable, gun.imgTable), what .. " imagetable exists: " .. gun.imgTable)
+    -- the new looks (Settings "weaponLook", the harpoon's "harpoonLook")
+    local look = gun.newLook
+    T.check(look ~= nil, what .. " has a new look")
+    if look then
+        T.check(look.setting == (name == "SPEAR" and "harpoonLook" or "weaponLook"), what .. " new look's setting")
+        T.check(pcall(Assets.image, look.imgTable), what .. " new HUD image exists: " .. look.imgTable)
+        T.check(pcall(Assets.imagetable, look.imgTable), what .. " new imagetable exists: " .. look.imgTable)
+        T.check(look.xOffset ~= nil and look.yOffsetFixed ~= nil, what .. " new look has its offsets")
+    end
     for _, list in ipairs({gun.framesNormal, gun.framesFlipped}) do
         for _, frame in ipairs(list) do
             T.check(frame >= 1 and frame <= 14, what .. " frame " .. frame .. " in 1..14")
@@ -51,6 +60,10 @@ for name, gun in pairs(GUN_TYPE) do
     if gun.fire == "projectile" then
         local ammo = AMMO_TYPE[gun.ammoType]
         T.check(ammo.imgTable ~= nil and ammo.frames ~= nil, what .. " projectile has images and frames")
+        local look = ammo.newLook
+        T.check(look ~= nil and look.imgTable ~= nil and look.collide and look.ahead,
+            what .. " projectile has a new look")
+        T.check(look and (look.tumble or (look.headings and look.flickers)), what .. " new look's frames")
     end
 end
 T.check(AMMO_TYPE.SHOTGUN_BULLET.pelletsPerShot > 0, "shotgun fires pellets")

@@ -1,4 +1,5 @@
 import 'effects'
+import 'settings'
 
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
@@ -49,6 +50,114 @@ function RailFlash:draw()
     gfx.setLineWidth(1)
 end
 
+-- The new look's beam (Settings "weaponLook"): a white-hot bolt that
+-- thins out, with a coil spiralling round it as it fades and arcs of
+-- lightning crackling along it (different every frame). Drawn into its own
+-- image once a frame, not each time the screen behind it redraws.
+local BEAM_FRAMES <const> = 10
+local BEAM_PAD <const> = 13          -- room round the line for the coil and arcs
+local COIL_STEP <const> = 3          -- px along the beam between the coil's dots
+local floor <const>, rand <const> = math.floor, math.random
+
+class("RailBeam").extends(gfx.sprite)
+
+function RailBeam:init(x1, y1, x2, y2)
+    RailBeam.super.init(self)
+    local left, top = floor(math.min(x1, x2)) - BEAM_PAD, floor(math.min(y1, y2)) - BEAM_PAD
+    local w = math.ceil(math.abs(x2 - x1)) + BEAM_PAD * 2 + 1
+    local h = math.ceil(math.abs(y2 - y1)) + BEAM_PAD * 2 + 1
+    self.x1, self.y1, self.x2, self.y2 = x1 - left, y1 - top, x2 - left, y2 - top
+    local dx, dy = x2 - x1, y2 - y1
+    self.len = math.max(1, math.sqrt(dx * dx + dy * dy))
+    self.ux, self.uy = dx / self.len, dy / self.len
+    self.frame = 0
+    self.image = gfx.image.new(w, h, gfx.kColorClear)
+    self:setImage(self.image)
+    self:setCenter(0, 0)
+    self:moveTo(left, top)
+    self:setZIndex(Z.EFFECT)
+    self:redraw()
+    self:add()
+end
+
+function RailBeam:update()
+    self.frame += 1
+    if self.frame > BEAM_FRAMES then self:remove() else self:redraw() end
+end
+
+function RailBeam:redraw()
+    self.image:clear(gfx.kColorClear)
+    gfx.pushContext(self.image)
+        self:render()
+    gfx.popContext()
+    self:markDirty()
+end
+
+-- a point `along` px down the beam, `side` px off it
+function RailBeam:at(along, side)
+    return self.x1 + self.ux * along - self.uy * side, self.y1 + self.uy * along + self.ux * side
+end
+
+function RailBeam:render()
+    local f, len = self.frame, self.len
+    local x1, y1, x2, y2 = self.x1, self.y1, self.x2, self.y2
+
+    -- the bolt: thick and white-hot with a dark edge, then thinning
+    if f <= 6 then
+        local outer = f <= 2 and 7 or (f <= 4 and 5 or 3)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.setLineWidth(outer)
+        gfx.drawLine(x1, y1, x2, y2)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.setLineWidth(outer - (f <= 2 and 3 or 2))
+        gfx.drawLine(x1, y1, x2, y2)
+    end
+    gfx.setLineWidth(1)
+
+    -- the coil: a spiral round the beam, widening and breaking up as it fades
+    if f >= 2 then
+        local amp = 3 + f * 0.6
+        local gap = f <= 6 and 1 or (f - 5)   -- every dot, then every few
+        local n = 0
+        for d = 0, len, COIL_STEP do
+            n += 1
+            if n % gap == 0 then
+                local t = d * 0.32 - f * 0.6
+                local px, py = self:at(d, amp * math.sin(t))
+                if math.cos(t) > 0 then
+                    -- the near side: a bold dot with a white edge
+                    gfx.setColor(gfx.kColorWhite)
+                    gfx.fillRect(px - 2, py - 2, 5, 5)
+                    gfx.setColor(gfx.kColorBlack)
+                    gfx.fillRect(px - 1, py - 1, 3, 3)
+                else
+                    gfx.setColor(gfx.kColorBlack)
+                    gfx.fillRect(px, py, 2, 2)
+                end
+            end
+        end
+    end
+
+    -- arcs of lightning crackling along it, new ones every frame
+    if f <= 7 then
+        local arcs = f <= 3 and 3 or 1
+        for _ = 1, arcs do
+            local d = rand() * len * 0.8
+            local stop = math.min(len, d + 20 + rand() * 40)
+            local px, py = self:at(d, 0)
+            while d < stop do
+                d = math.min(stop, d + 4 + rand() * 6)
+                local qx, qy = self:at(d, (rand() * 2 - 1) * (3 + f * 0.6))
+                gfx.setColor(gfx.kColorWhite)
+                gfx.drawLine(px + 1, py + 1, qx + 1, qy + 1)
+                gfx.setColor(gfx.kColorBlack)
+                gfx.drawLine(px, py, qx, qy)
+                px, py = qx, qy
+            end
+        end
+    end
+end
+
 -- Fires an instant rail shot from (x, y): it hits the first target along
 -- the line (a helicopter it can't damage any more is passed through),
 -- stopped by walls and armour. Returns what it hit, if anything.
@@ -71,6 +180,10 @@ function RailShot(x, y, angle, ammo, damageScale)
             break
         end
     end
-    RailFlash(x, y, endX, endY)
+    if Settings.get("weaponLook") == "new" then
+        RailBeam(x, y, endX, endY)
+    else
+        RailFlash(x, y, endX, endY)
+    end
     return hitSprite
 end
