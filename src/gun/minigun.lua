@@ -21,11 +21,13 @@ local MOUNT <const> = {
 -- The helicopter's gun. By default it aims at its target (the player) and
 -- fires on the interval set by the difficulty. Attack patterns can fix its
 -- angle (strafing), change the fire rate, or fire single shots (sniper).
--- `scale` shrinks it for smaller helicopters.
+-- `scale` shrinks it for smaller helicopters; `mount` (like MOUNT) puts it
+-- somewhere else on whatever carries it (a boat's bow).
 class("MiniGun").extends(AnimatedSprite)
 
-function MiniGun:init(fireIntervalMS, ammo, scale)
+function MiniGun:init(fireIntervalMS, ammo, scale, mount)
     self.scale = scale or 1
+    self.mount = mount or MOUNT
     MiniGun.super.init(self, Assets.scaledImagetable("images/guns/minigun", self.scale))
 
     self.baseIntervalFrames = fireIntervalMS / FRAME_MS
@@ -66,10 +68,11 @@ end
 -- heliX/heliY: helicopter's top-left corner; (targetX, targetY): what to aim at
 function MiniGun:track(heliX, heliY, facingLeft, tilted, targetX, targetY)
     local mount
+    local mounts = self.mount
     if facingLeft then
-        mount = tilted and MOUNT.leftTilted or MOUNT.left
+        mount = tilted and mounts.leftTilted or mounts.left
     else
-        mount = tilted and MOUNT.rightTilted or MOUNT.right
+        mount = tilted and mounts.rightTilted or mounts.right
     end
     local s = self.scale
     self:moveTo(

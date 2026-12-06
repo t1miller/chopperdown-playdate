@@ -7,6 +7,8 @@
 --   pits, bridge         x ranges with no ground / a high platform for crates
 --   background           which parallax background to draw
 --   physics              optional: {friction, iceTiles, swim, gravity} for the player
+--   general              optional: what the general drives (a key of Jeep.MODELS; default "jeep")
+--   boats                optional: patrol boats on the surface instead of helicopters
 --   setup(map)           adds the level's critters and hazards
 --   skies                optional list of weathers (default clear, rain, night)
 

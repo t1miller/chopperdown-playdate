@@ -19,6 +19,7 @@ import 'sky'
 import 'crank'
 import 'enemies/paratrooper'
 import 'enemies/boss'
+import 'enemies/battleship'
 import 'enemies/jeep'
 import 'settings'
 import 'vehicles/ridejeep'
@@ -189,13 +190,17 @@ function Game:spawnSpec(spec)
     local p = self.player.position
     local heli
     if spec.kind == "boss" then
-        heli = Boss{playerX = p.x, playerY = p.y}
+        -- on the water, a battleship
+        local design = Level.current and Level.current.boats and BossDesigns.battleship or nil
+        heli = Boss{playerX = p.x, playerY = p.y, design = design}
     else
+        local boat = Level.current and Level.current.boats or false
         heli = Helicopter{
             kind = spec.kind, pattern = spec.pattern,
             level = self.director.kills, playerX = p.x, playerY = p.y,
+            boat = boat,   -- on the water, patrol boats come instead
         }
-        if spec.kind == "gunship" then
+        if spec.kind == "gunship" and not boat then
             heli.onDropTrooper = function(h) self:dropTrooper(h) end
         end
     end
@@ -232,7 +237,8 @@ end
 
 -- ------------------------------------------------------------------ jeeps
 
--- Drops the general's jeep onto the ground a little way from the player.
+-- Drops the general's jeep (or the level's ride: Level.general) onto the
+-- ground a little way from the player.
 -- The pit under the bridge splits the ground in two, so it lands on the
 -- player's side of it (it can't cross, and neither can bullets).
 function Game:spawnJeep(side)
@@ -245,12 +251,12 @@ function Game:spawnJeep(side)
         end
     end
     local x = clamp(p.x + side * 200, lo, hi)
-    local jeep = Jeep(x, 120, p.x)
+    local jeep = Jeep(x, 120, p.x, Level.current.general)
     jeep.onKilled = function(j)
         local _, lines = self.score:kill("jeep", {})
         Popup(j.x, j.y - 40, lines)
         -- what's left of it can be driven (Settings "jeepRide")
-        if RideJeep.enabled() then RideJeep(j.x, j.y, j.facingLeft) end
+        if RideJeep.enabled() then RideJeep(j.x, j.y, j.facingLeft, j.modelName) end
     end
     jeep.onGunnerKilled = function(g)
         local _, lines = self.score:kill("gunner", {})
@@ -370,6 +376,16 @@ function Game:loadLevel(name)
         local prop = s --[[@as any]]   -- wrecks, siren posts, rideable jeeps...
         if s.tag == "crate" or prop.isWreck or prop.clearsOnLevelChange then
             if prop.destroy then prop:destroy() else s:remove() end
+        end
+    end
+    -- helicopters stay, but boats don't fly (and helicopters give way to
+    -- boats on the water): they go, and the next ones fit the level
+    local boats = Levels[name].boats or false
+    for i = #self.helicopters, 1, -1 do
+        local heli = self.helicopters[i]
+        if heli.kind ~= "boss" and (heli.isBoat or false) ~= boats then
+            heli:destroy()
+            table.remove(self.helicopters, i)
         end
     end
     self.levelName = name

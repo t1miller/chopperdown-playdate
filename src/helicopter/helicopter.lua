@@ -5,6 +5,7 @@ import 'helicopter/pilot'
 import 'helicopter/patterns'
 import 'helicopter/wreck'
 import 'helicopter/art'
+import 'helicopter/boatart'
 import 'difficulty'
 
 local gfx <const> = playdate.graphics
@@ -38,14 +39,17 @@ local LEVEL_IN_RIGHT <const> = {7,8,9,10,11,11,11,11,11,11,11,11,11,11,11,11,11,
 --   "exit"   swooping out the far side
 --   "crash"  shot down or harpooned, falling until it explodes
 -- Patterns add their own phases ("strafe", "bomb", "aim", ...).
+-- On the water (opts.boat) it's a patrol boat instead: the same kinds and
+-- patterns, but it stays on the surface, fires from its bow, and sinks.
 class("Helicopter").extends(AnimatedSprite)
 
--- opts: kind, pattern, level (kills so far), playerX, playerY
+-- opts: kind, pattern, level (kills so far), playerX, playerY, boat
 function Helicopter:init(opts)
     self.kind = opts.kind or "gunship"
     local kind = KINDS[self.kind]
     self.scale = kind.scale
-    Helicopter.super.init(self, HeliArt.imagetable(kind.scale))
+    self.isBoat = opts.boat or false
+    Helicopter.super.init(self, self.isBoat and BoatArt.imagetable(kind.scale) or HeliArt.imagetable(kind.scale))
 
     local difficulty = Difficulty.forLevel(opts.level or 0)
     self.tag = "helicopter"
@@ -82,12 +86,16 @@ function Helicopter:init(opts)
     self:changeState("fly_right", true)   -- sets the sprite size for the collide rect
     self:setZIndex(Z.HELICOPTER)
     self:setCenter(0, 0)
-    self:setCollideRect(0, 5 * self.scale, self.width, self.height - 10 * self.scale)
+    if self.isBoat then
+        self:setCollideRect(0, 10 * self.scale, self.width, (BoatArt.H - 14) * self.scale)   -- bridge and hull
+    else
+        self:setCollideRect(0, 5 * self.scale, self.width, self.height - 10 * self.scale)
+    end
     self:moveTo(-200, OFFSCREEN_Y)
 
     local bullet = {damage = AMMO_TYPE.MINIGUN_BULLET.damage, speed = difficulty.bulletSpeed, isPlayerShooting = false}
-    self.gun = MiniGun(difficulty.fireIntervalMS, bullet, self.scale)
-    self.pilot = kind.pilot and Pilot() or nil
+    self.gun = MiniGun(difficulty.fireIntervalMS, bullet, self.scale, self.isBoat and BoatArt.MOUNT or nil)
+    self.pilot = (kind.pilot and not self.isBoat) and Pilot() or nil
 
     self.patternName = opts.pattern or "hover"
     self.pattern = Patterns[self.patternName]
@@ -97,7 +105,15 @@ end
 
 -- the point the player's gun aims at
 function Helicopter:aimPoint()
+    if self.isBoat then return self.x + self.width / 2, self.y + (BoatArt.WATERLINE - 6) * self.scale end
     return self.x + self.width / 2, self.y
+end
+
+-- a boat's y (top) riding on the water's surface
+function Helicopter:waterY()
+    local physics = Level.current and Level.current.physics
+    local surface = physics and physics.surfaceY or Levels.REEF_SURFACE_Y
+    return surface - BoatArt.WATERLINE * self.scale
 end
 
 function Helicopter:centerX()
@@ -118,6 +134,9 @@ end
 -- calls onDone. Advanced by hand in update() (not with timers) so slow-mo
 -- can slow it down.
 function Helicopter:flyTo(x1, y1, x2, y2, curve, frames, onDone)
+    if self.isBoat and self.phase ~= "crash" then
+        y1, y2 = self:waterY(), self:waterY()   -- boats keep to the surface
+    end
     self.flight = {t = 0, frames = frames, x1 = x1, y1 = y1, dx = x2 - x1, dy = y2 - y1, curve = curve, onDone = onDone}
 end
 
@@ -180,6 +199,7 @@ function Helicopter:updateHooked()
     local y = self.y + (goalY - self.y) * 0.15
     local half = self.width / 2
     x = clamp(x, self.playerX - 240 - half, self.playerX + 240 - half)
+    if self.isBoat then y = self:waterY() end   -- dragged along the surface
     self:moveTo(x, y)
 end
 
@@ -233,7 +253,12 @@ function Helicopter:takeDown(cause)
     self:showPose("crash")
     Sfx.crash()
     local drift = self.facingLeft and -CRASH_DRIFT_X or CRASH_DRIFT_X
-    self:flyTo(self.x, self.y, self.x + drift, DISPLAY_HEIGHT, easing.inQuad, CRASH_FRAMES, function()
+    local frames = CRASH_FRAMES
+    if self.isBoat then
+        drift, frames = drift / 3, CRASH_FRAMES * 2   -- slipping under, bow first
+        Effects.blast(self:centerX(), self.y + self.height / 2, 18)
+    end
+    self:flyTo(self.x, self.y, self.x + drift, DISPLAY_HEIGHT, easing.inQuad, frames, function()
         self:explode()
     end)
     if self.onDowned then self.onDowned(self, self.killCause) end
@@ -273,7 +298,12 @@ end
 function Helicopter:explode(onGround)
     if self.exploded then return end
     self.exploded = true
-    if self.kind == "gunship" then
+    if self.isBoat then
+        -- gone down on the reef: a burst and a rush of bubbles
+        local cx, cy = self.x + self.width / 2, self.y + self.height / 2
+        Effects.blast(cx, cy, 20)
+        for _ = 1, 6 do Effects.bubble(cx + math.random(-20, 20), cy + math.random(-6, 6)) end
+    elseif self.kind == "gunship" then
         Explosion(self.x, self.y, self.facingLeft)
         if onGround then
             Wreck(self.x + self.width / 2, self.y + self.height - 5, "gunship")

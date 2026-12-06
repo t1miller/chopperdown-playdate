@@ -87,7 +87,7 @@ function PlayerHeli:init(x, groundY, player)
     self.fuelMeter = Meter("FUEL")
     self.player = player
     player:climbOut()
-    player.vehicle = self
+    player:boarded(self)
     Popup(x, groundY - 60, {"IT'S ALIVE!"})
     Effects.shake(8, 2)
 end

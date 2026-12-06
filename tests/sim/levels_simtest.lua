@@ -1,5 +1,5 @@
 ---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
--- Levels: the jungle overhaul (background, river and sharks)
+-- Levels: the jungle overhaul (background, waterfall and palms)
 -- and level rotation.
 
 local gfx <const> = playdate.graphics
@@ -57,38 +57,13 @@ SimTest.add("jungle: mountains behind, and a waterfall pouring off a cliff by th
         if s:getZIndex() == Z.PALMS then palms += 1 end
     end
     SimTest.expect(palms >= 3, "palm trees: " .. palms)
-    -- the river fills the gap under the bridge, bank to bank, right up under the deck
-    local water = Map.current.water
-    SimTest.expect(water.x1 <= 280 and water.x2 >= 420, ("bank to bank: %d-%d"):format(water.x1, water.x2))
-    SimTest.expect(water.surfaceY <= 205, "right up under the deck: " .. water.surfaceY)
+    -- no water under the bridge
+    SimTest.expect(Map.current.water == nil, "no river under the bridge")
     game.sky:set("clear")
     local heli = H.pinHelicopter(game)
     heli:moveTo(heli.x, -150)   -- (out of the way of the view)
     SimTest.waitFrames(4)
     SimTest.screenshot("121_jungle_mountains")
-end)
-
-SimTest.add("jungle: sharks circle in the river under the bridge and leap", function()
-    local game = setup()
-    local map = Map.current
-    SimTest.expect(map.water ~= nil, "a river")
-    SimTest.expectEq(#map.sharks, 2, "two sharks")
-    local shark = map.sharks[1]
-    local x = shark.x
-    SimTest.waitFrames(10)
-    SimTest.expect(shark.x ~= x, "the fin moves")
-    SimTest.expect(map.water:contains(shark.x, shark.y), "stays in the water")
-    shark:leap()
-    SimTest.waitFrames(12)
-    SimTest.expect(shark:isLeaping() and shark.y < map.water.surfaceY, "out of the water mid-leap")
-    -- look under the bridge
-    game.player.position.x = 330
-    SimTest.waitFrames(2)
-    SimTest.screenshot("121_shark_leap")
-    SimTest.waitUntil(function() return not shark:isLeaping() end, 40, "back in the water")
-    SimTest.expect(H.countClass(Splash) > 0, "splash")
-    SimTest.waitFrames(30)
-    SimTest.screenshot("122_river")
 end)
 
 SimTest.add("levels: blasts leave see-through holes in the scenery", function()
@@ -140,7 +115,7 @@ SimTest.add("levels: swapping the level mid-game cleans up the old one", functio
     for _ = 1, 3 do game:loadLevel("jungle") end
     SimTest.waitFrames(2)
     SimTest.expectEq(H.countClass(Background), 1, "one background")
-    SimTest.expectEq(H.countClass(Shark), 2, "two sharks")
+    SimTest.expectEq(H.countClass(Shark), 0, "no sharks")
     SimTest.expect(#gfx.sprite.getAllSprites() <= before + 2, ("no sprite leak: %d -> %d"):format(before, #gfx.sprite.getAllSprites()))
     SimTest.expect(#playdate.timer.allTimers() <= timers, ("no timer leak: %d -> %d"):format(timers, #playdate.timer.allTimers()))
     SimTest.expect(game.player.onGround or game.player.position.x == PLAYER_START_X, "player back at the start")
@@ -269,7 +244,7 @@ end)
 SimTest.add("reef: underwater with a sunken ship, sharks and bubbles", function()
     local game = onLevel("reef")
     SimTest.expectEq(Level.current.name, "reef", "reef level")
-    SimTest.expectEq(Level.current.jeeps, false, "no jeeps underwater")
+    SimTest.expectEq(Level.current.general, "nr1", "the general comes in a sub")
     local shark = Map.current.reefSharks[1]
     shark.waitLeft = 1
     SimTest.waitFrames(70)

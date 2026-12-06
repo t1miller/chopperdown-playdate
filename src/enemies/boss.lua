@@ -17,6 +17,8 @@ local sin <const>, cos <const>, rad <const>, floor <const> = math.sin, math.cos,
 -- Each attack is telegraphed: the part flashes before it fires. Wrecked
 -- parts stay on the hull, broken and smoking. It plays the same role as
 -- Helicopter in Game (phase, exploded, aimPoint, onDowned, destroy, ...).
+-- Another design (BossDesigns, e.g. the battleship on the water) swaps the
+-- hull, the weak points and their attacks, and how it comes and goes.
 
 local W <const>, H <const> = 200, 96     -- the art, rotors and all
 local HOVER_Y <const> = 14               -- its top edge while fighting (the rotors clear the bar)
@@ -213,12 +215,14 @@ end
 
 local DRAWERS <const> = {turret = drawTurret, frontPod = drawPod, rearPod = drawPod, core = drawCore}
 local partCache = {}
+-- (a part def can bring its own `draw` and cache `key`)
 local function partImage(def, state)
-    local key = def.name .. state
+    local key = (def.key or def.name) .. state
     if not partCache[key] then
         local img = gfx.image.new(def.w, def.h, gfx.kColorClear)
+        local draw = def.draw or DRAWERS[def.name]
         gfx.pushContext(img)
-            DRAWERS[def.name](def.w, def.h, state)
+            draw(def.w, def.h, state)
         gfx.popContext()
         partCache[key] = img
     end
@@ -438,16 +442,39 @@ end
 
 -- -------------------------------------------------------------------- boss
 
+-- What a boss is: its art and size, the hull's collide rect, the weak
+-- points (the last one is the core), where it fights, how it falls.
+--   images()      the hull's animation frames (facing left)
+--   hoverY/rageY  its top edge while fighting / once the core's exposed
+--   surface       true: comes in level along the water, not down from above
+--   crashGravity, sinkY   how fast it falls, and the y where it blows up
+--   underwater    bubbles as it goes down
+--   wreck         leaves a hotwirable wreck
+--   fire(boss, part, cx, cy, angle)   attacks the gunship doesn't have
+--   update(boss)  extra per-frame show (smoke from a funnel)
+BossDesigns = {
+    gunship = {
+        w = W, h = H, hull = HULL, parts = PARTS, images = hullImages,
+        hoverY = HOVER_Y, rageY = RAGE_Y, crashGravity = CRASH_GRAVITY, sinkY = DISPLAY_HEIGHT - 80,
+        exposed = "CORE EXPOSED!", wreck = true,
+    },
+}
 class("Boss").extends(gfx.sprite)
 
+Boss.drawCore = drawCore   -- (other designs reuse the core's art)
+
+-- opts: playerX, playerY, design (one of BossDesigns; the gunship by default)
 function Boss:init(opts)
     Boss.super.init(self)
     self.kind = "boss"
     self.tag = "boss"
     self.scale = 1
+    local d = opts.design or BossDesigns.gunship
+    self.design = d
+    self.w, self.h = d.w, d.h
     ---@type fun(boss: Boss, cause: string)? set by Game: scores the kill
     self.onDowned = nil
-    self.images = hullImages()
+    self.images = d.images()
     self.playerX, self.playerY = opts.playerX or PLAYER_START_X, opts.playerY or PLAYER_START_Y
     self.phase = "enter"
     self.enraged = false
@@ -458,20 +485,22 @@ function Boss:init(opts)
     self.chargeLeft = CHARGE_EVERY
     self.charge = nil
     self.smoke = 0
-    -- in from off the screen, high up, on the side away from the player
+    -- in from off the screen on the side away from the player: high up, or
+    -- (on the water) steaming in along the surface
     local fromRight = (opts.playerX or PLAYER_START_X) < WORLD_MAX_X - 300
     self.facingLeft = fromRight
-    self.startX = self.playerX + (fromRight and 300 or -300 - W)
-    self.startY = -H
+    self.startX = self.playerX + (fromRight and 300 or -300 - self.w)
+    if d.surface then self.startX = self.playerX + (fromRight and 420 or -420 - self.w) end
+    self.startY = d.surface and d.hoverY or -self.h
     self:setImage(self.images[1])
     self:setCenter(0, 0)
-    self:setCollideRect(HULL[1], HULL[2], HULL[3], HULL[4])
+    self:setCollideRect(d.hull[1], d.hull[2], d.hull[3], d.hull[4])
     self:setZIndex(Z.HELICOPTER)
     self:moveTo(self.startX, self.startY)
     self:add()
 
     self.parts = {}
-    for i, def in ipairs(PARTS) do
+    for i, def in ipairs(d.parts) do
         self.parts[i] = BossPart(self, def)
     end
     self.bar = BossBar(self)
@@ -511,7 +540,7 @@ function Boss:isFrozen() return false end
 function Boss:placeParts()
     for _, p in ipairs(self.parts) do
         local def = p.def
-        local x = self.facingLeft and def.x or W - def.x - def.w
+        local x = self.facingLeft and def.x or self.w - def.x - def.w
         p:moveTo(self.x + x, self.y + def.y)
         p:look(self.frame, self.facingLeft)
     end
@@ -563,7 +592,7 @@ function Boss:enrage()
     core.cooldown = core.def.first
     local cx, cy = core:center()
     Effects.blast(cx, cy, 16)
-    Popup(self:centerX(), self.y + self.height + 14, {"CORE EXPOSED!"})
+    Popup(self:centerX(), self.y + self.height + 14, {self.design.exposed})
 end
 
 function Boss:takeDown(cause)
@@ -628,6 +657,8 @@ function Boss:fire(part, cx, cy)
         Sfx.gun("launcher")
     elseif attack == "bombs" then
         Bomb(cx, cy + 8, self.charge and self.charge.vx or 0)
+    elseif self.design.fire then
+        self.design.fire(self, part, cx, cy, a)
     end
 end
 
@@ -635,19 +666,21 @@ function Boss:update()
     self.ageFrames += 1
     self.frame += 1
     local scale = enemyTimeScale()
+    local d = self.design
     if self.phase == "crash" then
-        self.vy += CRASH_GRAVITY * scale
+        self.vy += d.crashGravity * scale
         self:moveBy((self.facingLeft and -0.6 or 0.6) * scale, self.vy * scale)
         if self.frame % 5 == 0 then
-            Effects.blast(self.x + rand(20, W - 20), self.y + rand(24, 70), rand(10, 16))
+            Effects.blast(self.x + rand(20, self.w - 20), self.y + rand(24, 70), rand(10, 16))
+            if d.underwater then Effects.bubble(self.x + rand(20, self.w - 20), self.y + self.h - rand(0, 20)) end
         end
-        if self.y + 70 > DISPLAY_HEIGHT - 10 then self:explode() return end
+        if self.y > d.sinkY then self:explode() return end
     elseif self.phase == "enter" then
-        -- swoops down from up high to above the player
+        -- swoops down from up high (or steams in) to above the player
         local t = min(self.ageFrames / ENTER_FRAMES, 1)
         local e = 1 - (1 - t) * (1 - t)
         local goalX = self:goalX()
-        self:moveTo(self.startX + (goalX - self.startX) * e, self.startY + (HOVER_Y - self.startY) * e)
+        self:moveTo(self.startX + (goalX - self.startX) * e, self.startY + (d.hoverY - self.startY) * e)
         if t >= 1 then self.phase = "fight" end
     else
         self:fly(scale)
@@ -655,6 +688,7 @@ function Boss:update()
             if p:isAlive() then self:attack(p) end
         end
     end
+    if d.update then d.update(self) end
     -- smoke from what's been wrecked
     self.smoke -= 1
     if self.smoke <= 0 and self.phase ~= "crash" then
@@ -678,13 +712,14 @@ end
 
 -- where it wants to be: over the player, in the level
 function Boss:goalX()
-    return clamp(self.playerX - W / 2, -40, WORLD_MAX_X - W + 40)
+    return clamp(self.playerX - self.w / 2, -40, WORLD_MAX_X - self.w + 40)
 end
 
 -- hovering over the player, bobbing; enraged, lower and quicker, with a
 -- charge across the player now and then
 function Boss:fly(scale)
-    local y = (self.enraged and RAGE_Y or HOVER_Y) + floor(sin(self.frame / 20) * 3)
+    local d = self.design
+    local y = (self.enraged and d.rageY or d.hoverY) + floor(sin(self.frame / 20) * (d.surface and 1 or 3))
     if self.charge then
         local c = self.charge
         c.t += scale
@@ -707,7 +742,7 @@ function Boss:fly(scale)
         if self.chargeLeft <= 0 then
             self.chargeLeft = CHARGE_EVERY
             local side = self.playerX < self:centerX() and -1 or 1
-            local toX = clamp(self.playerX - W / 2 + side * 150, -40, WORLD_MAX_X - W + 40)
+            local toX = clamp(self.playerX - self.w / 2 + side * 150, -40, WORLD_MAX_X - self.w + 40)
             self.facingLeft = side < 0
             self.charge = {t = 0, fromX = self.x, toX = toX, vx = 0}
         end
@@ -718,12 +753,12 @@ function Boss:explode()
     if self.exploded then return end
     self.exploded = true
     for i = 0, 4 do
-        Effects.blast(self.x + W * (0.15 + i * 0.18), self.y + 40 + (i % 2) * 20, 30)
+        Effects.blast(self.x + self.w * (0.15 + i * 0.18), self.y + 40 + (i % 2) * 20, 30)
     end
     Effects.shake(24, 7)
     Sfx.explosion()
     -- with hotwiring on, it leaves a wreck you can fly
-    if Hotwire.allowed("boss") then
+    if self.design.wreck and Hotwire.allowed("boss") then
         local cx = clamp(self:centerX(), 40, WORLD_MAX_X - 40)
         local groundY = Map.floorBelow(cx, 120)
         if groundY then Wreck(cx, groundY, "boss") end

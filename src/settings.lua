@@ -57,6 +57,12 @@ Settings.DEFS = {
     {key = "heliHover", label = "Hover time", choices = {1, 2, 3, 4}, default = 3, unit = "x"},
     {key = "heliLeave", label = "  then", choices = {"fly off", "swing over"}, default = "swing over"},
 
+    {section = "VEHICLES (saved)"},
+    -- riding a hijacked jeep, snow track, sub or helicopter
+    {key = "vehicleGun", label = "Gun damage riding", choices = {1, 1.5, 2, 3}, default = 1.5, unit = "x"},
+    {key = "vehicleArmor", label = "Armour riding (less dmg)", choices = {0, 0.15, 0.25, 0.5}, default = 0.25,
+        percent = true},
+
     {section = "MOVES (saved)"},
     {key = "airDuck", label = "Duck in the air (down)", choices = {"off", "on", "fast fall"}, default = "on"},
 

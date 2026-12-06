@@ -1,0 +1,202 @@
+---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
+-- The general's rides by level (a Bv206 on the snowfield, an NR-1 sub on
+-- the reef), hijacking them, and what riding gives you.
+
+local gfx <const> = playdate.graphics
+
+local function firstOf(cls)
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if H.isA(s, cls) then return s end
+    end
+end
+
+-- a level with the helicopter parked out of the way
+local function onLevel(name)
+    local game = H.freshGame()
+    game:loadLevel(name)
+    game.sky:set("clear")
+    local heli = H.spawnOnly(game, "gunship", "hover")
+    heli:stopFlying()
+    heli.phase = "hover"
+    heli.hoverLeft = math.huge
+    heli:moveTo(-400, -100)
+    heli.gun:stopShooting()
+    SimTest.waitFrames(30)
+    SimTest.waitUntil(function() return game.player.onGround end, 200, "player lands in " .. name)
+    return game
+end
+
+local function landed(jeep)
+    SimTest.waitUntil(function() return jeep.vy == 0 and jeep.onGround end, 150, "the ride to land")
+end
+
+-- destroys it, climbs into the wreck and drives a little
+local function hijack(game, jeep)
+    jeep:hit(H.fakeShot(999))
+    local ride = firstOf(RideJeep) --[[@as RideJeep]]
+    SimTest.expect(ride ~= nil, "a wreck to drive")
+    SimTest.expectEq(ride.model, jeep.model, "the same ride")
+    SimTest.waitFrames(5)
+    local player = game.player
+    player.position.x = ride.x
+    player:moveTo(player.position.x, player.position.y)
+    H.crank(0, 40)
+    SimTest.waitUntil(function() return player.vehicle == ride end, 40, "climbing in")
+    H.crank(0, 15)
+    SimTest.waitFrames(20)
+    H.crank(0, 0)
+    return ride
+end
+
+SimTest.add("rides: the snow general drives a Bv206, and you can take it", function()
+    local game = onLevel("snow")
+    local jeep = game:spawnJeep(1)
+    SimTest.expectEq(jeep.modelName, "bv206", "a Bv206 on the snowfield")
+    jeep.grenadeLeft = math.huge
+    landed(jeep)
+    local x = jeep.x
+    SimTest.waitFrames(20)
+    SimTest.expect(jeep.x ~= x, "it drives")
+    SimTest.expect(jeep.gunner:isAlive(), "a gunner in the roof hatch")
+    SimTest.screenshot("rides_01_bv206")
+    hijack(game, jeep)
+    SimTest.screenshot("rides_02_bv206_hijacked")
+end)
+
+SimTest.add("rides: the reef general crawls the sea floor in an NR-1 and fires torpedoes", function()
+    local game = onLevel("reef")
+    Debug.godMode = true
+    local jeep = game:spawnJeep(1)
+    SimTest.expectEq(jeep.modelName, "nr1", "a sub on the reef")
+    SimTest.expect(not jeep.gunner:isAlive(), "no gunner on a sub")
+    jeep.chargeCooldown = math.huge
+    landed(jeep)
+    SimTest.expect(jeep.y > Levels.REEF_SURFACE_Y + 60, "down on the sea floor")
+    jeep.facingLeft = jeep.x > game.player.position.x
+    jeep.grenadeLeft = 1
+    SimTest.waitUntil(function() return firstOf(Torpedo) ~= nil end, 30, "a torpedo")
+    SimTest.waitFrames(12)
+    SimTest.screenshot("rides_03_nr1_torpedo")
+    SimTest.waitUntil(function() return firstOf(Torpedo) == nil end, 200, "the torpedo bursts")
+    hijack(game, jeep)
+    SimTest.screenshot("rides_04_nr1_hijacked")
+end)
+
+SimTest.add("rides: hijacked, your gun hits harder and you take less damage", function()
+    local game = onLevel("jungle")
+    local player = game.player
+    SimTest.expectEq(playerDamageScale(), 1, "on foot")
+    local before = player.health
+    player:hit(H.fakeShot(20))
+    SimTest.expectEq(before - player.health, 20, "full damage on foot")
+    local jeep = game:spawnJeep(1)
+    landed(jeep)
+    hijack(game, jeep)
+    SimTest.expectEq(playerDamageScale(), 1.5, "1.5x riding")
+    before = player.health
+    player:hit(H.fakeShot(20))
+    SimTest.expectEq(before - player.health, 15, "25% less riding")
+    Settings.set("vehicleGun", 1)
+    Settings.set("vehicleArmor", 0)
+    SimTest.expectEq(playerDamageScale(), 1, "off: no boost")
+    SimTest.tap(H.A)
+    SimTest.waitFrames(2)
+    Settings.set("vehicleGun", 1.5)
+    SimTest.expectEq(playerDamageScale(), 1, "back on foot")
+end)
+
+-- ------------------------------------------------------------------ boats
+
+-- replaces whatever is around with one helicopter (or boat) from Game:spawnSpec
+local function spawnFromGame(game, kind, pattern)
+    for _, heli in ipairs(game.helicopters) do heli:destroy() end
+    game.helicopters = {}
+    game.spawnDelay = math.huge
+    return game:spawnSpec({kind = kind, pattern = pattern}) --[[@as Helicopter]]
+end
+
+SimTest.add("boats: on the reef, patrol boats ride the surface instead of helicopters", function()
+    local game = onLevel("reef")
+    Debug.godMode = true
+    local boat = spawnFromGame(game, "gunship", "hover")
+    SimTest.expect(boat.isBoat, "a boat on the water")
+    SimTest.expect(boat.pilot == nil, "no pilot waving from a boat")
+    SimTest.waitUntil(function() return boat.phase == "hover" end, 150, "pulls up over the player")
+    SimTest.expectEq(boat.y, boat:waterY(), "on the surface")
+    local _, ay = boat:aimPoint()
+    SimTest.expect(ay > Levels.REEF_SURFACE_Y - 12 and ay < Levels.REEF_SURFACE_Y + 4, "aim at the hull: " .. ay)
+    SimTest.waitFrames(30)
+    SimTest.screenshot("rides_05_boat")
+    -- a small fast one for the scouts
+    local scout = game:spawnSpec({kind = "scout", pattern = "strafe"}) --[[@as Helicopter]]
+    SimTest.expect(scout.isBoat and scout.scale < 1, "a speedboat")
+    SimTest.waitFrames(20)
+    SimTest.expectEq(scout.y, scout:waterY(), "the speedboat stays on the water")
+    -- sunk
+    boat:hit(H.fakeShot(9999))
+    SimTest.expectEq(boat.phase, "crash", "going down")
+    SimTest.waitFrames(20)
+    SimTest.expect(boat.exploded or boat.y > boat:waterY() + 10, "sinking")
+    SimTest.screenshot("rides_06_boat_sinking")
+    SimTest.waitUntil(function() return boat.exploded end, 90, "on the bottom")
+end)
+
+SimTest.add("boats: they go when the level leaves the water, and helicopters come back", function()
+    local game = onLevel("reef")
+    local boat = spawnFromGame(game, "gunship", "hover")
+    SimTest.waitFrames(5)
+    game:loadLevel("jungle")
+    local still = false
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if s == boat then still = true end
+    end
+    SimTest.expect(not still, "the boat's gone")
+    SimTest.expectEq(#game.helicopters, 0, "none left over")
+    game.spawnDelay = 0
+    SimTest.waitFrames(2)
+    SimTest.expect(#game.helicopters == 1 and not game.helicopters[1].isBoat, "a helicopter again")
+    game:loadLevel("reef")
+    SimTest.expectEq(#game.helicopters, 0, "the helicopter gives way to boats")
+end)
+
+-- ------------------------------------------------------------ battleship
+
+SimTest.add("battleship: the reef boss rides the surface, weak points below the waterline", function()
+    local game = onLevel("reef")
+    Debug.godMode = true
+    local p = game.player
+    p.position.x = 600
+    p:moveTo(p.position.x, p.position.y)
+    SimTest.waitFrames(20)
+    local boss = spawnFromGame(game, "boss", "boss") --[[@as Boss]]
+    SimTest.expect(boss.design == BossDesigns.battleship, "a battleship on the water")
+    SimTest.waitUntil(function() return boss.phase == "fight" end, 200, "steams in")
+    SimTest.expectEq(boss.y, boss.design.hoverY, "on the surface")
+    for _, part in ipairs(boss.parts) do
+        local _, top = part:getBounds()
+        SimTest.expect(top >= Levels.REEF_SURFACE_Y, part.name .. " below the waterline, where you swim")
+    end
+    SimTest.waitFrames(10)
+    SimTest.screenshot("rides_07_battleship")
+    local tubes, sonar, screws, core = boss.parts[1], boss.parts[2], boss.parts[3], boss.parts[4]
+    SimTest.expect(core.shielded, "the magazine's behind armour")
+    -- each attack
+    SimTest.waitUntil(function() return firstOf(Torpedo) ~= nil end, 200, "torpedoes from the bow")
+    SimTest.waitUntil(function() return firstOf(DepthCharge) ~= nil end, 300, "depth charges off the stern")
+    SimTest.waitFrames(15)
+    SimTest.screenshot("rides_08_battleship_charges")
+    sonar.cooldown, sonar.warn = 0, 0
+    SimTest.waitUntil(function() return H.countClass(Bomb) >= 3 end, 60, "a salvo plunging in")
+    SimTest.waitFrames(6)
+    SimTest.screenshot("rides_09_battleship_salvo")
+    -- wreck the outer parts: the magazine opens
+    for _, part in ipairs({tubes, sonar, screws}) do boss:hitPart(part, H.fakeShot(999)) end
+    SimTest.expect(boss.enraged and not core.shielded, "magazine exposed")
+    SimTest.waitFrames(20)
+    SimTest.screenshot("rides_10_battleship_exposed")
+    boss:hitPart(core, H.fakeShot(999))
+    SimTest.expectEq(boss.phase, "crash", "going down")
+    SimTest.waitFrames(40)
+    SimTest.screenshot("rides_11_battleship_sinking")
+    SimTest.waitUntil(function() return boss.exploded end, 300, "sunk")
+end)

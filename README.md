@@ -38,8 +38,8 @@ Prototypes for new crank mechanics, switched and tuned under **CRANK SETTINGS** 
 | Steer rockets | Rockets in flight turn toward where the crank points. `all` steers grenades and a-bombs too. | turn rate |
 | Harpoon tug-of-war | A harpooned helicopter stays up and fights. Crank forward to reel it in between pulls; during a pull ("IT'S PULLING!", LINE meter), let line out by cranking back, or reeling snaps the line and it escapes. | helicopter strength |
 | Dig in | Hold ↓ and crank backward to sink into a foxhole (default 8 px, about half your width). You take less damage and a smaller target; moving or jumping climbs out. | depth, damage taken |
-| Ride the wrecked jeep | A destroyed jeep stays behind. Walk into it and crank to climb in: crank forward to drive the way it faces, backward to reverse, faster cranking = more throttle. ←/→ turn it around when stopped, Ⓐ hops out. Runs over soldiers and jeeps; runs out of gas. | top speed |
-| Air-raid siren crate | A new crate. Picking it up plants a siren (grabbed in mid-air, it drops to the ground in reach); stand by it and crank steadily (it wails, pitch rising with speed) to call in a jet that bombs everything on screen. | seconds of cranking |
+| Ride the wrecked jeep | A destroyed jeep (or the general's Bv206 or sub) stays behind. Walk into it and crank to climb in: crank forward to drive the way it faces, backward to reverse, faster cranking = more throttle. ←/→ turn it around when stopped, Ⓐ hops out. Runs over soldiers and jeeps; runs out of gas. | top speed |
+| Air-raid siren crate | A new crate. Picking it up plants a siren (grabbed in mid-air, it drops to the ground in reach); stand by it and crank steadily (it wails, pitch rising with speed) to call in a B-52 (with a wingman) that carpet-bombs everything on screen. | seconds of cranking |
 | Steer crate chutes | Turning the crank drifts falling crates left or right. | strength |
 | Night flashlight | At night the crank aims a flashlight. Helicopters outside the beam take reduced damage; `dark` makes the night much darker and hides helicopters except in a beam (theirs or yours). | unlit damage, cone width |
 | Hotwire wrecks | Crank fast next to a wreck to start it, then fly it: the d-pad flies, your gun fires from the door, Ⓐ bails out. `boss` makes only the boss leave a flyable wreck. | flight time |
@@ -55,8 +55,10 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 | | Player outline | `black+white` (a black ring, then a white one), `black`, `off` |
 | | Bullets | `outlined` (white rim), `big` (bigger core too), `classic` |
 | | enemy shots | `round` (told apart from yours), `square` |
-| Helicopters | Hover time | 3x (1x is the old 2 s, shorter every kill; 2x, 3x or 4x as long) |
+| Helicopters | Hover time | 3x (1x is 2 s, growing 0.1 s with every kill up to 5 s; 2x, 3x or 4x as long) |
 | | then | `swing over` (cross to the other side of you, still on screen and shooting, and hover again), `fly off` (the old swoop off screen and back) |
+| Vehicles | Gun damage riding | 1.5x (1x, 2x or 3x): your shots while in a hijacked jeep, Bv206, sub or helicopter |
+| | Armour riding | 25% less damage taken (0%, 15% or 50%) |
 | Moves | Duck in the air | `on` (hold ↓ mid-air to tuck up and dodge; you still steer), `fast fall` (also drops you fast), `off` |
 | Weapons | Guns and shots | `new` (new art for every gun but the harpoon, drawn in front of the player: a white rim, recoil, muzzle flashes, spent cases and back-blast; tracer bullets; a rocket with a flickering exhaust flame and puffs of smoke; a tumbling grenade that flashes as its fuse runs down; a fat a-bomb with box fins that wobbles as it falls; a rail beam with a coil spiralling round it and lightning crackling along it), `classic` |
 | Harpoon | Harpoon gun and rope | `new` (a chunkier gun with a line reel; a twisted line that droops as it pays out and pulls taut when it hooks, shuddering while a hooked helicopter pulls), `classic` |
@@ -72,7 +74,7 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 - **Levels** change every 2 waves:
   - **Jungle** (waves 1-2): eight screens long, left to right:
     - a camp
-    - the shark river under a rope bridge
+    - a rope bridge over a gap
     - temple ruins with a ziggurat to climb
     - a waterfall pool, with a tunnel behind the falls where the spray hides you
     - a log across a ravine
@@ -80,12 +82,13 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 
     Its tiles are drawn in code (mossy earth, carved stone, ferns, monsteras, banana plants, vines), and the map is a text grid in `src/levels/jungle.lua`. Palm trees stand along it. Behind it are mountains, palms and a waterfall beside the cave mountain; the backdrop scrolls slower on a long level, so the cave stays in view.
   - **Snowfield** (3-4): ice you slide on, snowdrifts that slow you down, and a log bridge over a crevasse.
-  - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. The helicopters hover above the surface, and the general's jeep stays ashore.
+  - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. Patrol boats (and small speedboats for the scouts) ride the surface instead of helicopters, firing down from the bow and dropping depth charges; they sink when you shoot them. The boss here is a battleship (below).
   - Then back to the jungle.
 - **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a grapple hook over the peak, climbs the rope hand over hand up to it, and unhooks it at the top; the mountain opens up so you can see inside. Bigfoot comes first: he ties a fixed rope on the left peak and lets it down a crack into the cave, then lights a fire. Everyone after him crosses the ridge to that rope, slides down it and steps off onto their ledge. The next one sets off a few seconds after the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know four songs: Hava Nagila, Sumer is icumen in (a 13th-century round), Kevin MacLeod's Hidden Past and the Agincourt Carol (about 1415). The debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
 - **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering (they stay over you a while, then swing across to your other side), strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
 - **A boss** shows up every 5 waves: a twin-rotor heavy gunship, armoured all over its hull. Its weak points hang underneath. The chin turret sweeps bursts across you, and two rocket pods fire slow rockets that home in a little; each part flashes before it fires. Wreck all three and the belly hatch blows open: the core is exposed, and the boss comes lower, charges past and drops bombs. Shoot the core to bring it down.
-- **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300.
+  - **On the reef** the boss is a battleship riding the surface, its big guns above the waves and its weak points below them where you swim: torpedo tubes in the bow (a pair of torpedoes that find your depth), a sonar dome under the bow (it pings, then the big guns fire a salvo that plunges into the water around you) and the screws at the stern (they churn, then it rolls depth charges fused for your depth). Wreck those and the armoured keel plate blows off the magazine; she rams back and forth dumping charges until you hit it and sink her.
+- **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300. On the snowfield he drives a Bv206 tracked carrier (the gunner rides in the roof hatch); on the reef he crawls the sea floor in an NR-1 research sub on its wheels and fires torpedoes. Hijack any of them: riding, your gun hits harder and you take less damage.
 - **Scoring:** kills build a combo (up to x5), and getting hit resets it. Bonuses for fast, mid-air, harpoon and crash kills (a falling wreck hitting another helicopter).
 - **Crates:** each downed helicopter drops two (the debug panel's crate rate changes this). They sometimes land far away or on the bridge, vanish after 8 seconds, and helicopters will shoot them.
 - **Wrecks** of downed gunships burn on the ground for a while. Crouch behind them for cover.
@@ -148,11 +151,11 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/rng.lua` | Seedable random numbers (daily challenge) |
 | `src/crank.lua` | Crank input, read once per frame |
 | `src/settings.lua` | Experiment switches and tuning (debug panel, saved) |
-| `src/vehicles/` | The rideable jeep and the hotwired helicopter |
+| `src/vehicles/` | The rideable jeep (Bv206, sub) and the hotwired helicopter |
 | `src/sky.lua` | Dusk, rain and night overlays |
 | `src/effects.lua` | Impacts, blasts, smoke, pop-ups, banners, aim lines, shake |
-| `src/helicopter/` | Helicopter kinds, attack patterns, bombs, crash, explosion, wrecks, pilot |
-| `src/enemies/` | Paratroopers and the boss |
+| `src/helicopter/` | Helicopter kinds, attack patterns, bombs, crash, explosion, wrecks, pilot, the patrol boat art |
+| `src/enemies/` | Paratroopers, the general's rides (jeep, Bv206, NR-1 sub and its torpedoes) and the boss (the gunship, and the battleship on the water) |
 | `src/gun/` | Player gun and the helicopter's minigun |
 | `src/ammo/` | Bullets, projectiles and their trails, the rail beam, the harpoon and its tug-of-war |
 | `src/map/` | Tilemap, crates, toucans, the air-raid siren |

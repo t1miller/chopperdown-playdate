@@ -1,5 +1,5 @@
 -- The jungle: eight screens wide, a long run from the camp
--- over the shark river, through temple ruins, past a waterfall pool (with
+-- over the rope bridge, through temple ruins, past a waterfall pool (with
 -- a tunnel behind the falls), over a log across a ravine, to the enemy
 -- outpost. Its tiles are drawn in code: mossy ground, carved stone, a
 -- plank-and-rope bridge, ferns, monsteras, banana plants and vines. The
@@ -196,7 +196,7 @@ DRAW[STONE_TOP] = stoneTop
 DRAW[STONE] = function() stone(false) end
 DRAW[STONE_GLYPH] = function() stone(true) end
 
--- planks lashed across the bridge, the river showing below
+-- planks lashed across the bridge, open air below
 DRAW[DECK] = function()
     white()
     gfx.fillRect(0, 1, 20, 8)
@@ -606,7 +606,6 @@ Levels.jungle = {
         map:spawnToucans()
         map:addPalms({{150, 120, 14}, {610, 136, -16}, {960, 112, 10}, {1340, 128, -12}, {1830, 118, 12},
             {2330, 132, -10}, {2860, 120, 14}, {3080, 110, -8}})
-        map:addRiver(262, 438, 194)   -- fills the gap under the bridge, bank to bank: sharks
         map:addPool(POOL[1], POOL[2], POOL[3])
         map:addCascade(FALLS[1], FALLS[2], FALLS[3])
     end,

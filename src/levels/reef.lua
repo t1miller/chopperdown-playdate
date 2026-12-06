@@ -1,4 +1,5 @@
--- The coral reef: underwater (the helicopters hover above the surface).
+-- The coral reef: underwater, with patrol boats on the surface instead of
+-- helicopters, and the general in a sub.
 -- Sand and reef rock, coral, kelp and anemones, a sunken ship to stand on,
 -- floaty swimming, bubbles, and sharks cruising past.
 
@@ -271,7 +272,8 @@ Levels.reef = {
     bridge = {380, 620},                  -- the ship's deck
     background = "reef",
     skies = {"clear", "night"},           -- no rain or snow underwater
-    jeeps = false,                        -- the general doesn't do scuba
+    general = "nr1",                      -- the general comes in a sub
+    boats = true,                         -- patrol boats on the surface instead of helicopters
     physics = {swim = true, surfaceY = Levels.REEF_SURFACE_Y},
     setup = function(map)
         map:addReefLife({90, 330, 760, 1010})

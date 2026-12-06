@@ -592,9 +592,22 @@ function Player:climbOut()
     end
 end
 
--- how much of a hit gets through: less the deeper the foxhole
+-- how much of a hit gets through: less the deeper the foxhole, and less
+-- behind a hijacked vehicle's armour
 function Player:damageTaken()
-    return 1 - (1 - Settings.get("digDamage")) * self.dig
+    local taken = 1 - (1 - Settings.get("digDamage")) * self.dig
+    if self.vehicle then taken *= 1 - Settings.get("vehicleArmor") end
+    return taken
+end
+
+-- climbing into a hijacked vehicle: says what it gives you
+function Player:boarded(vehicle)
+    self.vehicle = vehicle
+    local lines = {}
+    local gun, armour = Settings.get("vehicleGun"), Settings.get("vehicleArmor")
+    if gun > 1 then lines[#lines + 1] = ("GUN x%g"):format(gun) end
+    if armour > 0 then lines[#lines + 1] = ("ARMOUR +%d%%"):format(math.floor(armour * 100 + 0.5)) end
+    if #lines > 0 then Popup(self.position.x, self.position.y - 50, lines) end
 end
 
 -- Called by enemy bullets and bombs (bullets always stop on the player).
