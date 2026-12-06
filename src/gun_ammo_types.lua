@@ -202,7 +202,7 @@ AMMO_TYPE = {
         isPlayerShooting = true,
     },
     UZI_BULLET = {
-        damage = 4,
+        damage = 8,   -- (one barrel a shot, taking turns: the same as both at 4)
         speed = 7,
         isPlayerShooting = true,
     },

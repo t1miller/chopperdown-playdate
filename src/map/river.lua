@@ -10,6 +10,37 @@ local LEAP_HEIGHT <const> = 7    -- (the water's right up under the bridge deck)
 
 -- ------------------------------------------------------------- water
 
+local RIPPLE_FRAMES <const> = 8
+local RIPPLE_TICKS <const> = 6      -- updates per step of the ripple
+
+-- the water's look, a frame of its rippling surface at a time (drawn once:
+-- redrawing it whenever something moved in front of it was slow)
+local rippleCache = {}
+local function rippleImages(w, h, front)
+    local key = w .. "x" .. h .. (front and "f" or "")
+    if rippleCache[key] then return rippleCache[key] end
+    local frames = {}
+    for f = 1, RIPPLE_FRAMES do
+        local img = gfx.image.new(w, h, gfx.kColorClear)
+        gfx.pushContext(img)
+            gfx.setColor(gfx.kColorBlack)
+            ditherBlack(front and 0.15 or 0.3, gfx.image.kDitherTypeBayer4x4)
+            gfx.fillRect(0, 3, w, h - 3)
+            gfx.setColor(gfx.kColorBlack)
+            local phase = (f - 1) * 2 * math.pi / RIPPLE_FRAMES
+            local py = 2
+            for x = 0, w + 3, 3 do
+                local y = 2 + floor(sin(x / 7 + phase) * 1.5)
+                gfx.drawLine(x - 3, py, x, y)
+                py = y
+            end
+        gfx.popContext()
+        frames[f] = img
+    end
+    rippleCache[key] = frames
+    return frames
+end
+
 -- A body of water between x1 and x2 below `surfaceY`: dithered, with a
 -- rippling surface line. Anything that falls in is fair game for sharks.
 -- `front`: a shallow pool you wade through, drawn over you (lighter, so
@@ -22,28 +53,18 @@ function Water:init(x1, x2, surfaceY, front)
     self.front = front
     self.frame = 0
     self:setCenter(0, 0)
-    self:setBounds(x1, surfaceY - 2, x2 - x1, DISPLAY_HEIGHT - surfaceY + 2)
+    self.images = rippleImages(x2 - x1, DISPLAY_HEIGHT - surfaceY + 2, front)
+    self:setImage(self.images[1])
+    self:moveTo(x1, surfaceY - 2)
     self:setZIndex(front and Z.PLAYER + 5 or Z.WATER)
     self:add()
 end
 
 function Water:update()
     self.frame += 1
-    if self.frame % 6 == 0 then self:markDirty() end   -- the ripple moves
-end
-
-function Water:draw()
-    local w, h = self.width, self.height
-    gfx.setColor(gfx.kColorBlack)
-    ditherBlack(self.front and 0.15 or 0.3, gfx.image.kDitherTypeBayer4x4)
-    gfx.fillRect(0, 3, w, h - 3)
-    gfx.setColor(gfx.kColorBlack)
-    local phase = self.frame / 6
-    local py = 2
-    for x = 0, w, 3 do
-        local y = 2 + floor(sin(x / 7 + phase) * 1.5)
-        gfx.drawLine(x - 3, py, x, y)
-        py = y
+    if self.frame % RIPPLE_TICKS == 0 then   -- the ripple moves
+        self.images = self.images or rippleImages(self.width, self.height, self.front)
+        self:setImage(self.images[(self.frame // RIPPLE_TICKS) % RIPPLE_FRAMES + 1])
     end
 end
 

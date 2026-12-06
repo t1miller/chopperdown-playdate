@@ -280,10 +280,11 @@ function AnimatedGun:spawnShot(x, y, angle, charge)
     if kind == "single" then
         Bullet(x, y, angle, ammo)
     elseif kind == "dual" then
-        -- two barrels side by side
-        local sx, sy = -sin(rad(angle)) * 2, cos(rad(angle)) * 2
-        Bullet(x + sx, y + sy, angle, ammo)
-        Bullet(x - sx, y - sy, angle, ammo)
+        -- two barrels side by side, taking turns (one bullet a shot hitting
+        -- twice as hard: half the sprites of firing both at once)
+        self.barrel = -(self.barrel or 1)
+        local side = self.barrel * 2
+        Bullet(x - sin(rad(angle)) * side, y + cos(rad(angle)) * side, angle, ammo)
     elseif kind == "spread" then
         for i = 1, ammo.pelletsPerShot do
             Bullet(x, y, angle - 25 + i * 4, ammo)

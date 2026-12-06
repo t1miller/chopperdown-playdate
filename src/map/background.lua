@@ -378,32 +378,48 @@ function Background.cave(kind)
 end
 
 -- The background for a level: screen-fixed, scrolled sideways at a slower
--- rate than the camera for depth.
+-- rate than the camera for depth. It's the whole background image, slid
+-- left (the Playdate draws just the part on screen, with no Lua drawing
+-- each time something moves in front of it), and a second copy after it
+-- for where it wraps round.
+local function screenSprite(image)
+    local s = gfx.sprite.new(image)
+    s:setIgnoresDrawOffset(true)
+    s:setCenter(0, 0)
+    s:setZIndex(Z.BACKGROUND)
+    return s
+end
+
 function Background:init(kind)
-    Background.super.init(self)
+    Background.super.init(self, nil)
     cache[kind] = cache[kind] or BUILDERS[kind]()
     self.image = cache[kind]
     self.shownX = nil
+    self:setImage(self.image)
     self:setIgnoresDrawOffset(true)
     self:setCenter(0, 0)
-    self:setSize(DISPLAY_WIDTH, DISPLAY_HEIGHT)
-    self:moveTo(0, 0)
     self:setZIndex(Z.BACKGROUND)
+    self:moveTo(0, 0)
     self:add()
+    self.wrap = screenSprite(self.image)
+    self.wrap:setVisible(false)
+    self.wrap:add()
 end
 
 function Background:update()
     local x = Background.scroll()
     if x ~= self.shownX then
         self.shownX = x
-        self:markDirty()
+        self:moveTo(-x, 0)
+        local wraps = WIDTH - x < DISPLAY_WIDTH
+        self.wrap:setVisible(wraps)
+        if wraps then self.wrap:moveTo(WIDTH - x, 0) end
     end
 end
 
-function Background:draw()
-    local x = self.shownX or 0
-    self.image:draw(-x, 0)
-    if WIDTH - x < DISPLAY_WIDTH then self.image:draw(WIDTH - x, 0) end
+function Background:remove()
+    self.wrap:remove()
+    Background.super.remove(self)
 end
 
 -- ---------------------------------------------------------- waterfall

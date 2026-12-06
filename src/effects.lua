@@ -20,10 +20,38 @@ local IMPACT_FRAMES <const> = 5
 -- A quick puff where a bullet hits something.
 class("Impact").extends(gfx.sprite)
 
+-- its frames, drawn once (the uzi makes a lot of these)
+local impactFrames = nil
+local function impactImages()
+    if impactFrames then return impactFrames end
+    impactFrames = {}
+    for f = 0, IMPACT_FRAMES do
+        local img = gfx.image.new(13, 13, gfx.kColorClear)
+        gfx.pushContext(img)
+            gfx.setColor(gfx.kColorBlack)
+            if f <= 1 then
+                -- bright star: white core, black rays
+                gfx.drawLine(6, 1, 6, 11)
+                gfx.drawLine(1, 6, 11, 6)
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillCircleAtPoint(6, 6, 2)
+            elseif f <= 3 then
+                gfx.drawCircleAtPoint(6, 6, 1 + f)
+            else
+                ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
+                gfx.drawCircleAtPoint(6, 6, 2 + f)
+            end
+        gfx.popContext()
+        impactFrames[f] = img
+    end
+    return impactFrames
+end
+
 function Impact:init(x, y)
     Impact.super.init(self)
     self.frame = 0
-    self:setSize(13, 13)
+    self.images = impactImages()
+    self:setImage(self.images[0])
     self:setZIndex(Z.EFFECT)
     self:moveTo(x, y)
     self:add()
@@ -34,24 +62,7 @@ function Impact:update()
     if self.frame > IMPACT_FRAMES then
         self:remove()
     else
-        self:markDirty()
-    end
-end
-
-function Impact:draw()
-    local f = self.frame
-    gfx.setColor(gfx.kColorBlack)
-    if f <= 1 then
-        -- bright star: white core, black rays
-        gfx.drawLine(6, 1, 6, 11)
-        gfx.drawLine(1, 6, 11, 6)
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillCircleAtPoint(6, 6, 2)
-    elseif f <= 3 then
-        gfx.drawCircleAtPoint(6, 6, 1 + f)
-    else
-        ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
-        gfx.drawCircleAtPoint(6, 6, 2 + f)
+        self:setImage(self.images[self.frame])
     end
 end
 
