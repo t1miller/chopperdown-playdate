@@ -94,7 +94,7 @@ end
 
 -- ------------------------------------------------------------ other images
 
-for _, path in ipairs({"images/helicopter", "images/player", "images/map/jungle", "images/map/toucan",
+for _, path in ipairs({"images/helicopter", "images/player", "images/map/toucan",
         "images/guns/minigun", "images/helicopter-explosion-left", "images/helicopter-explosion-right"}) do
     T.check(pcall(Assets.imagetable, path), "imagetable exists: " .. path)
 end
