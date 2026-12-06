@@ -397,12 +397,14 @@ end
 function Game:dropOneCrate(x)
     local roll = rand()
     local bridge = Level.current.bridge
+    local px = self.player.position.x
     if roll < 0.25 then
-        for _ = 1, 5 do
-            x = rand(TILE_SIZE * 2, WORLD_MAX_X - TILE_SIZE * 3)
-            if abs(x - self.player.position.x) > 200 then break end
-        end
-    elseif roll < 0.45 and bridge then
+        -- somewhere else within a dash (the jungle's too long for anywhere)
+        local side = rand(2) == 1 and 1 or -1
+        x = px + side * rand(200, 420)
+        if x < TILE_SIZE * 2 or x > WORLD_MAX_X - TILE_SIZE * 3 then x = px - side * rand(200, 420) end
+        x = clamp(x, TILE_SIZE * 2, WORLD_MAX_X - TILE_SIZE * 3)
+    elseif roll < 0.45 and bridge and abs((bridge[1] + bridge[2]) / 2 - px) < 500 then
         x = rand(bridge[1], bridge[2])
     end
     Crate(x)

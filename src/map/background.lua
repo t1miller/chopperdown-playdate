@@ -1,5 +1,5 @@
 -- Parallax backgrounds behind the level (the sky tile is see-through) and
--- the jungle canopy. Drawn once into images when the level loads.
+-- the jungle's waterfall. Drawn once into images when the level loads.
 
 import 'rng'
 import 'levels/levels'
@@ -47,24 +47,65 @@ local function treeline(r, baseY, minR, maxR, shade)
     end
 end
 
--- a few tall jungle trees: a thin trunk and a flat-topped crown
-local function tallTrees(r, groundY, count)
-    for _ = 1, count do
-        local tx, top = r(20, WIDTH - 20), r(40, 80)
-        gfx.setColor(gfx.kColorBlack)
-        ditherBlack(0.35, gfx.image.kDitherTypeBayer4x4)
-        gfx.fillRect(tx - 1, top, 3, groundY - top)
-        local w = r(26, 40)
+-- A palm tree from its foot at (x, groundY), `h` tall, its trunk curving
+-- over by `lean` px (negative: to the left) toward the crown: a ringed
+-- trunk, a few coconuts and drooping fronds with leaflets hanging off
+-- them. `shade` darkens the trunk (pale far off, darker up close).
+function Background.drawPalm(x, groundY, h, lean, shade)
+    local n = 8
+    local pts = {}
+    for i = 0, n do
+        local f = i / n
+        pts[i] = {x + lean * f * f, groundY - h * f}
+    end
+    local crownX, crownY = pts[n][1], pts[n][2]
+    -- the trunk: white, tapering, shaded, outlined, with rings
+    for i = 0, n - 1 do
+        local a, b = pts[i], pts[i + 1]
+        local w = 5 - i * 2 // n
         gfx.setColor(gfx.kColorWhite)
-        gfx.fillEllipseInRect(tx - w // 2, top - 9, w, 14)
+        gfx.setLineWidth(w + 2)
+        gfx.drawLine(a[1], a[2], b[1], b[2])
         gfx.setColor(gfx.kColorBlack)
-        ditherBlack(0.15, gfx.image.kDitherTypeBayer8x8)
-        gfx.fillEllipseInRect(tx - w // 2, top - 9, w, 14)
+        ditherBlack(shade, gfx.image.kDitherTypeBayer4x4)
+        gfx.setLineWidth(w)
+        gfx.drawLine(a[1], a[2], b[1], b[2])
         gfx.setColor(gfx.kColorBlack)
-        gfx.drawEllipseInRect(tx - w // 2, top - 9, w, 14)
+        gfx.setLineWidth(1)
+        gfx.drawLine(a[1] - w // 2, a[2] - 1, a[1] + w // 2, a[2] - 2)   -- a ring
+    end
+    -- fronds: out from the crown and drooping, leaflets hanging below
+    local fronds = {{-1, -0.55}, {-1, -0.05}, {-0.45, -0.95}, {0.45, -0.95}, {1, -0.55}, {1, -0.05}}
+    local reach = h * 0.42
+    for _, d in ipairs(fronds) do
+        local px, py = crownX, crownY
+        for k = 1, 6 do
+            local t = k / 6
+            local fx = crownX + d[1] * reach * t
+            local fy = crownY + d[2] * reach * t + reach * 0.55 * t * t
+            gfx.setColor(gfx.kColorWhite)
+            gfx.setLineWidth(4)
+            gfx.drawLine(px, py, fx, fy)
+            gfx.setColor(gfx.kColorBlack)
+            gfx.setLineWidth(2)
+            gfx.drawLine(px, py, fx, fy)
+            gfx.setLineWidth(1)
+            local leaf = 4 + (1 - t) * 3
+            gfx.drawLine(fx, fy, fx - d[1] * 2, fy + leaf)      -- leaflets
+            gfx.drawLine(fx, fy, fx + d[1] * 3, fy + leaf - 1)
+            px, py = fx, fy
+        end
+    end
+    gfx.setLineWidth(1)
+    -- coconuts
+    for _, c in ipairs({{-2, 3}, {2, 4}, {0, 6}}) do
+        gfx.setColor(gfx.kColorBlack)
+        gfx.fillCircleAtPoint(crownX + c[1], crownY + c[2], 2)
     end
 end
 
+-- palms along the jungle: (x, height, lean)
+local BACK_PALMS <const> = {{24, 46, 8}, {88, 60, -10}, {136, 40, 6}, {436, 54, 9}, {508, 64, -12}, {590, 44, 7}}
 
 -- the cave mouth: a dark arch with a rocky rim
 local function caveMouth(floorY)
@@ -129,13 +170,88 @@ local function caveMountain(kind, floorY)
     caveMouth(floorY)
 end
 
+-- A jagged mountain ridge across the whole background, joined up at the
+-- ends so it repeats seamlessly: sharp peaks and saddles, filled pale,
+-- the side away from the light shaded darker, and a black ridgeline.
+local function ridge(r, baseY, minTop, maxTop, shade)
+    local pts = {}
+    local x = 0
+    while x < WIDTH - 30 do
+        local top = r(minTop, maxTop)
+        pts[#pts + 1] = {x, top}                                        -- a peak
+        local saddle = math.min(top + r(18, 40), baseY - 6)
+        pts[#pts + 1] = {x + r(14, 26), saddle}                         -- the saddle after it
+        x += r(34, 60)
+    end
+    pts[#pts + 1] = {WIDTH, pts[1][2]}   -- (the same peak as at x = 0: it repeats)
+    for _, offset in ipairs({-WIDTH, 0}) do
+        local flat = {offset, DISPLAY_HEIGHT}
+        for _, p in ipairs(pts) do flat[#flat + 1], flat[#flat + 2] = p[1] + offset, p[2] end
+        flat[#flat + 1], flat[#flat + 2] = WIDTH + offset, DISPLAY_HEIGHT
+        local poly = playdate.geometry.polygon.new(table.unpack(flat))
+        poly:close()
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillPolygon(poly)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(shade, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillPolygon(poly)
+        -- the shady side of each peak (light from the left)
+        for i = 1, #pts - 1, 2 do
+            local peak, saddle = pts[i], pts[i + 1]
+            local px, py = peak[1] + offset, peak[2]
+            ditherBlack(shade + 0.12, gfx.image.kDitherTypeBayer8x8)
+            gfx.fillTriangle(px, py, saddle[1] + offset, saddle[2], px + 2, baseY)
+        end
+        gfx.setColor(gfx.kColorBlack)
+        for i = 1, #pts - 1 do
+            gfx.drawLine(pts[i][1] + offset, pts[i][2], pts[i + 1][1] + offset, pts[i + 1][2])
+        end
+    end
+end
+
+-- The waterfall: off a cliff just left of the cave mountain, into a pool
+-- at its foot. The cliff and the pool are in the background image; the
+-- falling water is a little sprite of its own so it can move (Waterfall).
+local FALL_X <const>, FALL_TOP <const>, FALL_BOTTOM <const> = 188, 78, 156
+local FALL_W <const> = 12
+local function waterfallCliff()
+    local cliff = playdate.geometry.polygon.new(150, DISPLAY_HEIGHT, 152, 120, 158, 96, 166, 84, 174, 80,
+        FALL_X - 2, FALL_TOP - 2, FALL_X + FALL_W + 2, FALL_TOP - 2, 210, 74, 220, 82, 228, 104, 234, DISPLAY_HEIGHT)
+    cliff:close()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillPolygon(cliff)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.32, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillPolygon(cliff)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawPolygon(cliff)
+    -- a crag or two on the rock face
+    gfx.drawLine(166, 88, 164, 124)
+    gfx.drawLine(214, 80, 218, 116)
+    -- the water's channel, worn into the lip
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(FALL_X, FALL_TOP - 3, FALL_W, FALL_BOTTOM - FALL_TOP + 3)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawLine(FALL_X - 1, FALL_TOP - 3, FALL_X - 1, FALL_BOTTOM)
+    gfx.drawLine(FALL_X + FALL_W, FALL_TOP - 3, FALL_X + FALL_W, FALL_BOTTOM)
+    -- the pool, and the river leading off from it
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillEllipseInRect(FALL_X - 20, FALL_BOTTOM - 4, FALL_W + 40, 12)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawEllipseInRect(FALL_X - 20, FALL_BOTTOM - 4, FALL_W + 40, 12)
+    for i = 0, 2 do
+        gfx.drawLine(FALL_X - 12 + i * 12, FALL_BOTTOM + 2 + i % 2 * 2, FALL_X - 6 + i * 12, FALL_BOTTOM + 2 + i % 2 * 2)
+    end
+end
+
 local function jungleImage()
     local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorWhite)
     local r = seeded(7)
     gfx.pushContext(img)
-        tallTrees(r, 160, 5)
-        treeline(r, 150, 14, 24, 0.08)   -- far forest, barely shaded
-        treeline(r, 178, 16, 28, 0.16)   -- nearer, a little darker
+        ridge(r, 176, 56, 92, 0.05)      -- mountains, pale with distance
+        waterfallCliff()
+        treeline(r, 190, 5, 9, 0.2)      -- the jungle at their feet
+        for _, p in ipairs(BACK_PALMS) do Background.drawPalm(p[1], 192, p[2], p[3], 0.25) end
         caveMountain("jungle", CAVE_FLOOR.jungle)
     gfx.popContext()
     return img
@@ -247,11 +363,13 @@ end
 local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage}
 local cache = {}
 
--- How far the background has scrolled (same for every level), and where
--- the cave is: creatures walking to it are drawn in background space.
+-- How far the background has scrolled, and where the cave is: creatures
+-- walking to it are drawn in background space. A longer level scrolls it
+-- proportionally slower, so the cave's in view from end to end.
 function Background.scroll()
     local camX = -gfx.getDrawOffset()
-    return floor(camX * PARALLAX) % WIDTH
+    local parallax = PARALLAX * math.min(1, STANDARD_WORLD_WIDTH / WORLD_MAX_X)
+    return floor(camX * parallax) % WIDTH
 end
 
 -- the cave's x across the background image, and its floor for a level
@@ -288,52 +406,69 @@ function Background:draw()
     if WIDTH - x < DISPLAY_WIDTH then self.image:draw(WIDTH - x, 0) end
 end
 
--- ----------------------------------------------------------- canopy
+-- ---------------------------------------------------------- waterfall
 
--- Vines and leaves hanging from the top of the jungle, behind the action
--- (world-space, so they scroll with the level).
-local function canopyImage(width)
-    local h = 110
-    local img = gfx.image.new(width, h, gfx.kColorClear)
-    local r = seeded(42)
-    gfx.pushContext(img)
-        gfx.setColor(gfx.kColorBlack)
-        -- leafy fringe along the top edge
-        ditherBlack(0.4, gfx.image.kDitherTypeBayer4x4)
-        local x = 0
-        while x < width do
-            local rad = r(6, 13)
-            gfx.fillCircleAtPoint(x, r(0, 6), rad)
-            x += r(5, 11)
-        end
-        -- hanging vines with leaves
-        gfx.setColor(gfx.kColorBlack)
-        x = r(5, 25)
-        while x < width do
-            local length = r(25, h - 10)
-            local sway = r(2, 5)
-            local px, py = x, 8
-            for y = 8, length, 3 do
-                local vx = x + floor(sin(y / 9 + x) * sway)
-                gfx.drawLine(px, py, vx, y)
-                if y % 12 == 0 then
-                    local side = (y // 12) % 2 == 0 and 1 or -1
-                    gfx.fillEllipseInRect(vx + side * 2 - 2, y - 1, 4, 3)   -- a leaf
-                end
-                px, py = vx, y
-            end
-            x += r(28, 70)
-        end
-    gfx.popContext()
-    return img
+-- the falling water in the jungle's background (nil elsewhere): x, top,
+-- bottom across the background image
+function Background.waterfall(kind)
+    if kind ~= "jungle" then return nil end
+    return FALL_X, FALL_TOP, FALL_BOTTOM
 end
 
-class("Canopy").extends(gfx.sprite)
+local FALL_FRAMES <const> = 4
+local FALL_FRAME_TICKS <const> = 3   -- updates per frame of falling water
+local fallImages = nil
+local function waterfallImages()
+    if fallImages then return fallImages end
+    fallImages = {}
+    local h = FALL_BOTTOM - FALL_TOP
+    for f = 1, FALL_FRAMES do
+        local img = gfx.image.new(FALL_W + 8, h + 8, gfx.kColorClear)
+        gfx.pushContext(img)
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillRect(4, 0, FALL_W, h)
+            gfx.setColor(gfx.kColorBlack)
+            -- streaks of water, stepping down a little every frame
+            for i, lane in ipairs({1, 4, 7, 10}) do
+                local phase = (f * 4 + i * 7) % 12
+                for y = phase - 12, h, 12 do
+                    gfx.drawLine(4 + lane, math.max(y, 0), 4 + lane, math.min(y + 5, h - 1))
+                end
+            end
+            -- spray where it hits the pool, puffing in and out
+            gfx.setColor(gfx.kColorWhite)
+            local puff = f % 2
+            gfx.fillEllipseInRect(0, h - 4 - puff, FALL_W + 8, 8 + puff)
+            gfx.setColor(gfx.kColorBlack)
+            ditherBlack(0.5)
+            gfx.drawEllipseInRect(0, h - 4 - puff, FALL_W + 8, 8 + puff)
+        gfx.popContext()
+        fallImages[f] = img
+    end
+    return fallImages
+end
 
-function Canopy:init(width)
-    Canopy.super.init(self, canopyImage(width))
+-- The falling water, scrolled with the background (ahead of it, behind
+-- the creatures walking past).
+class("Waterfall").extends(gfx.sprite)
+
+function Waterfall:init()
+    Waterfall.super.init(self)
+    self.images = waterfallImages()
+    self.tick = 0
+    self:setIgnoresDrawOffset(true)
     self:setCenter(0, 0)
-    self:moveTo(0, 0)
-    self:setZIndex(Z.CANOPY)
+    self:setImage(self.images[1])
+    self:setZIndex(Z.BACKGROUND + 1)
     self:add()
+end
+
+function Waterfall:update()
+    self.tick += 1
+    local frame = floor(self.tick / FALL_FRAME_TICKS) % FALL_FRAMES + 1
+    if self:getImage() ~= self.images[frame] then self:setImage(self.images[frame]) end
+    -- where it is on screen (the background repeats every WIDTH px)
+    local x = (FALL_X - 4 - Background.scroll()) % WIDTH
+    if x > DISPLAY_WIDTH then x -= WIDTH end
+    self:moveTo(x, FALL_TOP)
 end

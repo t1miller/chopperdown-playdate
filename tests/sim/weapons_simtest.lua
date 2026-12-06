@@ -2,6 +2,8 @@
 -- Every weapon fires, uses ammo and actually hits a helicopter parked above
 -- the player (which also checks the gun's aiming math).
 
+local gfx <const> = playdate.graphics
+
 local function setup()
     local game = H.freshGame()
     SimTest.waitUntil(function() return game.player.onGround end, 60, "player on the ground")
@@ -95,4 +97,38 @@ SimTest.add("weapons: reload bar fills between shots", function()
     SimTest.expect(not game.gun:canFire(), "can't fire mid-reload")
     SimTest.waitUntil(function() return game.gun:canFire() end, 60, "reload to finish")
     SimTest.expectEq(game.gun:getReloadProgress(), 0, "bar empty when ready")
+end)
+
+SimTest.add("weapons: the player's shots are gone once off screen (the uzi doesn't pile them up)", function()
+    local game, heli = setup()
+    local camX = game.cameraX or 0
+    local function alive(s) return table.indexOfElement(gfx.sprite.getAllSprites(), s) ~= nil end
+    local mine = Bullet(camX + 200, 60, 0, AMMO_TYPE.UZI_BULLET)
+    local theirs = Bullet(camX + 200, 60, 0, AMMO_TYPE.MINIGUN_BULLET)
+    SimTest.waitFrames(45)   -- 7 px a frame: 315 px on, past the screen's edge
+    SimTest.expect(not alive(mine), "the player's shot is gone off screen")
+    SimTest.expect(alive(theirs), "enemy shots (snipers fire from off screen) still fly")
+    theirs:remove()
+
+    -- the helicopter parked far off to the right, at the player's height:
+    -- every shot heads off screen
+    heli.pattern = {start = function() end, update = function() end}
+    heli:moveTo(camX + 1000 - HELICOPTER_WIDTH / 2, 120)
+
+    -- held down for 3 s, the uzi never has more than a screen's worth out
+    H.equip(game, "UZI")
+    Debug.infiniteAmmo = true
+    local most = 0
+    SimTest.hold(H.B)
+    for _ = 1, 90 do
+        SimTest.waitFrames(1)
+        local n = 0
+        for _, b in ipairs(H.spritesTagged("bullet")) do
+            if b:isPlayerShooting() then n += 1 end
+        end
+        most = math.max(most, n)
+    end
+    SimTest.release(H.B)
+    Debug.infiniteAmmo = false
+    SimTest.expect(most < 75, "at most " .. most .. " uzi bullets out at once")
 end)

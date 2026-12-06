@@ -126,8 +126,13 @@ SimTest.add("banner: outlined text sliding in, no black slab", function()
     Banner("WAVE 5", "BOSS INCOMING")
     SimTest.waitFrames(12)
     local screen = gfx.getDisplayImage()
-    -- a point in the banner's band, away from the text: not black any more
-    SimTest.expect(screen:sample(10, 90) ~= gfx.kColorBlack, "no black band behind the text")
+    -- along the banner's band, away from the text: mostly not black (the
+    -- scenery shows through)
+    local black = 0
+    for x = 4, 396, 8 do
+        if screen:sample(x, 90) == gfx.kColorBlack then black += 1 end
+    end
+    SimTest.expect(black < 25, "no black band behind the text: " .. black .. " of 50 black")
     SimTest.screenshot("103_banner")
 end)
 

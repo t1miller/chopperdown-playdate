@@ -39,7 +39,7 @@ Prototypes for new crank mechanics, switched and tuned under **CRANK SETTINGS** 
 | Harpoon tug-of-war | A harpooned helicopter stays up and fights. Crank forward to reel it in between pulls; during a pull ("IT'S PULLING!", LINE meter), let line out by cranking back, or reeling snaps the line and it escapes. | helicopter strength |
 | Dig in | Hold ↓ and crank backward to sink into a foxhole (default 8 px, about half your width). You take less damage and a smaller target; moving or jumping climbs out. | depth, damage taken |
 | Ride the wrecked jeep | A destroyed jeep stays behind. Walk into it and crank to climb in: crank forward to drive the way it faces, backward to reverse, faster cranking = more throttle. ←/→ turn it around when stopped, Ⓐ hops out. Runs over soldiers and jeeps; runs out of gas. | top speed |
-| Air-raid siren crate | A new crate. Picking it up plants a siren; stand by it and crank steadily (it wails, pitch rising with speed) to call in a jet that bombs everything on screen. | seconds of cranking |
+| Air-raid siren crate | A new crate. Picking it up plants a siren (grabbed in mid-air, it drops to the ground in reach); stand by it and crank steadily (it wails, pitch rising with speed) to call in a jet that bombs everything on screen. | seconds of cranking |
 | Steer crate chutes | Turning the crank drifts falling crates left or right. | strength |
 | Night flashlight | At night the crank aims a flashlight. Helicopters outside the beam take reduced damage; `dark` makes the night much darker and hides helicopters except in a beam (theirs or yours). | unlit damage, cone width |
 | Hotwire wrecks | Crank fast next to a wreck to start it, then fly it: the d-pad flies, your gun fires from the door, Ⓐ bails out. `boss` makes only the boss leave a flyable wreck. | flight time |
@@ -55,22 +55,34 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 | | Player outline | `black+white` (a black ring, then a white one), `black`, `off` |
 | | Bullets | `outlined` (white rim), `big` (bigger core too), `classic` |
 | | enemy shots | `round` (told apart from yours), `square` |
+| Helicopters | Hover time | 3x (1x is the old 2 s, shorter every kill; 2x, 3x or 4x as long) |
+| | then | `swing over` (cross to the other side of you, still on screen and shooting, and hover again), `fly off` (the old swoop off screen and back) |
 | Moves | Duck in the air | `on` (hold ↓ mid-air to tuck up and dodge; you still steer), `fast fall` (also drops you fast), `off` |
 | Harpoon | Harpoon gun and rope | `new` (a chunkier gun with a line reel; a twisted line that droops as it pays out and pulls taut when it hooks, shuddering while a hooked helicopter pulls), `classic` |
 | | Harpoon aimer | `lock-on` (dots that stop at the first thing the harpoon would hit, with a lock-on box round it; put away while reloading), `dashes` (the old aim line) |
 | Creatures' band | Band song | `by wave` (taking turns), `hava nagila`, `sumer`, `hidden past`, `agincourt` |
 | | by wave: switch every | 2 waves (1, 2, 3 or 5) |
+| | Time between creatures | 5 s (2, 5, 10, 20 or 40): once one's in the cave, the next sets off this long after |
+| | Creatures walk and climb | 2x (1x, 1.5x, 2x or 3x the old pace) |
 
 ## How a run goes
 
 - **Waves:** every 5 kills starts a new wave, with a banner, a health crate and a new sky (clear, rain or snow, then night with searchlights).
 - **Levels** change every 2 waves:
-  - **Jungle** (waves 1-2): sharks circle in the river under the bridge.
+  - **Jungle** (waves 1-2): eight screens long, left to right:
+    - a camp
+    - the shark river under a rope bridge
+    - temple ruins with a ziggurat to climb
+    - a waterfall pool, with a tunnel behind the falls where the spray hides you
+    - a log across a ravine
+    - the enemy outpost, with sandbags, a watchtower and a helipad
+
+    Its tiles are drawn in code (mossy earth, carved stone, ferns, monsteras, banana plants, vines), and the map is a text grid in `src/levels/jungle.lua`. Palm trees stand along it. Behind it are mountains, palms and a waterfall beside the cave mountain; the backdrop scrolls slower on a long level, so the cave stays in view.
   - **Snowfield** (3-4): ice you slide on, snowdrifts that slow you down, and a log bridge over a crevasse.
   - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. The helicopters hover above the surface, and the general's jeep stays ashore.
   - Then back to the jungle.
-- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a rope over the peak, climbs up, and lets itself down a crack into the cave, which opens up so you can see inside. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know four songs: Hava Nagila, Sumer is icumen in (a 13th-century round), Kevin MacLeod's Hidden Past and the Agincourt Carol (about 1415). The debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
-- **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering, strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
+- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a grapple hook over the peak, climbs the rope hand over hand up to it, and unhooks it at the top; the mountain opens up so you can see inside. Bigfoot comes first: he ties a fixed rope on the left peak and lets it down a crack into the cave, then lights a fire. Everyone after him crosses the ridge to that rope, slides down it and steps off onto their ledge. The next one sets off a few seconds after the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know four songs: Hava Nagila, Sumer is icumen in (a 13th-century round), Kevin MacLeod's Hidden Past and the Agincourt Carol (about 1415). The debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
+- **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering (they stay over you a while, then swing across to your other side), strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
 - **A boss** shows up every 5 waves. Destroy both gun pods to expose the rotor.
 - **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300.
 - **Scoring:** kills build a combo (up to x5), and getting hit resets it. Bonuses for fast, mid-air, harpoon and crash kills (a falling wreck hitting another helicopter).

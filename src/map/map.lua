@@ -22,7 +22,8 @@ function Map:init(level)
     self.timers = {}     -- timers this level started
 
     self.tiles = level.tiles()
-    self.columns = TILE_PER_ROW - 1
+    self.columns = level.columns or Levels.COLUMNS
+    setWorldColumns(self.columns)
     self.tilemap = gfx.tilemap.new()
     local tileset = level.tileset
     if type(tileset) == "function" then
@@ -48,7 +49,7 @@ function Map:init(level)
         self.parts[#self.parts + 1] = wall
     end
     if level.background then self:addPart(Background(level.background)) end
-    if level.canopy ~= false then self:addPart(Canopy(self.columns * TILE_SIZE)) end
+    if Background.waterfall(level.background) then self:addPart(Waterfall()) end
     if level.setup then level.setup(self) end
 end
 
@@ -70,11 +71,50 @@ function Map:spawnToucans()
     local perched = self:addPart(Toucan(50, 145, 0))   -- on the left plant
     self.timers[#self.timers + 1] = perched:startIdling()
 
-    -- now and then another one flies across
+    -- now and then another one flies across, wherever you are
     local delay = rand(20000, 30000)
     self.timers[#self.timers + 1] = playdate.timer.keyRepeatTimerWithDelay(delay, delay, function()
-        self:addPart(Toucan(-30, rand(10, 90), rand(3, 7)))
+        local camX = -gfx.getDrawOffset()
+        self:addPart(Toucan(camX - 30, rand(10, 90), rand(3, 7)))
     end)
+end
+
+-- Palm trees standing on the ground behind the action: {x, height, lean}
+-- each (lean: how far the crown leans over, negative to the left).
+local palmCache = {}
+function Map:addPalms(list)
+    for _, p in ipairs(list) do
+        local x, h, lean = p[1], p[2], p[3]
+        local key = h .. "/" .. lean
+        local reach = math.ceil(h * 0.42)
+        local w = reach * 2 + math.abs(lean) + 16
+        local footX, tall = w // 2 - lean // 2, h + reach + 8
+        if not palmCache[key] then
+            local img = gfx.image.new(w, tall, gfx.kColorClear)
+            gfx.pushContext(img)
+                Background.drawPalm(footX, h + reach + 6, h, lean, 0.4)
+            gfx.popContext()
+            palmCache[key] = img
+        end
+        local img = palmCache[key]
+        local palm = gfx.sprite.new(img)
+        palm:setCenter(footX / w, (h + reach + 6) / tall)
+        palm:setZIndex(Z.PALMS)
+        palm:moveTo(x, self:groundY(x))
+        palm:add()
+        self:addPart(palm)
+    end
+end
+
+-- a shallow pool you wade through: water in front of you, ground under it
+function Map:addPool(x1, x2, surfaceY)
+    self.pool = self:addPart(Water(x1, x2, surfaceY, true))
+end
+
+-- a waterfall pouring from (x, top) down to `bottom`, in front of
+-- everything: walk behind it and you're hidden in the spray
+function Map:addCascade(x, top, bottom)
+    self.cascade = self:addPart(Cascade(x, top, bottom))
 end
 
 -- water between x1 and x2 below surfaceY, with a couple of sharks

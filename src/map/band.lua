@@ -1,10 +1,13 @@
 -- The creatures' band. Every so often a mythical creature walks across the
 -- background, playing its instrument, to the mountain with the cave in it.
--- It throws a rope over the peak, climbs up, and lets itself down a crack
--- into the cave, where it stays where you can see it, playing along with
--- the rest. Bigfoot comes first and lights a fire; the next one only shows
--- up once the one before is inside. Each adds a part of the song (see
--- music/music), until all eleven play the whole thing together.
+-- It throws a grapple over the peak, climbs the rope hand over hand up to
+-- it, unhooks it, and crosses the ridge to the fixed rope on the left
+-- peak (bigfoot, first in, ties it there). Everyone slides down that one
+-- rope into the cave, steps off onto their ledge and stays where you can
+-- see them, playing along with the rest. Bigfoot lights a fire; the next
+-- one only shows up once the one before is inside (Settings "bandGap"
+-- later). Each adds a part of the song (see music/music), until all eleven
+-- play the whole thing together. Settings "bandSpeed" speeds them up.
 --
 -- The cave is drawn as a cutaway of the mountain (the same outline as the
 -- background's, see Background.drawCaveRock), from the moment bigfoot
@@ -23,22 +26,32 @@ import 'effects'
 local gfx <const> = playdate.graphics
 local floor <const>, rand <const>, sqrt <const> = math.floor, math.random, math.sqrt
 
+-- (speeds at "bandSpeed" 1x; the setting multiplies them)
 local SPEED <const> = 0.5                                     -- px per frame, walking (background space)
 local CLIMB_SPEED <const> = 0.6                               -- ...climbing the rope
-local SLIDE_SPEED <const> = 1.2                               -- ...letting itself down into the cave
-local FIRST_MIN <const>, FIRST_MAX <const> = 20 * 30, 40 * 30   -- frames before the first of a run
-local BIGFOOT_MIN <const>, BIGFOOT_MAX <const> = 3 * 30, 6 * 30 -- ...but bigfoot, who starts the music, comes soon
-local GAP_MIN <const>, GAP_MAX <const> = 25 * 30, 45 * 30       -- frames between creatures
+local SLIDE_SPEED <const> = 1.2                               -- ...sliding down the fixed rope
+local BIGFOOT_MIN <const>, BIGFOOT_MAX <const> = 1 * 30, 2 * 30 -- frames before bigfoot, who starts the music
 local STEP_FRAMES <const> = 9                                 -- walk animation speed
 local CLIMB_STEP_FRAMES <const> = 7
+local LEAN <const> = 20              -- degrees a climber leans into the rock
 local FOOT_GAP <const> = 8           -- stands this far out from the mountain's foot to throw
 local WINDUP_FRAMES <const> = 12     -- swinging the grapple round
 local THROW_FRAMES <const> = 28      -- the grapple flying up over the peak
 local THROW_ARC <const> = 34         -- px it flies above the peak on the way
 local SET_FRAMES <const> = 10        -- a tug to check it holds
-local TOP_FRAMES <const> = 20        -- standing on the peak before going in
+local TOP_FRAMES <const> = 24        -- on the peak, hauling the rope up
+local TIE_FRAMES <const> = 30        -- bigfoot ties the fixed rope and lets it down
 local HAND_Y <const> = -20           -- where the rope's held, up from the feet
+local ROPE_BOTTOM <const> = 0        -- the fixed rope hangs down to here (cave mouth's floor = 0)
 local MEMBERS <const> = #Song.PARTS
+
+local function speed() return Settings.get("bandSpeed") end
+
+-- frames before the next creature: Settings "bandGap" seconds, give or take
+local function gapFrames()
+    local s = Settings.get("bandGap") * 30
+    return rand(floor(s * 0.8), floor(s * 1.2))
+end
 
 -- ---------------------------------------------------------------- cutaway
 
@@ -112,13 +125,11 @@ local function baseImage(kind, lit)
             Background.drawSurface(-bgLeft, bgLeft, bgLeft + CUT_W)
             gfx.clearStencil()
         end
-        -- cracks from each peak down into the cave
+        -- the crack under the left peak, where the fixed rope goes down
         gfx.setColor(gfx.kColorBlack)
         gfx.setLineWidth(3)
-        for _, h in ipairs(hooks) do
-            local peak, inner = outline[h], chamber[h]
-            gfx.drawLine(cx(peak[1]), cy(peak[2] + 3), cx(inner[1]), cy(inner[2] + 4))
-        end
+        local peak, inner = outline[hooks[1]], chamber[hooks[1]]
+        gfx.drawLine(cx(peak[1]), cy(peak[2] + 3), cx(peak[1]), cy(inner[2] + 4))
         gfx.setLineWidth(1)
         -- the chamber: dark rock, lit up around the fire
         ditherBlack(DARK, gfx.image.kDitherTypeBayer8x8)
@@ -195,6 +206,81 @@ end
 local NOTE_CYCLE <const> = 30      -- frames for a note to rise and go
 local NOTE_RISE <const> = 10       -- px it rises
 
+-- the fixed rope everyone comes down: from the left peak, through the
+-- crack, down to the floor. Its top, relative to the cave mouth.
+local function anchor()
+    local outline, hooks = Background.caveOutline()
+    return outline[hooks[1]][1], outline[hooks[1]][2]
+end
+
+-- Draws a rope through points (a flat list): white rimmed so it shows on
+-- rock, with twists across it every few px so it reads as rope, not as the
+-- mountain's outline (as the harpoon's line does).
+local TWIST_EVERY <const> = 3
+local function drawRope(p)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.setLineWidth(5)
+    for i = 1, #p - 3, 2 do gfx.drawLine(p[i], p[i + 1], p[i + 2], p[i + 3]) end
+    gfx.setColor(gfx.kColorBlack)
+    gfx.setLineWidth(1)
+    local walked = 0
+    for i = 1, #p - 3, 2 do
+        local x1, y1, x2, y2 = p[i], p[i + 1], p[i + 2], p[i + 3]
+        gfx.drawLine(x1, y1, x2, y2)
+        local sx, sy = x2 - x1, y2 - y1
+        local seg = sqrt(sx * sx + sy * sy)
+        if seg > 0 then
+            local ux, uy = sx / seg, sy / seg
+            local d = TWIST_EVERY - walked % TWIST_EVERY
+            while d <= seg do
+                local tx, ty = x1 + ux * d, y1 + uy * d
+                gfx.drawLine(tx - ux - uy * 1.5, ty - uy + ux * 1.5, tx + ux + uy * 1.5, ty + uy - ux * 1.5)
+                d += TWIST_EVERY
+            end
+            walked += seg
+        end
+    end
+end
+
+-- the knot round the peak
+local function drawKnot(x, y)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillEllipseInRect(x - 3, y - 2, 6, 5)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawEllipseInRect(x - 3, y - 2, 6, 5)
+end
+
+-- The grapple hook on the rope's end at (x, y): a ring, a shank pointing
+-- along (ux, uy) and three prongs curling back from its tip, white rimmed
+-- like the rope.
+local GRAPPLE_LENGTH <const> = 9
+local function grappleLines(x, y, ux, uy)
+    local nx, ny = -uy, ux
+    local tx, ty = x + ux * GRAPPLE_LENGTH, y + uy * GRAPPLE_LENGTH
+    return {
+        {x, y, tx, ty},                                                      -- shank
+        {tx, ty, tx + nx * 4, ty + ny * 4},                                  -- prongs out...
+        {tx + nx * 4, ty + ny * 4, tx + nx * 5 - ux * 4, ty + ny * 5 - uy * 4},   -- ...and back
+        {tx, ty, tx - nx * 4, ty - ny * 4},
+        {tx - nx * 4, ty - ny * 4, tx - nx * 5 - ux * 4, ty - ny * 5 - uy * 4},
+        {tx, ty, tx + ux * 2, ty + uy * 2},                                  -- the middle prong, end on
+    }
+end
+local function drawGrapple(x, y, ux, uy)
+    local len = sqrt(ux * ux + uy * uy)
+    if len == 0 then ux, uy, len = 0, -1, 1 end
+    ux, uy = ux / len, uy / len
+    local lines = grappleLines(x, y, ux, uy)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.setLineWidth(3)
+    for _, l in ipairs(lines) do gfx.drawLine(l[1], l[2], l[3], l[4]) end
+    gfx.fillCircleAtPoint(x, y, 3)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.setLineWidth(1)
+    for _, l in ipairs(lines) do gfx.drawLine(l[1], l[2], l[3], l[4]) end
+    gfx.drawCircleAtPoint(x, y, 2)   -- the ring the rope's tied to
+end
+
 -- The cave with `members` in it, around the fire if it's lit. `playing`:
 -- they play (and sing: notes rise over them).
 local function drawCutaway(img, kind, members, playing, tick)
@@ -202,6 +288,10 @@ local function drawCutaway(img, kind, members, playing, tick)
     gfx.pushContext(img)
         baseImage(kind, members > 0):draw(0, 0)
         if members > 0 then
+            -- the fixed rope, behind them all
+            local ax, ay = anchor()
+            drawRope({cx(ax), cy(ay + 2), cx(ax), cy(ROPE_BOTTOM)})
+            drawKnot(cx(ax), cy(ay + 1))
             -- back row first, the fire in among them, the floor row last
             local pose = playing and (3 + floor(tick / 6) % 2) or 3
             local fireDrawn = false
@@ -247,19 +337,30 @@ function BandRope:init(z)
     self:add()
 end
 
--- pts: a flat list of screen x, y; grapple: draw the hook at the last point
-function BandRope:show(pts, grapple)
+-- pts: a flat list of screen x, y; grapple: {ux, uy}, draw the hook at the
+-- last point, pointing that way. hands: a flat list of points to draw fists
+-- at (gripping the rope); knot: a point to draw the knot round the peak at.
+function BandRope:show(pts, grapple, hands, knot)
     local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
     for i = 1, #pts, 2 do
         left, right = math.min(left, pts[i]), math.max(right, pts[i])
         top, bottom = math.min(top, pts[i + 1]), math.max(bottom, pts[i + 1])
     end
-    left, top = floor(left) - 4, floor(top) - 4
-    local local_ = {}
-    for i = 1, #pts, 2 do
-        local_[i], local_[i + 1] = pts[i] - left, pts[i + 1] - top
+    for _, extra in ipairs({hands or {}, knot or {}}) do
+        for i = 1, #extra, 2 do
+            left, right = math.min(left, extra[i]), math.max(right, extra[i])
+            top, bottom = math.min(top, extra[i + 1]), math.max(bottom, extra[i + 1])
+        end
     end
-    self.points, self.grapple = local_, grapple
+    local pad = grapple and GRAPPLE_LENGTH + 6 or 4
+    left, top, right, bottom = floor(left) - pad, floor(top) - pad, right + pad - 4, bottom + pad - 4
+    local function shift(list)
+        if not list then return nil end
+        local out = {}
+        for i = 1, #list, 2 do out[i], out[i + 1] = list[i] - left, list[i + 1] - top end
+        return out
+    end
+    self.points, self.grapple, self.hands, self.knot = shift(pts), grapple, shift(hands), shift(knot)
     self:setBounds(left, top, math.ceil(right) - left + 5, math.ceil(bottom) - top + 5)
     self:setVisible(true)
     self:markDirty()
@@ -270,19 +371,20 @@ function BandRope:hide()
 end
 
 function BandRope:draw()
-    local p = self.points
-    for pass = 1, 2 do
-        gfx.setColor(pass == 1 and gfx.kColorWhite or gfx.kColorBlack)
-        gfx.setLineWidth(pass == 1 and 3 or 1)
-        for i = 1, #p - 3, 2 do gfx.drawLine(p[i], p[i + 1], p[i + 2], p[i + 3]) end
+    local p = self.points or {}
+    drawRope(p)
+    if self.knot then drawKnot(self.knot[1], self.knot[2]) end
+    local h = self.hands
+    if h then
+        for i = 1, #h, 2 do
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillRect(h[i] - 2, h[i + 1] - 2, 5, 5)
+            gfx.setColor(gfx.kColorBlack)
+            gfx.fillRect(h[i] - 1, h[i + 1] - 1, 3, 3)
+        end
     end
-    gfx.setLineWidth(1)
     if self.grapple and #p >= 2 then
-        local x, y = p[#p - 1], p[#p]
-        gfx.setColor(gfx.kColorBlack)
-        gfx.drawLine(x - 3, y + 1, x - 2, y - 2)   -- a three-pronged hook
-        gfx.drawLine(x + 3, y + 1, x + 2, y - 2)
-        gfx.drawLine(x, y, x, y - 3)
+        drawGrapple(p[#p - 1], p[#p], self.grapple[1], self.grapple[2])
     end
 end
 
@@ -314,11 +416,11 @@ function Band:init(wave)
     Band.super.init(self)
     self.members = math.min(Save.get("band") or 0, MEMBERS)   -- in the cave
     self.walker = nil
-    self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or rand(FIRST_MIN, FIRST_MAX)
+    self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or gapFrames()
     self.tick = 0
     self.wave = wave or 1
     self.walkerSprite = bgSprite(Z.BIGFOOT)
-    self.ropeSprite = BandRope(Z.BIGFOOT - 1)
+    self.ropeSprite = BandRope(Z.BIGFOOT + 1)   -- (in front: the creature holds it)
     self.cutawaySprite = bgSprite(Z.BIGFOOT - 2)
     self.cutawaySprite:setCenter(0, 0)
     self.cutawayImage = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
@@ -351,7 +453,7 @@ function Band:setMembers(n)
     self.members = math.max(0, math.min(n, MEMBERS))
     Save.set("band", self.members)
     self.walker = nil
-    self.waitLeft = rand(GAP_MIN, GAP_MAX)
+    self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or gapFrames()
     self:playCave()
 end
 
@@ -368,7 +470,7 @@ function Band:appear()
         dir = fromLeft and 1 or -1,
         x = fromLeft and (scroll - w) or (scroll + DISPLAY_WIDTH + w),   -- background x, while walking
         frame = 0,
-        phase = "walk",   -- walk, throw, set, climb, top, descend
+        phase = "walk",   -- walk, throw, set, climb, top, ridge, tie, descend, ledge
         t = 0,            -- frames (or px, climbing and descending) into the phase
     }
     Music.play(index, index)
@@ -385,6 +487,16 @@ local function climbPath(walker)
     local path = {{outline[foot][1] - walker.dir * FOOT_GAP, 0}}
     for i = foot, hook, walker.dir do path[#path + 1] = outline[i] end
     return path, outline[hook]
+end
+
+-- Along the ridge from the peak it climbed to the fixed rope's (nil if
+-- it climbed that one).
+local function ridgePath(walker)
+    if walker.dir > 0 then return nil end
+    local outline, hooks = Background.caveOutline()
+    local path = {}
+    for i = hooks[2], hooks[1], -1 do path[#path + 1] = outline[i] end
+    return path
 end
 
 -- the point `dist` px along a path, and the direction it's heading there
@@ -411,11 +523,18 @@ local function pathLength(path)
     return total
 end
 
--- where the creature lets itself down to: its spot in the cave
-local function descentLine(walker)
-    local _, peak = climbPath(walker)
-    local spot = SPOTS[walker.index]
-    return peak[1], peak[2], spot[1], spot[2]
+-- where the slide down the fixed rope stops: the height of the creature's
+-- row in the cave (it steps off onto its ledge there)
+local function slideEnd(walker)
+    return SPOTS[walker.index][2]
+end
+
+-- the hooked grapple's lie: down the far side of the peak it's over
+local function hookDir(walker)
+    local outline, hooks = Background.caveOutline()
+    local i = walker.dir > 0 and hooks[1] or hooks[2]
+    local far = outline[i + walker.dir]
+    return far[1] - outline[i][1], far[2] - outline[i][2]
 end
 
 -- the grapple's flight from the hand to the peak: a point at 0..1
@@ -429,36 +548,62 @@ end
 
 -- ------------------------------------------------------------ update
 
+-- the phase after `phase` for this walker (skipping the ridge if it climbed
+-- the fixed rope's peak, and the tying once the rope's there)
+function Band:nextPhase(walker, phase)
+    local order = {"walk", "throw", "set", "climb", "top", "ridge", "tie", "descend", "ledge"}
+    local i = 1
+    while order[i] ~= phase do i += 1 end
+    repeat
+        i += 1
+        local skip = (order[i] == "ridge" and ridgePath(walker) == nil)
+            or (order[i] == "tie" and self.members > 0)
+    until not skip
+    return order[i]
+end
+
 -- Moves the creature on its way in along one frame. Returns true once it's
--- in the cave.
+-- at its spot in the cave.
 function Band:stepWalker(walker, caveX)
     walker.frame += 1
-    local phase = walker.phase
+    local phase, pace = walker.phase, speed()
+    local done = false
     if phase == "walk" then
-        walker.x += walker.dir * SPEED
+        walker.x += walker.dir * SPEED * pace
         local path = climbPath(walker)
         local standX = path[1][1]
         if (walker.x - caveX - standX) * walker.dir >= 0 then
             walker.standX = standX
-            walker.phase, walker.t = "throw", 0
+            done = true
         end
     elseif phase == "throw" then
         walker.t += 1
-        if walker.t >= WINDUP_FRAMES + THROW_FRAMES then walker.phase, walker.t = "set", 0 end
+        done = walker.t >= WINDUP_FRAMES + THROW_FRAMES
     elseif phase == "set" then
         walker.t += 1
-        if walker.t >= SET_FRAMES then walker.phase, walker.t = "climb", 0 end
+        done = walker.t >= SET_FRAMES
     elseif phase == "climb" then
-        walker.t += CLIMB_SPEED
-        if walker.t >= pathLength((climbPath(walker))) then walker.phase, walker.t = "top", 0 end
+        walker.t += CLIMB_SPEED * pace
+        done = walker.t >= pathLength((climbPath(walker)))
     elseif phase == "top" then
         walker.t += 1
-        if walker.t >= TOP_FRAMES then walker.phase, walker.t = "descend", 0 end
+        done = walker.t >= TOP_FRAMES
+    elseif phase == "ridge" then
+        walker.t += SPEED * pace
+        done = walker.t >= pathLength(ridgePath(walker))
+    elseif phase == "tie" then
+        walker.t += 1
+        done = walker.t >= TIE_FRAMES
     elseif phase == "descend" then
-        walker.t += SLIDE_SPEED
-        local x1, y1, x2, y2 = descentLine(walker)
-        if walker.t >= sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) then return true end
+        walker.t += SLIDE_SPEED * pace
+        local _, ay = anchor()
+        done = walker.t >= slideEnd(walker) - ay
+    elseif phase == "ledge" then
+        walker.t += SPEED * pace
+        local ax = anchor()
+        if walker.t >= math.abs(SPOTS[walker.index][1] - ax) then return true end
     end
+    if done then walker.phase, walker.t = self:nextPhase(walker, phase), 0 end
     return false
 end
 
@@ -477,7 +622,7 @@ function Band:enterCave()
     Save.set("band", self.members)
     self:playCave()   -- (keeps playing; the newcomer joins the others)
     if not self:isComplete() then
-        self.waitLeft = rand(GAP_MIN, GAP_MAX)
+        self.waitLeft = gapFrames()
     end
 end
 
@@ -517,6 +662,10 @@ function Band:announce()
     end
 end
 
+-- the phases with the cave opened up (someone's on top or going in)
+local INSIDE <const> = {top = true, ridge = true, tie = true, descend = true, ledge = true}
+local leanCache = {}   -- climbing creatures, tipped toward the rock
+
 -- places and draws the walker, its rope and the cutaway for this frame
 function Band:show()
     local scroll = Background.scroll()
@@ -525,60 +674,111 @@ function Band:show()
     local ox, oy = caveX - scroll, floorY   -- the cave mouth's floor on screen
 
     local walker, ws, rope = self.walker, self.walkerSprite, self.ropeSprite
-    local inside = walker and (walker.phase == "top" or walker.phase == "descend")
+    local inside = walker and INSIDE[walker.phase]
     if walker then
         local x, y, facing, pose = walker.x - caveX, 0, walker.dir, floor(walker.frame / STEP_FRAMES) % 2 + 1
         local phase = walker.phase
+        local lean = false
+        local ax, ay = anchor()
         if phase == "throw" or phase == "set" then
             x = walker.standX
             pose = 3 + floor(walker.t / 4) % 2   -- swinging, tugging
-            local pts
+            local hx, hy = ox + x + walker.dir * 6, oy + HAND_Y
             if phase == "set" then
-                -- the rope lies along the mountain from the hand to the peak
-                local path, peak = climbPath(walker)
-                pts = {ox + x + walker.dir * 6, oy + HAND_Y}
-                for i = 2, #path do pts[#pts + 1], pts[#pts + 2] = ox + path[i][1], oy + path[i][2] - 1 end
-                pts[#pts + 1], pts[#pts + 2] = ox + peak[1] + walker.dir * 3, oy + peak[2] + 2
-                rope:show(pts, false)
+                -- caught: the grapple hooked over the peak, the rope taut down to the hand
+                local _, peak = climbPath(walker)
+                rope:show({hx, hy, ox + peak[1], oy + peak[2]}, {hookDir(walker)})
             elseif walker.t >= WINDUP_FRAMES then
-                -- flying: the rope trails behind the grapple
+                -- flying: the grapple out in front, the rope paying out behind it
                 local f = (walker.t - WINDUP_FRAMES) / THROW_FRAMES
-                pts = {}
-                for k = 0, 8 do
+                local pts = {hx, hy}
+                for k = 1, 8 do
                     local gx, gy = grappleAt(walker, f * k / 8)
                     pts[#pts + 1], pts[#pts + 2] = ox + gx, oy + gy
                 end
-                rope:show(pts, true)
+                local n = #pts
+                rope:show(pts, {pts[n - 1] - pts[n - 3], pts[n] - pts[n - 2]})
             else
                 -- whirling the grapple overhead
                 local a = walker.t * 0.9
-                local hx, hy = ox + x + walker.dir * 6, oy + HAND_Y
-                rope:show({hx, hy, hx + math.cos(a) * 9, hy - 6 + math.sin(a) * 4}, true)
+                local ux, uy = math.cos(a), math.sin(a) * 0.5
+                rope:show({hx, hy, hx + ux * 9, hy - 6 + uy * 8}, {ux, uy})
             end
         elseif phase == "climb" then
+            -- up the rope hand over hand, leaning into the rock: the rope
+            -- runs from its fists up to the grapple on the peak (what's
+            -- below it is out of sight, behind it)
             local path, peak = climbPath(walker)
-            local px, py, dx = along(path, walker.t)
+            local px, py = along(path, walker.t)
+            x, y, lean = px, py, true
+            pose = floor(walker.frame / CLIMB_STEP_FRAMES) % 2 + 1
+            local d = walker.dir
+            local chestX, chestY = ox + px + d * 9, oy + py - 18
+            local topX, topY = ox + peak[1], oy + peak[2]
+            -- one fist at the chest, the other reaching up the rope, taking turns
+            local dx, dy = topX - chestX, topY - chestY
+            local len = math.max(sqrt(dx * dx + dy * dy), 1)
+            local reach = (pose == 1) and 7 or 3
+            local lowX, lowY = chestX + dx / len * reach, chestY + dy / len * reach
+            local highX, highY = chestX + dx / len * (10 - reach), chestY + dy / len * (10 - reach)
+            local fromX, fromY = lowX, lowY
+            if len < 10 then fromX, fromY = topX, topY end   -- (there: hands on the grapple)
+            rope:show({fromX, fromY, topX, topY}, {hookDir(walker)}, {lowX, lowY, highX, highY})
+        elseif phase == "top" then
+            -- on the peak: pulls the grapple free and reels it in to its hand
+            local _, peak = climbPath(walker)
+            x, y = peak[1], peak[2]
+            pose = 3 + floor(walker.t / 4) % 2
+            local hx, hy = ox + x + walker.dir * 6, oy + y + HAND_Y
+            local f = math.min(walker.t / (TOP_FRAMES * 0.6), 1)
+            local hookX, hookY = ox + peak[1], oy + peak[2]
+            local gx, gy = hookX + (hx - hookX) * f, hookY + (hy + 8 - hookY) * f
+            local fx, fy = hookDir(walker)
+            -- turning from lying on the rock to hanging from the hand
+            rope:show({hx, hy, gx, gy}, {fx * (1 - f), fy * (1 - f) + f}, {hx, hy})
+        elseif phase == "ridge" then
+            -- along the ridge to the fixed rope, with the coil
+            local px, py, dx = along(ridgePath(walker), walker.t)
             x, y = px, py
             if dx ~= 0 then facing = dx > 0 and 1 or -1 end
-            pose = floor(walker.frame / CLIMB_STEP_FRAMES) % 2 + 1
-            local pts = {}
-            for i = 1, #path do pts[#pts + 1], pts[#pts + 2] = ox + path[i][1], oy + path[i][2] - 1 end
-            pts[#pts + 1], pts[#pts + 2] = ox + peak[1] + walker.dir * 3, oy + peak[2] + 2
-            rope:show(pts, false)
-        elseif inside then
-            local x1, y1, x2, y2 = descentLine(walker)
-            local len = sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
-            local f = phase == "top" and 0 or math.min(walker.t / len, 1)
-            x, y = x1 + (x2 - x1) * f, y1 + (y2 - y1) * f
-            facing = x2 >= x1 and 1 or -1
-            pose = phase == "top" and 3 + floor(walker.t / 6) % 2 or 3
-            -- the rope down the crack into the cave, to where they're headed
-            rope:show({ox + x1, oy + y1 + 2, ox + x, oy + y + HAND_Y, ox + x2, oy + y2 - 2}, false)
+            rope:hide()
+        elseif phase == "tie" then
+            -- bigfoot ties the rope round the peak and lets it down the crack
+            x, y, facing = ax, ay, 1
+            pose = 3 + floor(walker.t / 5) % 2
+            local f = math.min(walker.t / TIE_FRAMES, 1)
+            rope:show({ox + ax, oy + ay + 2, ox + ax, oy + ay + 2 + (ROPE_BOTTOM - ay - 2) * f}, false, nil,
+                {ox + ax, oy + ay + 1})
+        elseif phase == "descend" then
+            -- sliding down the fixed rope, holding on overhead
+            x, y, facing, pose = ax + 1, ay + walker.t, 1, 3
+            rope:show({ox + ax, oy + ay + 2, ox + ax, oy + ROPE_BOTTOM}, false,
+                {ox + ax, oy + y - 30, ox + ax, oy + y - 25}, {ox + ax, oy + ay + 1})
+        elseif phase == "ledge" then
+            -- stepping off along its ledge to its spot
+            local spot = SPOTS[walker.index]
+            local d = spot[1] >= ax and 1 or -1
+            x, y, facing = ax + d * walker.t, spot[2], d
+            rope:show({ox + ax, oy + ay + 2, ox + ax, oy + ROPE_BOTTOM}, false, nil, {ox + ax, oy + ay + 1})
         else
             rope:hide()
         end
-        ws:setImage(Creatures.image(walker.name, pose), facing < 0 and gfx.kImageFlippedX or gfx.kImageUnflipped)
-        ws:moveTo(floor(ox + x), floor(oy + y))
+        local img = Creatures.image(walker.name, pose)
+        if lean then
+            -- tipped toward the rock; placed so the feet stay on the path
+            local key = walker.name .. pose
+            leanCache[key] = leanCache[key] or img:rotatedImage(LEAN)
+            local h = select(2, img:getSize())
+            local r = math.rad(LEAN)
+            local centerX = ox + x + facing * (h / 2) * math.sin(r)
+            local centerY = oy + y - (h / 2) * math.cos(r)
+            img = leanCache[key]
+            ws:setImage(img, facing < 0 and gfx.kImageFlippedX or gfx.kImageUnflipped)
+            ws:moveTo(floor(centerX), floor(centerY + select(2, img:getSize()) / 2))
+        else
+            ws:setImage(img, facing < 0 and gfx.kImageFlippedX or gfx.kImageUnflipped)
+            ws:moveTo(floor(ox + x), floor(oy + y))
+        end
         ws:setVisible(true)
     else
         ws:setVisible(false)

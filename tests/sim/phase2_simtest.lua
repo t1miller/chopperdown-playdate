@@ -193,10 +193,10 @@ SimTest.add("terrain: rocket and a-bomb blasts flatten plants and bridge rails, 
     local game = setup()
     local map = Map.current
     local BLANK = 0   -- empty: the background shows through
-    -- a bridge rail tile (row 8, column 15 of the map) and the ground below
-    local railX, railY = 290, 150
+    -- a bridge rail tile (row 9, column 15 of the map) and the ground below
+    local railX, railY = 290, 170
     local groundX, groundY = 200, 230
-    SimTest.expectEq(map:tileAt(railX, railY), 6, "bridge rail tile to start with")
+    SimTest.expectEq(map:tileAt(railX, railY), Levels.jungle.tileIds.RAIL, "bridge rail tile to start with")
     local ground = map:tileAt(groundX, groundY)
 
     -- an RPG rocket going off at the rail
@@ -215,7 +215,7 @@ SimTest.add("terrain: rocket and a-bomb blasts flatten plants and bridge rails, 
     SimTest.expect(game.player.onGround, "still on solid ground")
 
     -- grenades don't flatten scenery (only rockets and the a-bomb)
-    local plantX, plantY = 30, 100
+    local plantX, plantY = 30, 150   -- (the monstera on the mound at the start)
     local plant = map:tileAt(plantX, plantY)
     Projectile(plantX, plantY, 0, AMMO_TYPE.GRENADE):explode()
     SimTest.expectEq(map:tileAt(plantX, plantY), plant, "grenade leaves the plant")

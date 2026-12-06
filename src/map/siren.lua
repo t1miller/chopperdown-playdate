@@ -13,6 +13,7 @@ local POST_FRAMES <const> = 40 * 30   -- unused, it's gone after this long
 local STRIKE_DAMAGE <const> = 150     -- enough to drop any gunship
 local JET_SPEED <const> = 9
 local BOMB_SPACING <const> = 45
+local GRAVITY <const> = 0.6           -- the post dropping to the ground
 
 -- ----------------------------------------------------------- crate art
 
@@ -78,13 +79,28 @@ end
 -- ----------------------------------------------------------- siren post
 
 -- An air-raid siren on a pole (Settings "siren"), planted where the player
--- picked up its crate. Stand by it and crank steadily: it wails, rising
--- with your speed, and after Settings.sirenSeconds of wailing it calls in
--- an airstrike that hits everything on screen. One use.
+-- picked up its crate. Grabbed in mid-air (the crate still on its chute),
+-- it drops to the ground first, so it's in reach. Stand by it and crank
+-- steadily: it wails, rising with your speed, and after
+-- Settings.sirenSeconds of wailing it calls in an airstrike that hits
+-- everything on screen. One use.
 class("SirenPost").extends(gfx.sprite)
 
--- onStrike(): calls the airstrike in (Game supplies it)
-function SirenPost:init(x, groundY, onStrike)
+-- the ground under (x, y): straight down, or the nearest ground beside it
+-- (over the river, say)
+local function groundUnder(x, y)
+    local from = math.max(y - 4, 0)
+    for _, dx in ipairs({0, -20, 20, -40, 40, -60, 60, -80, 80, -120, 120, -160, 160}) do
+        local nx = clamp(x + dx, TILE_SIZE, WORLD_MAX_X - TILE_SIZE)
+        local top = Map.floorBelow(nx, from)
+        if top then return nx, top end
+    end
+    return x, y
+end
+
+-- (x, y): where the player was (feet). onStrike(): calls the airstrike in
+-- (Game supplies it)
+function SirenPost:init(x, y, onStrike)
     SirenPost.super.init(self)
     self.tag = "siren"
     self.clearsOnLevelChange = true
@@ -97,15 +113,35 @@ function SirenPost:init(x, groundY, onStrike)
     self:setSize(24, 44)
     self:setCenter(0.5, 1)
     self:setZIndex(Z.CRATE)
-    self:moveTo(x, groundY)
+    local gx, groundY = groundUnder(x, y)
+    self.groundY, self.vy = groundY, 0
+    self.falling = groundY > y + 1 or gx ~= x
+    self:moveTo(gx, self.falling and y or groundY)
     self:add()
     self.meter = Meter("SIREN")
     self.meter:hide()
-    Popup(x, groundY - 60, {"CRANK THE SIREN!"})
+    if not self.falling then self:landed() end
+end
+
+-- on the ground: ready to crank
+function SirenPost:landed()
+    self.falling = false
+    self:moveTo(self.x, self.groundY)
+    Popup(self.x, self.groundY - 60, {"CRANK THE SIREN!"})
 end
 
 function SirenPost:update()
     self.frame += 1
+    if self.falling then
+        self.vy += GRAVITY
+        if self.y + self.vy >= self.groundY then
+            self:landed()
+            Effects.impact(self.x, self.groundY - 2)
+        else
+            self:moveBy(0, self.vy)
+        end
+        return
+    end
     self.lifeLeft -= 1
     if self.lifeLeft <= 0 then self:destroy() return end
     local player = Player.current

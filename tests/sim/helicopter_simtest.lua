@@ -12,8 +12,10 @@ SimTest.add("helicopter: flies in and settles into a hover over the player", fun
     SimTest.screenshot("06_hovering")
 end)
 
-SimTest.add("helicopter: swoops out and comes back from the other side", function()
+SimTest.add("helicopter: (fly off) swoops out and comes back from the other side", function()
     local game = H.freshGame()
+    Settings.set("heliLeave", "fly off")
+    Settings.set("heliHover", 1)
     PERKS.INVINCIBLE:activate()
     local heli = game.helicopter
     SimTest.waitUntil(function() return heli.phase == "hover" end, 90, "hover")
@@ -22,6 +24,29 @@ SimTest.add("helicopter: swoops out and comes back from the other side", functio
     SimTest.waitUntil(function() return heli.phase == "enter" end, 90, "come back")
     SimTest.expect(heli.facingLeft ~= facing, "comes back facing the other way")
     SimTest.waitUntil(function() return heli.phase == "hover" end, 90, "hover again")
+    Settings.reset()
+end)
+
+SimTest.add("helicopter: hovers 3x as long, then swings over the player and keeps shooting", function()
+    Settings.reset()
+    SimTest.expectEq(Settings.get("heliHover"), 3, "3x by default")
+    SimTest.expectEq(Settings.get("heliLeave"), "swing over", "swings over by default")
+    local game = H.freshGame()
+    PERKS.INVINCIBLE:activate()
+    local heli = game.helicopter
+    SimTest.waitUntil(function() return heli.phase == "hover" end, 90, "hover")
+    SimTest.expect(heli.hoverLeft >= heli.hoverFrames * 3 - 2, "three times the hover: " .. heli.hoverLeft)
+    SimTest.expect(heli.hoverLeft >= 150, "5 s or more over the player at first, " .. heli.hoverLeft .. " frames")
+    local px = game.player.position.x
+    local side = heli:centerX() >= px and 1 or -1
+    heli.hoverLeft = 1
+    SimTest.waitUntil(function() return heli.phase == "swing" end, 30, "swing over")
+    SimTest.waitUntil(function() return heli.phase == "hover" end, 90, "hovering again")
+    local camX = game.cameraX or 0
+    SimTest.expect((heli:centerX() - px) * side < 0, "now on the other side of the player")
+    SimTest.expect(heli.x + heli.width > camX and heli.x < camX + DISPLAY_WIDTH, "never left the screen")
+    SimTest.expect(heli.gun.shooting, "still shooting")
+    SimTest.screenshot("158_heli_swung_over")
 end)
 
 SimTest.add("helicopter: its minigun shoots the player", function()

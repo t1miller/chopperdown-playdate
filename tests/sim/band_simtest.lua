@@ -1,6 +1,7 @@
 ---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
--- The creatures' band: mythical creatures rope their way over the peak and
--- down into the cave one at a time, each adding its instrument to the song,
+-- The creatures' band: mythical creatures climb a rope up the mountain,
+-- cross to the fixed rope on the left peak and slide down it into the cave,
+-- one at a time, each adding its instrument to the song,
 -- until they all play together around the fire. They play Hava Nagila,
 -- Sumer is icumen in, Hidden Past or the Agincourt Carol. (Music is muted in tests; Music.state
 -- says what would play.)
@@ -30,7 +31,7 @@ SimTest.add("band: bigfoot comes first, ropes his way over the peak and down int
     local band = game.band
     SimTest.expectEq(band.members, 0, "nobody in the cave yet")
     SimTest.expect(band:current() == nil and not band.walkerSprite:isVisible(), "nobody walking at first")
-    SimTest.expect(band.waitLeft >= 3 * 30 and band.waitLeft <= 6 * 30, "bigfoot comes soon: " .. band.waitLeft)
+    SimTest.expect(band.waitLeft >= 1 * 30 and band.waitLeft <= 2 * 30, "bigfoot comes right away: " .. band.waitLeft)
     SimTest.expect(not Music.state.playing, "no music before him")
     SimTest.expect(not band.cutawaySprite:isVisible(), "the cave's closed")
     SimTest.screenshot("130_band_cave")
@@ -62,23 +63,46 @@ SimTest.add("band: bigfoot comes first, ropes his way over the peak and down int
     SimTest.expect(math.abs(w.x - caveX) > 60, "out at the foot, not at the cave mouth")
     SimTest.waitFrames(26)
     SimTest.expect(band.ropeSprite:isVisible(), "the grapple's flying, rope trailing")
+    SimTest.expect(band.ropeSprite.grapple ~= nil, "a grapple hook on the end")
     SimTest.screenshot("131_band_throw")
     SimTest.waitUntil(function() return w.phase == "climb" end, 60, "the rope caught: climbing")
-    SimTest.waitFrames(70)
+    SimTest.waitFrames(45)
     SimTest.expect(band.walkerSprite.y < floorY - 20, "up the mountainside: feet at " .. band.walkerSprite.y)
     SimTest.expect(band.ropeSprite:isVisible(), "on the rope")
+    -- the rope he threw: from his hands up to the grapple on the peak,
+    -- nothing trailing down behind him
+    local peakY = math.max(outline[4][2], outline[6][2])   -- (the lower of the two peaks)
+    local ropeTop, ropeBottom = band.ropeSprite.y, band.ropeSprite.y + band.ropeSprite.height
+    SimTest.expect(ropeBottom < band.walkerSprite.y, ("no rope below him: rope ends at %d, feet at %d"):format(
+        ropeBottom, band.walkerSprite.y))
+    SimTest.expect(ropeTop <= floorY + peakY + 2, "it goes up to the peak: " .. ropeTop)
+    SimTest.expect(band.ropeSprite.grapple ~= nil, "hooked on with the grapple")
+    SimTest.expect(band.ropeSprite.hands ~= nil, "his hands on it")
+    SimTest.expect(band.ropeSprite:getZIndex() > band.walkerSprite:getZIndex(), "in front of him: he's holding it")
     SimTest.expect(not band.cutawaySprite:isVisible(), "the cave's still closed")
     SimTest.screenshot("132_band_climb")
 
-    -- on the peak, the mountain opens up to show the cave; he lets himself down
+    -- on the peak, the mountain opens up to show the cave; he unhooks the grapple
     SimTest.waitUntil(function() return w.phase == "top" end, 300, "reaches the peak")
-    SimTest.waitFrames(2)
+    SimTest.waitFrames(8)
     SimTest.expect(band.walkerSprite.y < floorY - 70, "on top: feet at " .. band.walkerSprite.y)
     SimTest.expect(band.cutawaySprite:isVisible(), "the cave opens up")
+    SimTest.expect(band.ropeSprite.y + band.ropeSprite.height < floorY - 5, "reeling the grapple in")
     SimTest.screenshot("133_band_peak")
-    SimTest.waitUntil(function() return w.phase == "descend" end, 40, "going in")
-    SimTest.waitFrames(30)
+    -- first in: he ties the fixed rope on the left peak and lets it down
+    SimTest.waitUntil(function() return w.phase == "tie" end, 200, "ties the fixed rope")
+    local ax, ay = Background.caveOutline()[4][1], Background.caveOutline()[4][2]
+    local screenX = caveX - Background.scroll() + ax
+    SimTest.expect(math.abs(band.walkerSprite.x - screenX) <= 2, "on the left peak")
+    SimTest.waitFrames(20)
+    SimTest.screenshot("133_band_tie")
+    SimTest.waitUntil(function() return w.phase == "descend" end, 60, "going in")
+    SimTest.waitFrames(12)
+    SimTest.expect(math.abs(band.walkerSprite.x - (caveX - Background.scroll() + ax)) <= 2, "sliding down the fixed rope")
+    SimTest.expect(band.walkerSprite.y > floorY + ay + 10, "on the way down")
     SimTest.screenshot("134_band_descend")
+    SimTest.waitUntil(function() return w.phase == "ledge" end, 90, "steps off onto his ledge")
+    SimTest.expectEq(band.walkerSprite.y, floorY + Band.SPOTS[1][2], "at the top ledge's height")
     SimTest.waitUntil(function() return band.members == 1 end, 150, "down in the cave")
     SimTest.expect(band:current() == nil, "inside now")
     SimTest.expect(Music.state.playing, "the music keeps going once he's in")
@@ -108,12 +132,67 @@ SimTest.add("band: the next creature only comes once the one before is inside", 
     SimTest.screenshot("136_band_dragon_climb")
     walkIn(band)
     SimTest.expectEq(band.members, 2, "two in the cave")
-    SimTest.expect(band.waitLeft >= 25 * 30, "a gap before the next: " .. band.waitLeft)
+    local gap = Settings.get("bandGap") * 30
+    SimTest.expect(band.waitLeft >= gap * 0.8 and band.waitLeft <= gap * 1.2, "a short gap before the next: " .. band.waitLeft)
     SimTest.expect(Music.state.playing and Music.state.members == 2 and Music.state.featured == nil, "both keep playing in the gap")
     SimTest.waitFrames(60)
     SimTest.expect(Music.state.playing, "still playing")
     SimTest.expect(Debug.summonCreature(), "debug: summon the next now")
     SimTest.expectEq(band:current().name, "minotaur", "the minotaur next")
+end)
+
+SimTest.add("band: everyone climbs their own rope, then slides down the one fixed rope", function()
+    local game = setup(2)
+    local band = game.band
+    local caveX, floorY = Background.cave(Level.current.background)
+    local outline = Background.caveOutline()
+    for _, dir in ipairs({-1, 1}) do
+        Debug.summonCreature()
+        local w = band:current()
+        w.dir = dir
+        band:skipTo("climb")
+        SimTest.waitFrames(30)
+        SimTest.expect(band.ropeSprite:isVisible() and band.ropeSprite.hands ~= nil, w.name .. " climbs its rope")
+        if dir < 0 then SimTest.screenshot("136_band_climb_right") end
+        SimTest.waitUntil(function() return w.phase == "top" end, 300, w.name .. " on the peak")
+        if dir < 0 then
+            -- from the right: across the ridge to the left peak
+            SimTest.waitUntil(function() return w.phase == "ridge" end, 60, "crosses the ridge")
+            SimTest.waitFrames(15)
+            SimTest.screenshot("136_band_ridge")
+        end
+        SimTest.waitUntil(function() return w.phase == "descend" end, 200, w.name .. " goes in")
+        SimTest.expect(w.phase ~= "tie", "(the rope's already tied)")
+        SimTest.waitFrames(6)
+        local ropeX = caveX - Background.scroll() + outline[4][1]
+        SimTest.expect(math.abs(band.walkerSprite.x - ropeX) <= 2, w.name .. ": down the same fixed rope")
+        SimTest.waitUntil(function() return band:current() == nil end, 150, w.name .. " in")
+    end
+    SimTest.expectEq(band.members, 4, "both in")
+    SimTest.waitFrames(3)
+    SimTest.screenshot("136_band_fixed_rope")
+end)
+
+SimTest.add("band: comes together quickly: a few seconds between creatures, faster on foot (settings)", function()
+    local game = setup(3)
+    local band = game.band
+    SimTest.expectEq(Settings.get("bandGap"), 5, "5 seconds between them by default")
+    SimTest.expectEq(Settings.get("bandSpeed"), 2, "twice the old pace")
+    Debug.summonCreature()
+    local w = band:current()
+    local x0 = w.x
+    SimTest.waitFrames(10)
+    SimTest.expect(math.abs(w.x - x0) >= 9, "walks a pixel a frame: " .. math.abs(w.x - x0))
+    Settings.set("bandSpeed", 3)
+    x0 = w.x
+    SimTest.waitFrames(10)
+    SimTest.expect(math.abs(w.x - x0) >= 14, "faster if set: " .. math.abs(w.x - x0))
+    walkIn(band)
+    Settings.set("bandGap", 2)
+    Debug.summonCreature()
+    walkIn(band)   -- (the gap is drawn when the last one gets in)
+    SimTest.expect(band.waitLeft <= 2 * 30 * 1.2, "2 seconds if set: " .. band.waitLeft)
+    Settings.reset()
 end)
 
 SimTest.add("band: everyone who's in stays in view, playing and singing", function()

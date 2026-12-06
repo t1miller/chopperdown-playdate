@@ -270,7 +270,6 @@ Levels.reef = {
     pits = {},
     bridge = {380, 620},                  -- the ship's deck
     background = "reef",
-    canopy = false,
     skies = {"clear", "night"},           -- no rain or snow underwater
     jeeps = false,                        -- the general doesn't do scuba
     physics = {swim = true, surfaceY = Levels.REEF_SURFACE_Y},

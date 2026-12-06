@@ -322,6 +322,25 @@ SimTest.add("crank siren: slow cranking never calls it; off keeps it out of crat
     SimTest.expect(not hasSiren(), "not when off")
 end)
 
+SimTest.add("crank siren: grabbed in mid-air, the post drops to the ground in reach", function()
+    local game = setup()
+    local player = game.player
+    local groundY = player.position.y
+    SimTest.tap(H.A)
+    SimTest.waitUntil(function() return player.vy >= 0 end, 60, "the top of the jump")
+    SimTest.expect(player.position.y < groundY - 20, "well up in the air")
+    game.player.onPickup({itemName = "SIREN", pickUp = function() end} --[[@as any]])
+    local post = firstOf(SirenPost) --[[@as SirenPost]]
+    SimTest.expect(post.falling, "dropping")
+    SimTest.expect(post.y < groundY - 20, "starts where it was grabbed")
+    SimTest.screenshot("crank_09_siren_dropping")
+    SimTest.waitUntil(function() return not post.falling end, 60, "lands")
+    SimTest.expectEq(post.y, groundY, "on the ground")
+    SimTest.waitUntil(function() return player.onGround end, 60, "player lands")
+    H.crank(0, 20)
+    SimTest.waitUntil(function() return firstOf(Airstrike) ~= nil end, 150, "in reach: cranking calls the strike")
+end)
+
 -- -------------------------------------------------------------- crate steer
 
 SimTest.add("crank crates: turning the crank steers a falling crate", function()

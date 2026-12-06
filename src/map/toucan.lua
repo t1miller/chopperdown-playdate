@@ -1,5 +1,6 @@
 import 'library/AnimatedSprite'
 
+local gfx <const> = playdate.graphics
 local rand <const> = math.random
 
 local IDLE_ANIMATIONS <const> = {"squawk", "look_up", "look_down"}
@@ -26,7 +27,8 @@ end
 function Toucan:update()
     if self.flySpeed ~= 0 then
         self:moveBy(self.flySpeed, 0)
-        if self.x > WORLD_MAX_X then   -- they start off the left edge
+        -- (they start off the left edge of the screen)
+        if self.x > WORLD_MAX_X or self.x > -gfx.getDrawOffset() + DISPLAY_WIDTH + 60 then
             self:remove()
             return
         end

@@ -61,6 +61,8 @@ end)
 
 SimTest.add("swooping: the helicopter only shoots while hovering", function()
     local game = H.freshGame()
+    Settings.set("heliLeave", "fly off")
+    Settings.set("heliHover", 1)
     resetPerks()
     PERKS.INVINCIBLE:activate()
     local heli = game.helicopter
@@ -83,6 +85,7 @@ SimTest.add("swooping: the helicopter only shoots while hovering", function()
     end
     SimTest.expectEq(fired, 0, "no bullets fired during the swoop out and back in")
     SimTest.expect(heli.gun.shooting, "shooting again once back over the player")
+    Settings.reset()
 end)
 
 -- ----------------------------------------------------------------- pilot

@@ -34,6 +34,7 @@ local LEVEL_IN_RIGHT <const> = {7,8,9,10,11,11,11,11,11,11,11,11,11,11,11,11,11,
 -- moves and shoots; see patterns.lua). Common phases:
 --   "enter"  swooping in from off screen
 --   "hover"  over the player, following them, shooting (hover pattern)
+--   "swing"  crossing over the player to hover the other side (hover pattern)
 --   "exit"   swooping out the far side
 --   "crash"  shot down or harpooned, falling until it explodes
 -- Patterns add their own phases ("strafe", "bomb", "aim", ...).
@@ -259,7 +260,7 @@ function Helicopter:hit(shot)
 
     if self.health <= 0 then
         self:takeDown("shot")
-    elseif self.phase == "hover" or self.phase == "aim" then
+    elseif self.phase == "hover" or self.phase == "swing" or self.phase == "aim" then
         -- no flash while swooping; it's too quick to notice
         self:showPose("hit")
         self.gun:flashHit()

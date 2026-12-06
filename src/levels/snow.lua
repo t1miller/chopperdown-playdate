@@ -197,7 +197,6 @@ Levels.snow = {
     pits = {{460, 560}},                  -- the crevasse under the log bridge
     bridge = {440, 580},
     background = "snow",
-    canopy = false,
     skies = {"snow", "clear", "night"},
     physics = {ice = Levels.set({ICE})},
     setup = function(map)

@@ -5,6 +5,38 @@ import 'settings'
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
 
+-- the player's shots are gone once they're this far off screen (the uzi
+-- fires 40 a second: left to cross the whole map, hundreds piled up)
+local OFFSCREEN_MARGIN <const> = 60
+
+-- one image per look, shared by every bullet (cheaper than drawing each)
+local images = {}
+local function bulletImage(w, h, rim, round, color)
+    local key = w .. "x" .. h .. "r" .. rim .. (round and "o" or "s") .. tostring(color)
+    local img = images[key]
+    if img then return img end
+    img = gfx.image.new(w, h, gfx.kColorClear)
+    gfx.pushContext(img)
+        if round then
+            if rim > 0 then
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillEllipseInRect(0, 0, w, h)
+            end
+            gfx.setColor(color)
+            gfx.fillEllipseInRect(rim, rim, w - rim * 2, h - rim * 2)
+        else
+            if rim > 0 then
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillRect(0, 0, w, h)
+            end
+            gfx.setColor(color)
+            gfx.fillRect(rim, rim, w - rim * 2, h - rim * 2)
+        end
+    gfx.popContext()
+    images[key] = img
+    return img
+end
+
 -- A small square that flies in a straight line. Used by both the player's
 -- guns and the helicopter's minigun (ammo.isPlayerShooting tells them apart).
 -- Spawned at the gun's muzzle.
@@ -28,7 +60,8 @@ function Bullet:init(x, y, angle, ammo, onRemoved)
     self.rim = look == "classic" and 0 or 1
     self.round = not ammo.isPlayerShooting and Settings.get("enemyShots") == "round"
     local grow = look == "big" and 1 or 0
-    self:setSize(w + grow + self.rim * 2, h + grow + self.rim * 2)
+    self:setImage(bulletImage(w + grow + self.rim * 2, h + grow + self.rim * 2, self.rim, self.round,
+        ammo.color or gfx.kColorBlack))
     self:setCollideRect(self.rim, self.rim, w + grow, h + grow)   -- the core is what hits
     self:setZIndex(Z.PROJECTILE)
     self:moveTo(x, y)
@@ -84,26 +117,12 @@ function Bullet:update()
 
     if isOutOfWorld(self.x, self.y) then
         self:destroy(false)
-    end
-end
-
-function Bullet:draw()
-    local w, h, rim = self.width, self.height, self.rim
-    if self.round then
-        if rim > 0 then
-            gfx.setColor(gfx.kColorWhite)
-            gfx.fillEllipseInRect(0, 0, w, h)
+    elseif playerShot then
+        local camX = -gfx.getDrawOffset()
+        if self.x < camX - OFFSCREEN_MARGIN or self.x > camX + DISPLAY_WIDTH + OFFSCREEN_MARGIN then
+            self:destroy(false)
         end
-        gfx.setColor(self.ammo.color or gfx.kColorBlack)
-        gfx.fillEllipseInRect(rim, rim, w - rim * 2, h - rim * 2)
-        return
     end
-    if rim > 0 then
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillRect(0, 0, w, h)
-    end
-    gfx.setColor(self.ammo.color or gfx.kColorBlack)
-    gfx.fillRect(rim, rim, w - rim * 2, h - rim * 2)
 end
 
 function Bullet:collisionResponse()

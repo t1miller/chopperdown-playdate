@@ -202,6 +202,8 @@ end)
 
 SimTest.add("crates: landed crates blink and disappear after 8 seconds", function()
     local game = setup()
+    Settings.set("heliLeave", "fly off")   -- (hovering longer, it'd shoot the crate)
+    Settings.set("heliHover", 1)
     H.spawnOnly(game, "gunship", "hover").gun:stopShooting()
     local crate = Crate(game.player.position.x + 200, "SHOTGUN")
     SimTest.waitUntil(function() return crate.landed end, 240, "landing")

@@ -6,21 +6,24 @@ local floor <const>, sin <const>, rand <const> = math.floor, math.sin, math.rand
 local FIN_SPEED <const> = 0.8
 local LEAP_MIN <const>, LEAP_MAX <const> = 6 * 30, 11 * 30   -- frames between leaps
 local LEAP_FRAMES <const> = 28
-local LEAP_HEIGHT <const> = 15   -- snaps up just under the bridge deck
+local LEAP_HEIGHT <const> = 7    -- (the water's right up under the bridge deck)
 
 -- ------------------------------------------------------------- water
 
 -- A body of water between x1 and x2 below `surfaceY`: dithered, with a
 -- rippling surface line. Anything that falls in is fair game for sharks.
+-- `front`: a shallow pool you wade through, drawn over you (lighter, so
+-- you show through it).
 class("Water").extends(gfx.sprite)
 
-function Water:init(x1, x2, surfaceY)
+function Water:init(x1, x2, surfaceY, front)
     Water.super.init(self)
     self.x1, self.x2, self.surfaceY = x1, x2, surfaceY
+    self.front = front
     self.frame = 0
     self:setCenter(0, 0)
     self:setBounds(x1, surfaceY - 2, x2 - x1, DISPLAY_HEIGHT - surfaceY + 2)
-    self:setZIndex(Z.WATER)
+    self:setZIndex(front and Z.PLAYER + 5 or Z.WATER)
     self:add()
 end
 
@@ -32,7 +35,7 @@ end
 function Water:draw()
     local w, h = self.width, self.height
     gfx.setColor(gfx.kColorBlack)
-    ditherBlack(0.3, gfx.image.kDitherTypeBayer4x4)
+    ditherBlack(self.front and 0.15 or 0.3, gfx.image.kDitherTypeBayer4x4)
     gfx.fillRect(0, 3, w, h - 3)
     gfx.setColor(gfx.kColorBlack)
     local phase = self.frame / 6
@@ -47,6 +50,74 @@ end
 -- is (x, y) under this water?
 function Water:contains(x, y)
     return x >= self.x1 and x <= self.x2 and y >= self.surfaceY
+end
+
+-- ------------------------------------------------------------- waterfall
+
+local CASCADE_W <const> = 14
+local CASCADE_FRAMES <const> = 4
+local CASCADE_TICKS <const> = 3      -- updates per frame of falling water
+
+-- frames of falling water `h` px tall: streaks stepping down, half
+-- see-through (you can just make out who's behind it), spray at the foot
+local function cascadeImages(h)
+    local frames = {}
+    for f = 1, CASCADE_FRAMES do
+        local img = gfx.image.new(CASCADE_W + 12, h + 10, gfx.kColorClear)
+        gfx.pushContext(img)
+            -- the lip it spills over
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillEllipseInRect(4, 0, CASCADE_W + 4, 6)
+            gfx.setColor(gfx.kColorWhite)
+            gfx.setDitherPattern(0.5, gfx.image.kDitherTypeBayer2x2)
+            gfx.fillRect(6, 3, CASCADE_W, h - 3)
+            gfx.setColor(gfx.kColorBlack)
+            for i, lane in ipairs({1, 4, 7, 10, 13}) do
+                local phase = (f * 4 + i * 5) % 12
+                for y = phase - 12 + 3, h, 12 do
+                    gfx.drawLine(6 + lane, math.max(y, 3), 6 + lane, math.min(y + 6, h - 1))
+                end
+            end
+            gfx.drawLine(5, 3, 5, h)                         -- its edges
+            gfx.drawLine(6 + CASCADE_W, 3, 6 + CASCADE_W, h)
+            -- spray, puffing in and out
+            local puff = f % 2
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillEllipseInRect(0, h - 5 - puff, CASCADE_W + 12, 10 + puff)
+            gfx.setColor(gfx.kColorBlack)
+            ditherBlack(0.5)
+            gfx.drawEllipseInRect(0, h - 5 - puff, CASCADE_W + 12, 10 + puff)
+        gfx.popContext()
+        frames[f] = img
+    end
+    return frames
+end
+
+-- A waterfall in the level, from (x, top) down to `bottom`, in front of
+-- everything (step behind it and the spray hides you).
+class("Cascade").extends(gfx.sprite)
+
+function Cascade:init(x, top, bottom)
+    Cascade.super.init(self)
+    self.images = cascadeImages(bottom - top)
+    self.tick = 0
+    self.x1, self.x2 = x, x + CASCADE_W
+    self:setCenter(0, 0)
+    self:setImage(self.images[1])
+    self:moveTo(x - 6, top)
+    self:setZIndex(Z.PLAYER + 6)
+    self:add()
+end
+
+function Cascade:update()
+    self.tick += 1
+    local frame = floor(self.tick / CASCADE_TICKS) % CASCADE_FRAMES + 1
+    if self:getImage() ~= self.images[frame] then self:setImage(self.images[frame]) end
+end
+
+-- is x behind the falling water?
+function Cascade:covers(x)
+    return x >= self.x1 and x <= self.x2
 end
 
 -- ------------------------------------------------------------- shark

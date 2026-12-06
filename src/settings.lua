@@ -52,6 +52,11 @@ Settings.DEFS = {
     {key = "bullets", label = "Bullets", choices = {"classic", "outlined", "big"}, default = "outlined"},
     {key = "enemyShots", label = "  enemy shots", choices = {"square", "round"}, default = "round"},
 
+    {section = "HELICOPTERS (saved)"},
+    -- hovering gunships: how long they stay over you, and what they do then
+    {key = "heliHover", label = "Hover time", choices = {1, 2, 3, 4}, default = 3, unit = "x"},
+    {key = "heliLeave", label = "  then", choices = {"fly off", "swing over"}, default = "swing over"},
+
     {section = "MOVES (saved)"},
     {key = "airDuck", label = "Duck in the air (down)", choices = {"off", "on", "fast fall"}, default = "on"},
 
@@ -62,6 +67,8 @@ Settings.DEFS = {
     {section = "CREATURES' BAND (saved)"},
     {key = "bandSong", label = "Band song", choices = {"by wave", "hava nagila", "sumer", "hidden past", "agincourt"}, default = "by wave"},
     {key = "songWaves", label = "  by wave: switch every", choices = {1, 2, 3, 5}, default = 2, unit = " waves"},
+    {key = "bandGap", label = "Time between creatures", choices = {2, 5, 10, 20, 40}, default = 5, unit = " s"},
+    {key = "bandSpeed", label = "Creatures walk and climb", choices = {1, 1.5, 2, 3}, default = 2, unit = "x"},
 }
 
 local byKey = {}
