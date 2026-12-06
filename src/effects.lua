@@ -218,12 +218,17 @@ end
 local POPUP_FONT <const> = gfx.font.new("fonts/Roobert-11-Bold")
 local POPUP_FRAMES <const> = 45
 
--- Score text that floats up from a kill ("+250 AIRBORNE"). Several lines
--- stack; each is black on a white box so it reads against anything.
+local POPUP_GAP <const> = 3   -- between popups side by side
+
+-- Score text that floats up from a kill ("+250 AIRBORNE"), or something
+-- shouted (the general). Several lines stack; each is black on a white box
+-- so it reads against anything. A popup never covers one already showing:
+-- it moves beside it (see Popup:findSpot).
 class("Popup").extends(gfx.sprite)
 
 function Popup:init(x, y, lines)
     Popup.super.init(self)
+    self.isPopup = true
     self.lines = lines
     self.frame = 0
     local w = 0
@@ -233,8 +238,48 @@ function Popup:init(x, y, lines)
     self.lineH = POPUP_FONT:getHeight()
     self:setSize(w + 6, #lines * self.lineH + 2)
     self:setZIndex(Z.POPUP)
-    self:moveTo(x, y)
+    self:moveTo(self:findSpot(x, y))
     self:add()
+end
+
+-- the popup already showing that a box this size at (x, y) would cover
+local function popupAt(x, y, w, h, others)
+    for _, p in ipairs(others) do
+        if math.abs(p.x - x) < (p.width + w) / 2 + POPUP_GAP and math.abs(p.y - y) < (p.height + h) / 2 + 1 then
+            return p
+        end
+    end
+end
+
+-- (x, y), or the nearest place beside the popups there: stepping right past
+-- them, or left if that runs off the screen. They all float up at the same
+-- speed, so once apart they stay apart. Failing both, it goes above them.
+function Popup:findSpot(x, y)
+    local others = {}
+    for _, sprite in ipairs(gfx.sprite.getAllSprites()) do
+        local s = sprite --[[@as any]]
+        if s.isPopup and s ~= self then others[#others + 1] = s end
+    end
+    local w, h = self.width, self.height
+    if not popupAt(x, y, w, h, others) then return x, y end
+    local left = -gfx.getDrawOffset()
+    local right = left + DISPLAY_WIDTH
+    for _, dir in ipairs({1, -1}) do
+        local cx = x
+        for _ = 1, #others + 1 do   -- (each step passes one more)
+            local p = popupAt(cx, y, w, h, others)
+            if not p then
+                if cx - w / 2 >= left and cx + w / 2 <= right then return cx, y end
+                break
+            end
+            cx = p.x + dir * ((p.width + w) / 2 + POPUP_GAP)
+        end
+    end
+    local top = y
+    for _, p in ipairs(others) do
+        if math.abs(p.x - x) < (p.width + w) / 2 then top = min(top, p.y - (p.height + h) / 2 - 1) end
+    end
+    return x, top
 end
 
 function Popup:update()

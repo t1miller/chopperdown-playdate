@@ -2,6 +2,7 @@ import 'effects'
 import 'gun/minigun'
 import 'helicopter/bomb'
 import 'helicopter/wreck'
+import 'helicopter/art'
 
 local gfx <const> = playdate.graphics
 local abs <const>, min <const>, max <const>, rand <const> = math.abs, math.min, math.max, math.random
@@ -116,7 +117,7 @@ function Boss:init(opts)
     self.scale = SCALE
     ---@type fun(boss: Boss, cause: string)? set by Game: scores the kill
     self.onDowned = nil
-    self.images = Assets.scaledImagetable("images/helicopter", SCALE)
+    self.images = HeliArt.imagetable(SCALE)
     self.playerX, self.playerY = opts.playerX or PLAYER_START_X, opts.playerY or PLAYER_START_Y
     self.facingLeft = true
     self.phase = "enter"

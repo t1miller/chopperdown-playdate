@@ -1,3 +1,4 @@
+import 'settings'
 local gfx <const> = playdate.graphics
 
 -- Adding a weapon: add it to GUN_NAMES and GUN_TYPE (and AMMO_TYPE if it
@@ -32,6 +33,15 @@ local function gun(def)
     def.framesNormal = def.framesNormal or {1,1,2,2,3,3,4,4,5,5,6,6,7,7}
     def.framesFlipped = def.framesFlipped or {8,8,9,9,10,10,11,11,12,12,13,13,14,14}
     return def
+end
+
+-- the gun's look: its image sheet (and HUD icon) and how far in from the
+-- sheet's edge the muzzle is (the harpoon has a new look to try out)
+function gunLook(gun)
+    if gun.newLook and Settings.get("harpoonLook") == "new" then
+        return gun.newLook.imgTable, gun.newLook.muzzleInset
+    end
+    return gun.imgTable, 0
 end
 
 local QUICK_FRAMES <const> = {1,2,3,4,5,6,7}
@@ -85,6 +95,9 @@ GUN_TYPE = {
     SPEAR = gun{
         label = "harpoon",
         imgTable = "images/guns/speargun",
+        -- Settings "harpoonLook" new: a chunkier gun with a line reel; its
+        -- muzzle is this far in from the image's edge (the loaded head sticks out)
+        newLook = {imgTable = "images/guns/harpoongun", muzzleInset = 8},
         xOffsetFixed = 0, yOffsetFixed = -10, xOffset = 5, yOffset = 3,
         ammo = 3,
         reloadTime = 2,

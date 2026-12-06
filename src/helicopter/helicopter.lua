@@ -4,6 +4,7 @@ import 'helicopter/explosion'
 import 'helicopter/pilot'
 import 'helicopter/patterns'
 import 'helicopter/wreck'
+import 'helicopter/art'
 import 'difficulty'
 
 local gfx <const> = playdate.graphics
@@ -43,7 +44,7 @@ function Helicopter:init(opts)
     self.kind = opts.kind or "gunship"
     local kind = KINDS[self.kind]
     self.scale = kind.scale
-    Helicopter.super.init(self, Assets.scaledImagetable("images/helicopter", kind.scale))
+    Helicopter.super.init(self, HeliArt.imagetable(kind.scale))
 
     local difficulty = Difficulty.forLevel(opts.level or 0)
     self.tag = "helicopter"

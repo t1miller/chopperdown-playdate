@@ -37,6 +37,7 @@ import 'simtests/jeep_simtest'
 import 'simtests/round5_simtest'
 import 'simtests/levels_simtest'
 import 'simtests/band_simtest'
+import 'simtests/visibility_simtest'
 import 'simtests/round_simtest'
 import 'simtests/crank_simtest'
 

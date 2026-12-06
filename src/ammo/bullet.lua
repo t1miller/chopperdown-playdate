@@ -1,5 +1,6 @@
 import 'effects'
 import 'perk_types'
+import 'settings'
 
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
@@ -19,9 +20,16 @@ function Bullet:init(x, y, angle, ammo, onRemoved)
     self.dx = ammo.speed * cos(rad(angle))
     self.dy = ammo.speed * sin(rad(angle))
 
+    -- Settings "bullets": classic is a bare 3x3 square; outlined adds a
+    -- white rim so it reads on dark scenery; big also grows the core.
+    -- Settings "enemyShots": enemy bullets round, so they're told apart.
     local w, h = ammo.width or 3, ammo.height or 3
-    self:setSize(w, h)
-    self:setCollideRect(0, 0, w, h)
+    local look = Settings.get("bullets")
+    self.rim = look == "classic" and 0 or 1
+    self.round = not ammo.isPlayerShooting and Settings.get("enemyShots") == "round"
+    local grow = look == "big" and 1 or 0
+    self:setSize(w + grow + self.rim * 2, h + grow + self.rim * 2)
+    self:setCollideRect(self.rim, self.rim, w + grow, h + grow)   -- the core is what hits
     self:setZIndex(Z.PROJECTILE)
     self:moveTo(x, y)
     self:add()
@@ -80,8 +88,22 @@ function Bullet:update()
 end
 
 function Bullet:draw()
+    local w, h, rim = self.width, self.height, self.rim
+    if self.round then
+        if rim > 0 then
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillEllipseInRect(0, 0, w, h)
+        end
+        gfx.setColor(self.ammo.color or gfx.kColorBlack)
+        gfx.fillEllipseInRect(rim, rim, w - rim * 2, h - rim * 2)
+        return
+    end
+    if rim > 0 then
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillRect(0, 0, w, h)
+    end
     gfx.setColor(self.ammo.color or gfx.kColorBlack)
-    gfx.fillRect(0, 0, self.width, self.height)
+    gfx.fillRect(rim, rim, w - rim * 2, h - rim * 2)
 end
 
 function Bullet:collisionResponse()

@@ -40,11 +40,13 @@ local GATLING_SPREAD <const> = 3       -- degrees of jitter
 class("AnimatedGun").extends(AnimatedSprite)
 
 function AnimatedGun:init(gun)
-    AnimatedGun.super.init(self, Assets.imagetable(gun.imgTable))
+    local sheet, muzzleInset = gunLook(gun)
+    AnimatedGun.super.init(self, Assets.imagetable(sheet))
 
     self.gun = gun   -- inventory entry: a GUN_TYPE copy with its own ammo count
     -- the barrel points along the aim angle, ending at the image's edge
-    self.muzzleDistance = self.imagetable[1]:getSize() / 2
+    -- (or muzzleInset in from it)
+    self.muzzleDistance = self.imagetable[1]:getSize() / 2 - muzzleInset
     self.reloadMS = gun.reloadTime * 1000
     self.lastShotMS = nil
     self.triggerHeld = false
@@ -57,6 +59,10 @@ function AnimatedGun:init(gun)
     self.heat, self.jamLeft, self.spinShots, self.spin = 0, 0, 0, 0
     self.aimLine = AimLine(Z.EFFECT)
     self.aimLine:hide()
+    -- the harpoon's aimer locks on to what it would hit (Settings "harpoonAim")
+    if gun.fire == "spear" and Settings.get("harpoonAim") == "lock-on" then
+        self.harpoonAim = HarpoonAim()
+    end
 
     self:addState("fire", nil, nil, {frames = gun.framesNormal, loop = false, nextAnimation = "reloading"})
     self:addState("fire_flipped", nil, nil, {frames = gun.framesFlipped, loop = false, nextAnimation = "reloading_flipped"})
@@ -170,9 +176,15 @@ function AnimatedGun:update()
     if self:manualAim() then
         local mx, my = self:muzzle()
         local a = rad(self.angle)
-        self.aimLine:aim(mx, my, mx + AIM_LINE_LENGTH * cos(a), my + AIM_LINE_LENGTH * sin(a), self.charging)
+        if self.harpoonAim then
+            -- (put away while reloading: the line's out, right where it would be)
+            if self:canFire() then self.harpoonAim:aim(mx, my, self.angle) else self.harpoonAim:hide() end
+        else
+            self.aimLine:aim(mx, my, mx + AIM_LINE_LENGTH * cos(a), my + AIM_LINE_LENGTH * sin(a), self.charging)
+        end
     else
         self.aimLine:hide()
+        if self.harpoonAim then self.harpoonAim:hide() end
     end
 
     if self:gatling() then
@@ -296,5 +308,6 @@ end
 
 function AnimatedGun:remove()
     self.aimLine:remove()
+    if self.harpoonAim then self.harpoonAim:remove() end
     AnimatedGun.super.remove(self)
 end

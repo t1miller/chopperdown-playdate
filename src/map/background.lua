@@ -7,6 +7,9 @@ import 'levels/levels'
 local gfx <const> = playdate.graphics
 local floor <const>, sin <const> = math.floor, math.sin
 
+-- (defined up here: the cave's drawing functions hang off it)
+class("Background").extends(gfx.sprite)
+
 local WIDTH <const> = 640      -- the background repeats every 640 px
 local PARALLAX <const> = 0.35  -- moves at about a third of the camera's speed
 
@@ -75,25 +78,54 @@ local function caveMouth(floorY)
     gfx.drawLine(x - 30, floorY, x + 30, floorY)               -- the path in
 end
 
--- a craggy mountain with the cave in its side
-local function caveMountain(floorY, amount)
-    local x = CAVE_X
-    local p = playdate.geometry.polygon.new(x - 100, DISPLAY_HEIGHT, x - 75, floorY - 30, x - 45, floorY - 60,
-        x - 18, floorY - 88, x + 6, floorY - 76, x + 26, floorY - 84, x + 55, floorY - 52,
-        x + 85, floorY - 26, x + 105, DISPLAY_HEIGHT)
+-- The cave mountain's outline (x from the cave mouth, y up from its floor
+-- is negative), from its left foot over both peaks to its right foot. The
+-- band climbs it (map/band): a rope goes over a peak, they climb up, then
+-- down a crack under the peak into the cave.
+local CAVE_OUTLINE <const> = {{-81, 0}, {-75, -30}, {-45, -60}, {-18, -88}, {6, -76}, {26, -84}, {55, -52},
+    {85, -26}, {89, 0}}
+local CAVE_HOOKS <const> = {4, 6}   -- the peaks a rope is thrown over, coming from the left and from the right
+local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35}
+-- boulders on the reef's sea mount (x, y, r), where the others have crags
+local BOULDERS <const> = {{-44, -18, 16}, {-8, -30, 20}, {30, -22, 18}, {14, -58, 11}, {-30, -52, 12}, {58, -10, 14}}
+
+-- The craggy mountain with the cave in its side, its cave mouth's floor at
+-- (x, floorY), down to `bottom`. Also drawn into the band's cutaway, so
+-- the two match.
+function Background.drawCaveRock(kind, x, floorY, bottom)
+    local pts = {x - 100, bottom}
+    for i = 2, #CAVE_OUTLINE - 1 do
+        pts[#pts + 1], pts[#pts + 2] = x + CAVE_OUTLINE[i][1], floorY + CAVE_OUTLINE[i][2]
+    end
+    pts[#pts + 1], pts[#pts + 2] = x + 105, bottom
+    local p = playdate.geometry.polygon.new(table.unpack(pts))
     p:close()
     gfx.setColor(gfx.kColorWhite)
     gfx.fillPolygon(p)
     gfx.setColor(gfx.kColorBlack)   -- (dithers draw in the current color)
-    ditherBlack(amount, gfx.image.kDitherTypeBayer8x8)
+    ditherBlack(CAVE_SHADE[kind] or CAVE_SHADE.jungle, gfx.image.kDitherTypeBayer8x8)
     gfx.fillPolygon(p)
     gfx.setColor(gfx.kColorBlack)
     gfx.drawPolygon(p)
-    -- crags
-    gfx.drawLine(x - 18, floorY - 88, x - 28, floorY - 58)
-    gfx.drawLine(x + 26, floorY - 84, x + 33, floorY - 56)
-    gfx.drawLine(x - 45, floorY - 60, x - 40, floorY - 40)
-    gfx.drawLine(x + 55, floorY - 52, x + 48, floorY - 34)
+    if kind == "reef" then
+        for _, b in ipairs(BOULDERS) do gfx.drawArc(x + b[1], floorY + b[2], b[3], 280, 80) end
+    else
+        -- crags
+        gfx.drawLine(x - 18, floorY - 88, x - 28, floorY - 58)
+        gfx.drawLine(x + 26, floorY - 84, x + 33, floorY - 56)
+        gfx.drawLine(x - 45, floorY - 60, x - 40, floorY - 40)
+        gfx.drawLine(x + 55, floorY - 52, x + 48, floorY - 34)
+    end
+end
+
+-- the outline the band climbs, the peaks they throw a rope over (indexes
+-- into it, from the left and from the right), relative to the cave mouth
+function Background.caveOutline()
+    return CAVE_OUTLINE, CAVE_HOOKS
+end
+
+local function caveMountain(kind, floorY)
+    Background.drawCaveRock(kind, CAVE_X, floorY, DISPLAY_HEIGHT)
     caveMouth(floorY)
 end
 
@@ -104,7 +136,7 @@ local function jungleImage()
         tallTrees(r, 160, 5)
         treeline(r, 150, 14, 24, 0.08)   -- far forest, barely shaded
         treeline(r, 178, 16, 28, 0.16)   -- nearer, a little darker
-        caveMountain(CAVE_FLOOR.jungle, 0.3)
+        caveMountain("jungle", CAVE_FLOOR.jungle)
     gfx.popContext()
     return img
 end
@@ -151,10 +183,25 @@ local function snowImage()
     gfx.pushContext(img)
         mountains(r, 150, 50, 100, 0.12)
         mountains(r, 175, 30, 60, 0.2)
-        caveMountain(CAVE_FLOOR.snow, 0.18)
+        caveMountain("snow", CAVE_FLOOR.snow)
         pines(r, 196, 0.25)
     gfx.popContext()
     return img
+end
+
+-- the reef's water surface: a rippling line and a dark band under it, for
+-- background x from x1 to x2, drawn with background x = 0 at `left`
+function Background.drawSurface(left, x1, x2)
+    local surface = Levels.REEF_SURFACE_Y
+    gfx.setColor(gfx.kColorBlack)
+    local py = nil
+    for sx = x1 - x1 % 4, x2 + 4, 4 do
+        local y = surface + math.floor(sin(sx / 9) * 2 + 0.5)
+        if py then gfx.drawLine(left + sx - 4, py, left + sx, y) end
+        py = y
+    end
+    ditherBlack(0.4)
+    gfx.fillRect(left + x1, surface + 3, x2 - x1, 2)
 end
 
 local function reefImage()
@@ -186,45 +233,19 @@ local function reefImage()
         end
         ditherBlack(0.28, gfx.image.kDitherTypeBayer8x8)
         gfx.fillRect(0, 200, WIDTH, DISPLAY_HEIGHT - 200)
-        -- a big rock on the sea floor, hollowed into a grotto
-        local floorY = CAVE_FLOOR.reef
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillRect(CAVE_X - 70, floorY, 140, DISPLAY_HEIGHT - floorY)
-        gfx.setColor(gfx.kColorBlack)
-        ditherBlack(0.35, gfx.image.kDitherTypeBayer8x8)
-        gfx.fillRect(CAVE_X - 70, floorY, 140, DISPLAY_HEIGHT - floorY)
-        for _, b in ipairs({{-40, 20, 34}, {-10, 2, 40}, {28, 14, 34}, {50, 34, 24}, {-58, 40, 22}}) do
-            gfx.setColor(gfx.kColorWhite)
-            gfx.fillCircleAtPoint(CAVE_X + b[1], floorY - b[2], b[3])
-        end
-        for _, b in ipairs({{-40, 20, 34}, {-10, 2, 40}, {28, 14, 34}, {50, 34, 24}, {-58, 40, 22}}) do
-            gfx.setColor(gfx.kColorBlack)
-            ditherBlack(0.35, gfx.image.kDitherTypeBayer8x8)
-            gfx.fillCircleAtPoint(CAVE_X + b[1], floorY - b[2], b[3])
-            gfx.setColor(gfx.kColorBlack)
-            gfx.drawArc(CAVE_X + b[1], floorY - b[2], b[3], 280, 80)
-        end
-        caveMouth(floorY)
-        -- the surface: open sky above, a rippling line
+        -- the surface: open sky above
         gfx.setColor(gfx.kColorWhite)
         gfx.fillRect(0, 0, WIDTH, surface)
-        gfx.setColor(gfx.kColorBlack)
-        local py = surface
-        for sx = 0, WIDTH, 4 do
-            local y = surface + math.floor(sin(sx / 9) * 2 + 0.5)
-            gfx.drawLine(sx - 4, py, sx, y)
-            py = y
-        end
-        ditherBlack(0.4)
-        gfx.fillRect(0, surface + 3, WIDTH, 2)
+        -- a sea mount with the cave in it, its top out of the water
+        caveMountain("reef", CAVE_FLOOR.reef)
+        -- the surface: a rippling line (across the sea mount too)
+        Background.drawSurface(0, 0, WIDTH)
     gfx.popContext()
     return img
 end
 
 local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage}
 local cache = {}
-
-class("Background").extends(gfx.sprite)
 
 -- How far the background has scrolled (same for every level), and where
 -- the cave is: creatures walking to it are drawn in background space.

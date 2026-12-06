@@ -1,9 +1,15 @@
 -- The creatures' band. Every so often a mythical creature walks across the
--- background, playing its instrument, into the cave in the mountain. Bigfoot
--- comes first and lights a fire; the next one only shows up once the one
--- before is inside. Each adds a part of Hava Nagila (see music/song), and
--- when the last one is in, the cave opens up to show them all around the
--- fire, playing the whole tune together.
+-- background, playing its instrument, to the mountain with the cave in it.
+-- It throws a rope over the peak, climbs up, and lets itself down a crack
+-- into the cave, where it stays where you can see it, playing along with
+-- the rest. Bigfoot comes first and lights a fire; the next one only shows
+-- up once the one before is inside. Each adds a part of the song (see
+-- music/music), until all eleven play the whole thing together.
+--
+-- The cave is drawn as a cutaway of the mountain (the same outline as the
+-- background's, see Background.drawCaveRock), from the moment bigfoot
+-- climbs in. Which song they play is Settings "bandSong" (a fixed song, or
+-- switching every few waves).
 --
 -- How many are in the cave is saved, so the band keeps gathering across
 -- runs. Lives across level changes (the cave is in every background).
@@ -11,59 +17,146 @@
 import 'music/music'
 import 'map/creatures'
 import 'map/background'
+import 'settings'
+import 'effects'
 
 local gfx <const> = playdate.graphics
-local floor <const>, rand <const> = math.floor, math.random
+local floor <const>, rand <const>, sqrt <const> = math.floor, math.random, math.sqrt
 
-local SPEED <const> = 0.5                                     -- px per frame, in background space
+local SPEED <const> = 0.5                                     -- px per frame, walking (background space)
+local CLIMB_SPEED <const> = 0.6                               -- ...climbing the rope
+local SLIDE_SPEED <const> = 1.2                               -- ...letting itself down into the cave
 local FIRST_MIN <const>, FIRST_MAX <const> = 20 * 30, 40 * 30   -- frames before the first of a run
 local BIGFOOT_MIN <const>, BIGFOOT_MAX <const> = 3 * 30, 6 * 30 -- ...but bigfoot, who starts the music, comes soon
 local GAP_MIN <const>, GAP_MAX <const> = 25 * 30, 45 * 30       -- frames between creatures
-local ENTER_FRAMES <const> = 24                               -- fading into the dark
 local STEP_FRAMES <const> = 9                                 -- walk animation speed
+local CLIMB_STEP_FRAMES <const> = 7
+local FOOT_GAP <const> = 8           -- stands this far out from the mountain's foot to throw
+local WINDUP_FRAMES <const> = 12     -- swinging the grapple round
+local THROW_FRAMES <const> = 28      -- the grapple flying up over the peak
+local THROW_ARC <const> = 34         -- px it flies above the peak on the way
+local SET_FRAMES <const> = 10        -- a tug to check it holds
+local TOP_FRAMES <const> = 20        -- standing on the peak before going in
+local HAND_Y <const> = -20           -- where the rope's held, up from the feet
 local MEMBERS <const> = #Song.PARTS
-
-
--- ---------------------------------------------------------------- fire
-
-local function fireImage(frame)
-    local img = gfx.image.new(24, 18, gfx.kColorClear)
-    gfx.pushContext(img)
-        -- glow on the cave floor
-        -- (the dither pattern is in the current color: white dots here)
-        gfx.setColor(gfx.kColorWhite)
-        ditherBlack(0.45, gfx.image.kDitherTypeBayer4x4)
-        gfx.fillEllipseInRect(1, 9, 22, 9)
-        -- logs
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillRect(5, 15, 14, 3)
-        gfx.setColor(gfx.kColorBlack)
-        gfx.drawLine(5, 16, 18, 16)
-        gfx.setColor(gfx.kColorWhite)
-        -- flames
-        local lean = frame == 1 and -1 or 1
-        local p = playdate.geometry.polygon.new(7, 15, 9 + lean, 7, 11, 11, 12 + lean, 3, 14, 10, 15 + lean, 6, 17, 15)
-        p:close()
-        gfx.fillPolygon(p)
-        gfx.setColor(gfx.kColorBlack)
-        gfx.fillRect(11, 12, 2, 3)
-    gfx.popContext()
-    return img
-end
 
 -- ---------------------------------------------------------------- cutaway
 
-local CUT_W <const>, CUT_H <const> = 176, 90
-local FIRE_X <const>, FIRE_Y <const> = 88, 80
+-- The cutaway image covers the mountain from x -104 to +111 and y -94 to
+-- +10 around the cave mouth's floor. (Its corner sits on a multiple of 8
+-- in the background, so its dithers line up with the background's.)
+local CUT_LEFT <const>, CUT_TOP <const> = 104, 94
+local CUT_W <const>, CUT_H <const> = 216, 104
+local CHAMBER_FLOOR <const> = 8      -- the cave's floor, below the mouth's
+local FIRE_X <const>, FIRE_Y <const> = 0, -2
+local LIGHT_Y <const> = -16          -- the middle of the firelight
+local DARK <const> = 0.85            -- the unlit cave: nearly black
 
--- where each member stands around the fire: {x, feet y} on the cutaway
+-- Where each member stands in the cave, {x, feet y}, relative to the cave
+-- mouth: bigfoot up behind the fire, the rest on two ledges and the floor.
 local SPOTS <const> = {
-    {88, 58},                                              -- bigfoot, behind the fire
-    {64, 58}, {112, 58}, {40, 56}, {136, 56}, {18, 54}, {158, 54},
-    {44, 84}, {132, 84}, {20, 84}, {156, 84},
+    {0, -30},                                                   -- bigfoot
+    {-24, -30}, {24, -30},                                      -- the top ledge
+    {-46, -14}, {46, -14}, {-20, -14}, {20, -14},               -- the middle ledge
+    {-62, 2}, {62, 2}, {-36, 2}, {36, 2},                       -- the floor, either side of the fire
 }
+local LEDGES <const> = {{-36, 36, -30}, {-58, 58, -14}}   -- {x1, x2, y}
 
--- the big fire in the cutaway: crossed logs and outlined, flickering flames
+-- the cave's inside: the outline pulled in toward the floor, a rim of rock
+-- left all round
+local function chamberPoints()
+    local outline = Background.caveOutline()
+    local pts = {}
+    for _, p in ipairs(outline) do
+        pts[#pts + 1] = {p[1] * 0.9, CHAMBER_FLOOR + (p[2] - CHAMBER_FLOOR) * 0.86}
+    end
+    return pts
+end
+
+-- in cutaway image coordinates
+local function cx(x) return CUT_LEFT + x end
+local function cy(y) return CUT_TOP + y end
+
+local function polygonOf(pts)
+    local flat = {}
+    for _, p in ipairs(pts) do
+        flat[#flat + 1], flat[#flat + 2] = cx(p[1]), cy(p[2])
+    end
+    local poly = playdate.geometry.polygon.new(table.unpack(flat))
+    poly:close()
+    return poly
+end
+
+-- The mountain cut open, for a level: the rock (like the background's),
+-- the chamber, and the cracks under the peaks that lead down into it.
+-- `lit`: firelight in the chamber (dark until bigfoot lights the fire).
+local baseCache = {}
+local function baseImage(kind, lit)
+    local key = kind .. tostring(lit)
+    if baseCache[key] then return baseCache[key] end
+    local img = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
+    local chamber = chamberPoints()
+    local chamberPoly = polygonOf(chamber)
+    local outline, hooks = Background.caveOutline()
+    gfx.pushContext(img)
+        Background.drawCaveRock(kind, CUT_LEFT, CUT_TOP, CUT_H)
+        if kind == "reef" then
+            -- the waterline across the sea mount: only where the rock is
+            local mask = gfx.image.new(CUT_W, CUT_H, gfx.kColorBlack)
+            gfx.pushContext(mask)
+                gfx.setColor(gfx.kColorWhite)
+                Background.drawCaveRock(kind, CUT_LEFT, CUT_TOP, CUT_H)
+            gfx.popContext()
+            gfx.setStencilImage(mask)
+            local bgLeft = Background.cave(kind) - CUT_LEFT   -- background x of the image's left edge
+            Background.drawSurface(-bgLeft, bgLeft, bgLeft + CUT_W)
+            gfx.clearStencil()
+        end
+        -- cracks from each peak down into the cave
+        gfx.setColor(gfx.kColorBlack)
+        gfx.setLineWidth(3)
+        for _, h in ipairs(hooks) do
+            local peak, inner = outline[h], chamber[h]
+            gfx.drawLine(cx(peak[1]), cy(peak[2] + 3), cx(inner[1]), cy(inner[2] + 4))
+        end
+        gfx.setLineWidth(1)
+        -- the chamber: dark rock, lit up around the fire
+        ditherBlack(DARK, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillPolygon(chamberPoly)
+        gfx.setColor(gfx.kColorBlack)
+        if lit then
+            local mask = gfx.image.new(CUT_W, CUT_H, gfx.kColorBlack)
+            gfx.pushContext(mask)
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillPolygon(chamberPoly)
+            gfx.popContext()
+            gfx.setStencilImage(mask)
+            gfx.setColor(gfx.kColorWhite)
+            ditherBlack(0.5, gfx.image.kDitherTypeBayer8x8)
+            gfx.fillEllipseInRect(cx(FIRE_X - 84), cy(LIGHT_Y - 58), 168, 116)
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillEllipseInRect(cx(FIRE_X - 70), cy(LIGHT_Y - 48), 140, 96)
+            gfx.clearStencil()
+            -- ledges for the back rows to stand on
+            for _, l in ipairs(LEDGES) do
+                gfx.setColor(gfx.kColorBlack)
+                ditherBlack(0.4, gfx.image.kDitherTypeBayer4x4)
+                gfx.fillRect(cx(l[1]), cy(l[3]), l[2] - l[1], 4)
+                gfx.setColor(gfx.kColorBlack)
+                gfx.drawLine(cx(l[1]), cy(l[3]), cx(l[2]), cy(l[3]))
+            end
+            gfx.drawLine(cx(-70), cy(CHAMBER_FLOOR - 4), cx(74), cy(CHAMBER_FLOOR - 4))   -- the floor
+        end
+        gfx.setColor(gfx.kColorBlack)
+        gfx.setLineWidth(2)
+        gfx.drawPolygon(chamberPoly)
+        gfx.setLineWidth(1)
+    gfx.popContext()
+    baseCache[key] = img
+    return img
+end
+
+-- the fire: crossed logs and outlined, flickering flames
 local function drawCampfire(x, y, flicker)
     local lean = flicker == 0 and -2 or 2
     local p = playdate.geometry.polygon.new(x - 12, y - 4, x - 9 + lean, y - 18, x - 4, y - 12, x + lean, y - 30,
@@ -88,49 +181,109 @@ local function drawCampfire(x, y, flicker)
     gfx.setLineWidth(1)
 end
 
-local function drawCutaway(img, playing, tick)
+-- a sung note: an eighth note, black with a white rim
+local function drawNote(x, y)
+    for pass = 1, 2 do
+        gfx.setColor(pass == 1 and gfx.kColorWhite or gfx.kColorBlack)
+        local o = pass == 1 and 1 or 0
+        gfx.fillEllipseInRect(x - o, y + 4 - o, 4 + 2 * o, 3 + 2 * o)
+        gfx.fillRect(x + 3 - o, y - o, 1 + 2 * o, 6 + 2 * o)
+        gfx.fillRect(x + 4 - o, y - o, 2 + 2 * o, 1 + 2 * o)
+    end
+end
+
+local NOTE_CYCLE <const> = 30      -- frames for a note to rise and go
+local NOTE_RISE <const> = 10       -- px it rises
+
+-- The cave with `members` in it, around the fire if it's lit. `playing`:
+-- they play (and sing: notes rise over them).
+local function drawCutaway(img, kind, members, playing, tick)
     img:clear(gfx.kColorClear)
     gfx.pushContext(img)
-        -- the cave's inside: dark rock, lit up around the fire
-        local arch = playdate.geometry.polygon.new(4, CUT_H, 2, 50, 14, 20, 40, 6, 88, 1, 136, 6, 162, 20,
-            174, 50, 172, CUT_H)
-        arch:close()
-        gfx.setColor(gfx.kColorBlack)
-        gfx.fillPolygon(arch)
-        -- firelight: a soft edge of white dots, then plain light where they stand
-        gfx.setClipRect(0, 0, CUT_W, CUT_H)
-        gfx.setColor(gfx.kColorWhite)
-        ditherBlack(0.5, gfx.image.kDitherTypeBayer8x8)
-        gfx.fillEllipseInRect(FIRE_X - 86, 10, 172, 120)
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillEllipseInRect(FIRE_X - 78, 18, 156, 110)
-        gfx.clearClipRect()
-        gfx.setColor(gfx.kColorBlack)
-        gfx.drawLine(4, CUT_H - 1, CUT_W - 4, CUT_H - 1)   -- the floor
-        gfx.setLineWidth(2)
-        gfx.drawPolygon(arch)
-        gfx.setLineWidth(1)
-        -- the band, back row first; the ones on the right face left
-        local pose = playing and (3 + floor(tick / 2) % 2) or 3
-        for i, spot in ipairs(SPOTS) do
-            if spot[2] < 70 then
-                local name = Song.PARTS[i].creature
-                local creature = Creatures.image(name, (playing and i % 2 == 0) and (7 - pose) or pose)
-                local w, h = creature:getSize()
-                creature:draw(spot[1] - w // 2, spot[2] - h, spot[1] > FIRE_X and gfx.kImageFlippedX or gfx.kImageUnflipped)
-            end
-        end
-        -- the fire
-        drawCampfire(FIRE_X, FIRE_Y, tick % 2)
-        for i, spot in ipairs(SPOTS) do
-            if spot[2] >= 70 then
-                local name = Song.PARTS[i].creature
-                local creature = Creatures.image(name, (playing and i % 2 == 0) and (7 - pose) or pose)
-                local w, h = creature:getSize()
-                creature:draw(spot[1] - w // 2, spot[2] - h, spot[1] > FIRE_X and gfx.kImageFlippedX or gfx.kImageUnflipped)
+        baseImage(kind, members > 0):draw(0, 0)
+        if members > 0 then
+            -- back row first, the fire in among them, the floor row last
+            local pose = playing and (3 + floor(tick / 6) % 2) or 3
+            local fireDrawn = false
+            for _, row in ipairs({-30, -14, 2}) do
+                if row > FIRE_Y and not fireDrawn then
+                    drawCampfire(cx(FIRE_X), cy(FIRE_Y), floor(tick / 5) % 2)
+                    fireDrawn = true
+                end
+                for i = 1, members do
+                    local spot = SPOTS[i]
+                    if spot[2] == row then
+                        local name = Song.PARTS[i].creature
+                        local creature = Creatures.image(name, (playing and i % 2 == 0) and (7 - pose) or pose)
+                        local w, h = creature:getSize()
+                        local x, y = cx(spot[1]), cy(spot[2])
+                        creature:draw(x - w // 2, y - h, spot[1] > FIRE_X and gfx.kImageFlippedX or gfx.kImageUnflipped)
+                        if playing then
+                            local t = (tick + i * 11) % NOTE_CYCLE
+                            if t < NOTE_CYCLE * 2 // 3 then
+                                local side = spot[1] > FIRE_X and -1 or 1
+                                drawNote(x + side * 6 + (i % 3) - 2, y - h - 6 - t * NOTE_RISE // NOTE_CYCLE)
+                            end
+                        end
+                    end
+                end
             end
         end
     gfx.popContext()
+end
+
+-- ---------------------------------------------------------------- rope
+
+-- The rope, as a line through points on screen: white rimmed so it shows
+-- on the rock. Bounds kept to the points.
+class("BandRope").extends(gfx.sprite)
+
+function BandRope:init(z)
+    BandRope.super.init(self)
+    self:setIgnoresDrawOffset(true)
+    self:setCenter(0, 0)
+    self:setZIndex(z)
+    self:setVisible(false)
+    self:add()
+end
+
+-- pts: a flat list of screen x, y; grapple: draw the hook at the last point
+function BandRope:show(pts, grapple)
+    local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+    for i = 1, #pts, 2 do
+        left, right = math.min(left, pts[i]), math.max(right, pts[i])
+        top, bottom = math.min(top, pts[i + 1]), math.max(bottom, pts[i + 1])
+    end
+    left, top = floor(left) - 4, floor(top) - 4
+    local local_ = {}
+    for i = 1, #pts, 2 do
+        local_[i], local_[i + 1] = pts[i] - left, pts[i + 1] - top
+    end
+    self.points, self.grapple = local_, grapple
+    self:setBounds(left, top, math.ceil(right) - left + 5, math.ceil(bottom) - top + 5)
+    self:setVisible(true)
+    self:markDirty()
+end
+
+function BandRope:hide()
+    self:setVisible(false)
+end
+
+function BandRope:draw()
+    local p = self.points
+    for pass = 1, 2 do
+        gfx.setColor(pass == 1 and gfx.kColorWhite or gfx.kColorBlack)
+        gfx.setLineWidth(pass == 1 and 3 or 1)
+        for i = 1, #p - 3, 2 do gfx.drawLine(p[i], p[i + 1], p[i + 2], p[i + 3]) end
+    end
+    gfx.setLineWidth(1)
+    if self.grapple and #p >= 2 then
+        local x, y = p[#p - 1], p[#p]
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawLine(x - 3, y + 1, x - 2, y - 2)   -- a three-pronged hook
+        gfx.drawLine(x + 3, y + 1, x + 2, y - 2)
+        gfx.drawLine(x, y, x, y - 3)
+    end
 end
 
 -- ---------------------------------------------------------------- band
@@ -148,18 +301,29 @@ local function bgSprite(z)
     return s
 end
 
-function Band:init()
+-- the song for a wave (Settings "bandSong": one song, or taking turns)
+function Band.songFor(wave)
+    local choice = Settings.get("bandSong")
+    if choice ~= "by wave" then return choice end
+    local i = ((math.max(wave or 1, 1) - 1) // Settings.get("songWaves")) % #Music.SONGS + 1
+    return Music.SONGS[i].key
+end
+
+-- wave: the run's wave (picks the song)
+function Band:init(wave)
     Band.super.init(self)
     self.members = math.min(Save.get("band") or 0, MEMBERS)   -- in the cave
     self.walker = nil
     self.waitLeft = self.members == 0 and rand(BIGFOOT_MIN, BIGFOOT_MAX) or rand(FIRST_MIN, FIRST_MAX)
     self.tick = 0
-    self.fireFrames = {fireImage(1), fireImage(2)}
+    self.wave = wave or 1
     self.walkerSprite = bgSprite(Z.BIGFOOT)
-    self.fireSprite = bgSprite(Z.BIGFOOT - 1)
-    self.cutawaySprite = bgSprite(Z.BIGFOOT - 1)
+    self.ropeSprite = BandRope(Z.BIGFOOT - 1)
+    self.cutawaySprite = bgSprite(Z.BIGFOOT - 2)
+    self.cutawaySprite:setCenter(0, 0)
     self.cutawayImage = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
     self.cutawayShown = nil
+    Music.setSong(Band.songFor(self.wave))
     self:playCave()
 end
 
@@ -177,7 +341,7 @@ function Band:isComplete()
     return self.members >= MEMBERS
 end
 
--- the creature walking in right now, if any (its part: Song.PARTS[index])
+-- the creature on its way in right now, if any (its part: Song.PARTS[index])
 function Band:current()
     return self.walker
 end
@@ -202,11 +366,109 @@ function Band:appear()
         index = index,
         name = Song.PARTS[index].creature,
         dir = fromLeft and 1 or -1,
-        x = fromLeft and (scroll - w) or (scroll + DISPLAY_WIDTH + w),
+        x = fromLeft and (scroll - w) or (scroll + DISPLAY_WIDTH + w),   -- background x, while walking
         frame = 0,
-        entering = nil,
+        phase = "walk",   -- walk, throw, set, climb, top, descend
+        t = 0,            -- frames (or px, climbing and descending) into the phase
     }
     Music.play(index, index)
+end
+
+-- ------------------------------------------------- the way in (geometry)
+
+-- The climb: from where the creature stands, along the outline to the
+-- peak its rope's over. Points relative to the cave mouth.
+local function climbPath(walker)
+    local outline, hooks = Background.caveOutline()
+    local foot = walker.dir > 0 and 1 or #outline
+    local hook = walker.dir > 0 and hooks[1] or hooks[2]
+    local path = {{outline[foot][1] - walker.dir * FOOT_GAP, 0}}
+    for i = foot, hook, walker.dir do path[#path + 1] = outline[i] end
+    return path, outline[hook]
+end
+
+-- the point `dist` px along a path, and the direction it's heading there
+local function along(path, dist)
+    for i = 1, #path - 1 do
+        local a, b = path[i], path[i + 1]
+        local dx, dy = b[1] - a[1], b[2] - a[2]
+        local len = sqrt(dx * dx + dy * dy)
+        if dist <= len or i == #path - 1 then
+            local f = len > 0 and math.min(dist / len, 1) or 1
+            return a[1] + dx * f, a[2] + dy * f, dx
+        end
+        dist -= len
+    end
+    return path[1][1], path[1][2], 0
+end
+
+local function pathLength(path)
+    local total = 0
+    for i = 1, #path - 1 do
+        local dx, dy = path[i + 1][1] - path[i][1], path[i + 1][2] - path[i][2]
+        total += sqrt(dx * dx + dy * dy)
+    end
+    return total
+end
+
+-- where the creature lets itself down to: its spot in the cave
+local function descentLine(walker)
+    local _, peak = climbPath(walker)
+    local spot = SPOTS[walker.index]
+    return peak[1], peak[2], spot[1], spot[2]
+end
+
+-- the grapple's flight from the hand to the peak: a point at 0..1
+local function grappleAt(walker, f)
+    local _, peak = climbPath(walker)
+    local hx, hy = walker.standX + walker.dir * 6, HAND_Y
+    local x = hx + (peak[1] - hx) * f
+    local y = hy + (peak[2] - 3 - hy) * f - THROW_ARC * 4 * f * (1 - f)
+    return x, y
+end
+
+-- ------------------------------------------------------------ update
+
+-- Moves the creature on its way in along one frame. Returns true once it's
+-- in the cave.
+function Band:stepWalker(walker, caveX)
+    walker.frame += 1
+    local phase = walker.phase
+    if phase == "walk" then
+        walker.x += walker.dir * SPEED
+        local path = climbPath(walker)
+        local standX = path[1][1]
+        if (walker.x - caveX - standX) * walker.dir >= 0 then
+            walker.standX = standX
+            walker.phase, walker.t = "throw", 0
+        end
+    elseif phase == "throw" then
+        walker.t += 1
+        if walker.t >= WINDUP_FRAMES + THROW_FRAMES then walker.phase, walker.t = "set", 0 end
+    elseif phase == "set" then
+        walker.t += 1
+        if walker.t >= SET_FRAMES then walker.phase, walker.t = "climb", 0 end
+    elseif phase == "climb" then
+        walker.t += CLIMB_SPEED
+        if walker.t >= pathLength((climbPath(walker))) then walker.phase, walker.t = "top", 0 end
+    elseif phase == "top" then
+        walker.t += 1
+        if walker.t >= TOP_FRAMES then walker.phase, walker.t = "descend", 0 end
+    elseif phase == "descend" then
+        walker.t += SLIDE_SPEED
+        local x1, y1, x2, y2 = descentLine(walker)
+        if walker.t >= sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) then return true end
+    end
+    return false
+end
+
+-- tests: jumps the creature on its way in to the start of a phase
+function Band:skipTo(phase)
+    local w = assert(self.walker, "nobody on the way in")
+    local caveX = Background.cave(Level.current and Level.current.background)
+    w.standX = w.standX or climbPath(w)[1][1]
+    w.x = caveX + w.standX
+    w.phase, w.t = phase, 0
 end
 
 function Band:enterCave()
@@ -219,24 +481,21 @@ function Band:enterCave()
     end
 end
 
-function Band:update()
+-- wave: the run's wave now (the song can change with it)
+function Band:update(wave)
     self.tick += 1
+    if wave and wave ~= self.wave then self.wave = wave end
+    local song = Band.songFor(self.wave)
+    if song ~= Music.state.song then
+        Music.setSong(song)
+        self:announce()
+    end
     local walker = self.walker
     if self:isComplete() then
         -- nothing left to do but play
     elseif walker then
         local caveX = Background.cave(Level.current and Level.current.background)
-        if walker.entering then
-            walker.entering += 1
-            if walker.entering >= ENTER_FRAMES then self:enterCave() end
-        else
-            walker.frame += 1
-            walker.x += walker.dir * SPEED
-            if (walker.x - caveX) * walker.dir >= 0 then
-                walker.x = caveX
-                walker.entering = 0
-            end
-        end
+        if self:stepWalker(walker, caveX) then self:enterCave() end
     else
         self.waitLeft -= 1
         if self.waitLeft <= 0 then self:appear() end
@@ -244,56 +503,109 @@ function Band:update()
     self:show()
 end
 
--- places and draws the walker, the fire and the cutaway for this frame
+-- a new song: says so over the cave, if anyone's there to play it
+function Band:announce()
+    if self.members == 0 or not Music.isEnabled() then return end
+    local caveX, floorY = Background.cave(Level.current and Level.current.background)
+    local camX = -gfx.getDrawOffset()
+    local x = caveX - Background.scroll()
+    if x > -40 and x < DISPLAY_WIDTH + 40 then
+        Popup(camX + clamp(x, 70, DISPLAY_WIDTH - 70), floorY - 100, {"THE BAND PLAYS", Music.title():upper()})
+    end
+end
+
+-- places and draws the walker, its rope and the cutaway for this frame
 function Band:show()
     local scroll = Background.scroll()
-    local kind = Level.current and Level.current.background
+    local kind = Level.current and Level.current.background or "jungle"
     local caveX, floorY = Background.cave(kind)
-    local screenCave = caveX - scroll
+    local ox, oy = caveX - scroll, floorY   -- the cave mouth's floor on screen
 
-    local walker, ws = self.walker, self.walkerSprite
+    local walker, ws, rope = self.walker, self.walkerSprite, self.ropeSprite
+    local inside = walker and (walker.phase == "top" or walker.phase == "descend")
     if walker then
-        local pose = floor(walker.frame / STEP_FRAMES) % 2 + 1
-        local img = Creatures.image(walker.name, pose)
-        if walker.entering then
-            img = img:fadedImage(1 - walker.entering / ENTER_FRAMES, gfx.image.kDitherTypeBayer4x4)
+        local x, y, facing, pose = walker.x - caveX, 0, walker.dir, floor(walker.frame / STEP_FRAMES) % 2 + 1
+        local phase = walker.phase
+        if phase == "throw" or phase == "set" then
+            x = walker.standX
+            pose = 3 + floor(walker.t / 4) % 2   -- swinging, tugging
+            local pts
+            if phase == "set" then
+                -- the rope lies along the mountain from the hand to the peak
+                local path, peak = climbPath(walker)
+                pts = {ox + x + walker.dir * 6, oy + HAND_Y}
+                for i = 2, #path do pts[#pts + 1], pts[#pts + 2] = ox + path[i][1], oy + path[i][2] - 1 end
+                pts[#pts + 1], pts[#pts + 2] = ox + peak[1] + walker.dir * 3, oy + peak[2] + 2
+                rope:show(pts, false)
+            elseif walker.t >= WINDUP_FRAMES then
+                -- flying: the rope trails behind the grapple
+                local f = (walker.t - WINDUP_FRAMES) / THROW_FRAMES
+                pts = {}
+                for k = 0, 8 do
+                    local gx, gy = grappleAt(walker, f * k / 8)
+                    pts[#pts + 1], pts[#pts + 2] = ox + gx, oy + gy
+                end
+                rope:show(pts, true)
+            else
+                -- whirling the grapple overhead
+                local a = walker.t * 0.9
+                local hx, hy = ox + x + walker.dir * 6, oy + HAND_Y
+                rope:show({hx, hy, hx + math.cos(a) * 9, hy - 6 + math.sin(a) * 4}, true)
+            end
+        elseif phase == "climb" then
+            local path, peak = climbPath(walker)
+            local px, py, dx = along(path, walker.t)
+            x, y = px, py
+            if dx ~= 0 then facing = dx > 0 and 1 or -1 end
+            pose = floor(walker.frame / CLIMB_STEP_FRAMES) % 2 + 1
+            local pts = {}
+            for i = 1, #path do pts[#pts + 1], pts[#pts + 2] = ox + path[i][1], oy + path[i][2] - 1 end
+            pts[#pts + 1], pts[#pts + 2] = ox + peak[1] + walker.dir * 3, oy + peak[2] + 2
+            rope:show(pts, false)
+        elseif inside then
+            local x1, y1, x2, y2 = descentLine(walker)
+            local len = sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+            local f = phase == "top" and 0 or math.min(walker.t / len, 1)
+            x, y = x1 + (x2 - x1) * f, y1 + (y2 - y1) * f
+            facing = x2 >= x1 and 1 or -1
+            pose = phase == "top" and 3 + floor(walker.t / 6) % 2 or 3
+            -- the rope down the crack into the cave, to where they're headed
+            rope:show({ox + x1, oy + y1 + 2, ox + x, oy + y + HAND_Y, ox + x2, oy + y2 - 2}, false)
+        else
+            rope:hide()
         end
-        ws:setImage(img, walker.dir < 0 and gfx.kImageFlippedX or gfx.kImageUnflipped)
-        ws:moveTo(floor(walker.x - scroll), floorY)
+        ws:setImage(Creatures.image(walker.name, pose), facing < 0 and gfx.kImageFlippedX or gfx.kImageUnflipped)
+        ws:moveTo(floor(ox + x), floor(oy + y))
         ws:setVisible(true)
     else
         ws:setVisible(false)
+        rope:hide()
     end
 
-    local complete = self:isComplete()
-    local fire = self.fireSprite
-    fire:setVisible(self.members > 0 and not complete)
-    if fire:isVisible() then
-        fire:setImage(self.fireFrames[floor(self.tick / 5) % 2 + 1])
-        fire:moveTo(screenCave, floorY + 1)
-    end
-
+    -- the cave, open once someone's going in
     local cut = self.cutawaySprite
-    cut:setVisible(complete)
-    if complete then
-        local playing = Music.isPlaying()
-        local frame = floor(self.tick / 5)
-        local key = (playing and "p" or "r") .. frame
+    local open = self.members > 0 or inside
+    cut:setVisible(open)
+    if open then
+        local playing = Music.isPlaying() and self.members > 0
+        local frame = floor(self.tick / 3)
+        local key = kind .. self.members .. (playing and "p" or "r") .. frame
         if key ~= self.cutawayShown then
             self.cutawayShown = key
-            drawCutaway(self.cutawayImage, playing, frame)
+            drawCutaway(self.cutawayImage, kind, self.members, playing, self.tick)
             cut:setImage(self.cutawayImage)
             cut:markDirty()
         end
-        cut:moveTo(screenCave, floorY + 6)
+        cut:moveTo(floor(ox) - CUT_LEFT, oy - CUT_TOP)
     end
 end
 
 function Band:destroy()
     Music.stop()
     self.walkerSprite:remove()
-    self.fireSprite:remove()
+    self.ropeSprite:remove()
     self.cutawaySprite:remove()
 end
 
 Band.MEMBERS = MEMBERS
+Band.SPOTS = SPOTS

@@ -72,7 +72,7 @@ SimTest.add("patterns: sniper keeps its distance and warns with an aim line befo
     SimTest.waitFrames(1)
     local heavy = false
     for _, b in ipairs(enemyBullets()) do
-        if b.width == 5 then heavy = true end
+        if b:getCollideRect().width == 5 then heavy = true end   -- (the core; it may have a rim)
     end
     SimTest.expect(heavy, "a heavy round was fired")
     SimTest.expect(not heli.aimLine:isVisible(), "aim line hidden after the shot")

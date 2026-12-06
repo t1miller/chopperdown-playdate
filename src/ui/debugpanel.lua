@@ -33,7 +33,7 @@ end
 --
 -- Row kinds: toggle (a Debug flag), choice (left/right through a list;
 -- applied right away with onChange, or run with A via action), action (A),
--- setting (a saved crank setting from Settings.DEFS; left/right or A).
+-- setting (a saved experiment from Settings.DEFS; left/right or A).
 class("DebugPanel").extends()
 
 function DebugPanel:init()
@@ -71,10 +71,9 @@ function DebugPanel:init()
         {label = "Unlock everything", action = Debug.unlockAll, done = "everything unlocked"},
         {label = "Reset save data", action = Debug.resetSave, confirm = true, done = "save data reset"},
         {label = "Restart run", action = function() Debug.game:newGame() end, close = true},
-        {section = "CRANK SETTINGS (saved)"},
     }
     for _, def in ipairs(Settings.DEFS) do
-        self.rows[#self.rows + 1] = {label = def.label, setting = def}
+        self.rows[#self.rows + 1] = def.section and {section = def.section} or {label = def.label, setting = def}
     end
     self.inputHandler = {
         upButtonDown = function() self:move(-1) end,

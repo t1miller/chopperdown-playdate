@@ -56,7 +56,7 @@ function Hud:show(s)
         score = s.score,
         combo = s.combo,
         ammo = (gun.infinite or PERKS.INFINITE_AMMO:isActive()) and "inf" or gun.ammo,
-        gunImage = gun.imgTable,
+        gunImage = (gunLook(gun)),
         progress = floor(s.reload / PROGRESS_STEP) * PROGRESS_STEP,
         perkText = perk and Hud.perkText(perk.label, perk:secondsLeft()) or nil,
     }

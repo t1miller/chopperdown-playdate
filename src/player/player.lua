@@ -36,6 +36,8 @@ local AIR_START_VELOCITY <const> = 70       -- steering in the air snaps to at l
 local SPEED_OF_RUNNING <const> = 50          -- above this, a jump becomes a super jump
 local MAX_RUN_VELOCITY <const> = 120
 local HEAD_BUMP_VELOCITY <const> = 100
+local FAST_FALL_GRAVITY <const> = 2.2        -- ducking in the air with Settings airDuck "fast fall"
+local FAST_FALL_SPEED <const> = 1.5          -- ...and how much faster you can fall then
 
 -- How the ground (or water) changes movement; see Player:footing.
 --   accel     multiplies RUN_VELOCITY      friction  slow-down when not running
@@ -172,6 +174,52 @@ end
 
 local STAGE_IMAGES <const> = buildStages(Assets.imagetable("images/player"))
 
+-- ------------------------------------------------------------ outline
+
+-- Settings "playerOutline": the player is mostly white with thin lines and
+-- gets lost in dithered scenery. A black ring (and a white one outside it)
+-- around the sprite makes them pop. The frames get a margin for the ring
+-- (none below the feet); PAD says how big, so the hitbox stays put.
+local OUTLINE_PAD <const> = {off = 0, black = 1, ["black+white"] = 2}
+
+local function ring(src, offset, mode, pad)
+    gfx.setImageDrawMode(mode)
+    for dy = -offset, offset do
+        for dx = -offset, offset do
+            if dx ~= 0 or dy ~= 0 then src:draw(pad + dx, pad + dy) end
+        end
+    end
+end
+
+local function outlinedFrame(src, style)
+    local pad = OUTLINE_PAD[style]
+    local w, h = src:getSize()
+    local img = gfx.image.new(w + pad * 2, h + pad, gfx.kColorClear)
+    gfx.pushContext(img)
+        if style == "black+white" then ring(src, 2, gfx.kDrawModeFillWhite, pad) end
+        ring(src, 1, gfx.kDrawModeFillBlack, pad)
+        gfx.setImageDrawMode(gfx.kDrawModeCopy)
+        src:draw(pad, pad)
+    gfx.popContext()
+    return img
+end
+
+local outlinedCache = {off = STAGE_IMAGES}
+
+-- the stage imagetables for an outline style (built the first time)
+local function stageImages(style)
+    if not outlinedCache[style] then
+        local stages = {}
+        for stage, t in ipairs(STAGE_IMAGES) do
+            local o = gfx.imagetable.new(#t)
+            for i = 1, #t do o:setImage(i, outlinedFrame(t[i], style)) end
+            stages[stage] = o
+        end
+        outlinedCache[style] = stages
+    end
+    return outlinedCache[style]
+end
+
 -- ------------------------------------------------------------ foxhole
 
 -- The dirt thrown up around a dug-in player: covers their sunken feet.
@@ -211,7 +259,8 @@ class("Player").extends(gfx.sprite)
 Player.FOOTING = FOOTING   -- for tests
 
 Player.STAGES = STAGES
-Player.STAGE_IMAGES = STAGE_IMAGES
+Player.STAGE_IMAGES = STAGE_IMAGES   -- (without an outline)
+Player.stageImages = stageImages     -- the stage imagetables for an outline style
 
 -- 1 (healthy) .. 5 (badly hurt): each fifth of health lost looks worse
 function Player:damageStage()
@@ -250,7 +299,8 @@ function Player:reset()
     self.jumping, self.holdFrames = false, 0   -- in a jump that A can still extend
     self.foot = FOOTING.normal
     self.strokeWait, self.breath = 0, 0       -- underwater
-    self.shownFrame, self.shownFlip = nil, nil
+    self.shownFrame, self.shownFlip, self.shownStyle = nil, nil, nil
+    self.pad = 0                 -- outline margin around the frames (Settings "playerOutline")
     self.dig, self.sink = 0, 0   -- foxhole: 0..1 dug, pixels sunk
     ---@type table? a jeep or helicopter carrying the player (vehicles/*)
     self.vehicle = nil
@@ -305,11 +355,16 @@ function Player:handleInput()
     self.steering = left or right
     self:updateDig(left or right or justPressed(kA))
 
-    if isPressed(kDown) and self.onGround then
+    local down = isPressed(kDown)
+    if down and self.onGround then
         self:setCrouching(true)
     else
         if self.onGround then
             self:setCrouching(false)
+        elseif Settings.on("airDuck") then
+            -- tuck up in mid-air (Settings "airDuck"): you still steer
+            self:setCrouching(down)
+            if down then self.jumping = false end   -- (no more rising from a held A)
         end
         if left then
             self.facingLeft = true
@@ -392,9 +447,14 @@ function Player:applyPhysics()
     if self.jumping and abs(self.vy) < APEX_SPEED then
         gravity *= APEX_GRAVITY
     end
+    local maxFall = foot.maxFall
+    if self.crouching and not self.onGround and Settings.get("airDuck") == "fast fall" then
+        gravity *= FAST_FALL_GRAVITY   -- ducking drops you like a stone
+        maxFall *= FAST_FALL_SPEED
+    end
     self.vy += gravity
     self.vx = clamp(self.vx, -foot.maxRun, foot.maxRun)
-    self.vy = clamp(self.vy, -MAX_JUMP_VELOCITY, foot.maxFall)
+    self.vy = clamp(self.vy, -MAX_JUMP_VELOCITY, maxFall)
 
     -- advance the run animation faster when moving quickly
     local speed = abs(self.vx)
@@ -469,9 +529,15 @@ function Player:updateImage()
 
     local flip = self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped
     local stage = self:damageStage()
-    if frame ~= self.shownFrame or flip ~= self.shownFlip or stage ~= self.shownStage then
+    local style = Settings.get("playerOutline")
+    if frame ~= self.shownFrame or flip ~= self.shownFlip or stage ~= self.shownStage or style ~= self.shownStyle then
         self.shownFrame, self.shownFlip, self.shownStage = frame, flip, stage
-        self:setImage(assert(STAGE_IMAGES[stage]:getImage(frame)), flip)
+        self:setImage(assert(stageImages(style)[stage]:getImage(frame)), flip)
+        if style ~= self.shownStyle then
+            self.shownStyle = style
+            self.pad = OUTLINE_PAD[style]
+            self:applyShape()   -- the margin moved the feet in the image
+        end
     end
 end
 
@@ -486,9 +552,10 @@ end
 -- up the image) while the feet stay on the ground for collisions.
 function Player:applyShape()
     local height = self.crouching and CROUCH_HEIGHT or STAND_HEIGHT
-    local sink = self.sink
-    self:setCenter(0.5, (STAND_HEIGHT - sink) / STAND_HEIGHT)
-    self:setCollideRect(0, STAND_HEIGHT - height, SPRITE_WIDTH, height - sink)
+    local sink, pad = self.sink, self.pad or 0
+    local imageH = STAND_HEIGHT + pad   -- (the outline margin is above and to the sides, not below)
+    self:setCenter(0.5, (imageH - sink) / imageH)
+    self:setCollideRect(pad, imageH - height, SPRITE_WIDTH, height - sink)
 end
 
 -- Hold down and crank backward to dig in: the player sinks up to

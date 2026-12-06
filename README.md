@@ -7,7 +7,7 @@ A side-scrolling arcade shooter for the [Playdate](https://play.date). You're on
 | Input | Action |
 | --- | --- |
 | ← / → | Run |
-| ↓ | Crouch (ducks under paratroopers' shots) |
+| ↓ | Crouch (ducks under paratroopers' shots). Works in mid-air too. |
 | Ⓐ | Jump (hold for a higher jump; jump while running for a super jump) |
 | Ⓑ | Fire (hold for automatic fire). Your gun auto-aims at the nearest enemy. |
 | ↑ | Switch weapon |
@@ -44,6 +44,23 @@ Prototypes for new crank mechanics, switched and tuned under **CRANK SETTINGS** 
 | Night flashlight | At night the crank aims a flashlight. Helicopters outside the beam take reduced damage; `dark` makes the night much darker and hides helicopters except in a beam (theirs or yours). | unlit damage, cone width |
 | Hotwire wrecks | Crank fast next to a wreck to start it, then fly it: the d-pad flies, your gun fires from the door, Ⓐ bails out. `boss` makes only the boss leave a flyable wreck. | flight time |
 
+### Other experiments
+
+More saved switches below the crank settings in the debug panel, also in `src/settings.lua`:
+
+| Section | Setting | Choices (default first) |
+| --- | --- | --- |
+| Visibility | Helicopter body | `white` (the outline art filled in), `shaded` (a light grey), `see-through` (the old look) |
+| | white edge | `on` (a 1 px white rim round the helicopter), `off` |
+| | Player outline | `black+white` (a black ring, then a white one), `black`, `off` |
+| | Bullets | `outlined` (white rim), `big` (bigger core too), `classic` |
+| | enemy shots | `round` (told apart from yours), `square` |
+| Moves | Duck in the air | `on` (hold ↓ mid-air to tuck up and dodge; you still steer), `fast fall` (also drops you fast), `off` |
+| Harpoon | Harpoon gun and rope | `new` (a chunkier gun with a line reel; a twisted line that droops as it pays out and pulls taut when it hooks, shuddering while a hooked helicopter pulls), `classic` |
+| | Harpoon aimer | `lock-on` (dots that stop at the first thing the harpoon would hit, with a lock-on box round it; put away while reloading), `dashes` (the old aim line) |
+| Creatures' band | Band song | `by wave` (taking turns), `hava nagila`, `sumer` |
+| | by wave: switch every | 2 waves (1, 2, 3 or 5) |
+
 ## How a run goes
 
 - **Waves:** every 5 kills starts a new wave, with a banner, a health crate and a new sky (clear, rain or snow, then night with searchlights).
@@ -52,7 +69,7 @@ Prototypes for new crank mechanics, switched and tuned under **CRANK SETTINGS** 
   - **Snowfield** (3-4): ice you slide on, snowdrifts that slow you down, and a log bridge over a crevasse.
   - **Coral reef** (5-6, with the boss): underwater, where you swim with A. There's a sunken ship to stand on, sharks cruising past, and bubbles. The helicopters hover above the surface, and the general's jeep stays ashore.
   - Then back to the jungle.
-- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, into a cave in the mountain. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. Each adds a part of Hava Nagila, and the band in the cave keeps playing what it has so far, over and over, until all eleven play the whole tune together around the fire. Progress is saved across runs.
+- **The creatures' band:** now and then a mythical creature walks across the background, playing a medieval instrument, to the mountain with the cave in it. It throws a rope over the peak, climbs up, and lets itself down a crack into the cave, which opens up so you can see inside. Bigfoot comes first with a pan flute and lights a fire; the next only comes once the last is inside. They stay in view, playing and singing, each adding a part of the song, and the band keeps playing what it has so far, over and over, until all eleven play the whole thing together. They know two songs, Hava Nagila and Sumer is icumen in (a 13th-century round); the debug panel picks one, or has them take turns every few waves. Progress is saved across runs.
 - **Helicopters** come as gunships or small, fast scouts, with different attack patterns that unlock wave by wave: hovering, strafing runs, bombers and snipers (watch for the dotted aim line). From wave 3 there are two at once. From wave 2, gunships drop paratroopers.
 - **A boss** shows up every 5 waves. Destroy both gun pods to expose the rotor.
 - **The general's jeep** (from wave 3): a cigar-chomping general drives up steps and hops walls to reach you, charges, and lobs grenades while a gunner in the back fires bursts. It only hurts if its front hits you on the ground, so jump it. Shoot the gunner off for 150, or the jeep for 300.
@@ -108,7 +125,7 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/utils.lua` | Logging, math helpers, image cache |
 | `src/save.lua` | High score and settings (datastore) |
 | `src/sfx.lua` | Synthesized sound effects (no audio files) |
-| `src/music/` | The creatures' song (Hava Nagila, 11 parts) and its sequencer |
+| `src/music/` | The creatures' songs (Hava Nagila and Sumer is icumen in, 11 parts each) and their sequencer |
 | `src/gun_ammo_types.lua` | Weapon and ammo definitions |
 | `src/perk_types.lua` | Timed power-ups |
 | `src/player/` | Player movement and physics |
@@ -117,7 +134,7 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/progress.lua` | Stats between runs, unlocks, modifiers, daily seed |
 | `src/rng.lua` | Seedable random numbers (daily challenge) |
 | `src/crank.lua` | Crank input, read once per frame |
-| `src/settings.lua` | Crank experiment switches and tuning (debug panel, saved) |
+| `src/settings.lua` | Experiment switches and tuning (debug panel, saved) |
 | `src/vehicles/` | The rideable jeep and the hotwired helicopter |
 | `src/sky.lua` | Dusk, rain and night overlays |
 | `src/effects.lua` | Impacts, blasts, smoke, pop-ups, banners, aim lines, shake |
@@ -127,3 +144,4 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/ammo/` | Bullets, projectiles, the harpoon and its tug-of-war |
 | `src/map/` | Tilemap, crates, toucans, the air-raid siren |
 | `src/ui/` | HUD strip and the game-over/loadout screen |
+| `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun |

@@ -1,15 +1,16 @@
--- Crank experiments: features and tuning values that can be switched on
--- and off from the debug panel ("CRANK SETTINGS") and are saved between
--- launches. Every crank feature falls back to the old behavior when the
--- crank is docked.
+-- Experiments: features and tuning values that can be switched on and off
+-- from the debug panel and are saved between launches. Every crank feature
+-- falls back to the old behavior when the crank is docked.
 --
 -- Adding one: add an entry to Settings.DEFS (key, label, choices, default)
 -- and read it with Settings.get(key). The debug panel builds its rows from
--- this list. Labels starting with two spaces tune the feature above them.
+-- this list; {section = "..."} entries are its headers. Labels starting
+-- with two spaces tune the feature above them.
 
 Settings = {}
 
 Settings.DEFS = {
+    {section = "CRANK SETTINGS (saved)"},
     {key = "gatling", label = "Gatling machine gun", choices = {"off", "crank", "crank+B"}, default = "crank"},
     {key = "gatlingDegreesPerShot", label = "  crank deg per shot", choices = {30, 45, 60, 90}, default = 45},
     {key = "gatlingOverheat", label = "  overheats above", choices = {20, 30, 45, "never"}, default = 30,
@@ -41,17 +42,39 @@ Settings.DEFS = {
 
     {key = "hotwire", label = "Hotwire wrecks", choices = {"off", "boss", "any"}, default = "any"},
     {key = "hotwireSeconds", label = "  flight time", choices = {6, 10, 15}, default = 10, unit = " s"},
+
+    {section = "VISIBILITY (saved)"},
+    -- the helicopter art is outlines only: fill the body in, edge it in white
+    {key = "heliFill", label = "Helicopter body", choices = {"see-through", "white", "shaded"}, default = "white"},
+    {key = "heliEdge", label = "  white edge", choices = {"off", "on"}, default = "on"},
+    {key = "playerOutline", label = "Player outline", choices = {"off", "black", "black+white"},
+        default = "black+white"},
+    {key = "bullets", label = "Bullets", choices = {"classic", "outlined", "big"}, default = "outlined"},
+    {key = "enemyShots", label = "  enemy shots", choices = {"square", "round"}, default = "round"},
+
+    {section = "MOVES (saved)"},
+    {key = "airDuck", label = "Duck in the air (down)", choices = {"off", "on", "fast fall"}, default = "on"},
+
+    {section = "HARPOON (saved)"},
+    {key = "harpoonLook", label = "Harpoon gun and rope", choices = {"new", "classic"}, default = "new"},
+    {key = "harpoonAim", label = "Harpoon aimer", choices = {"lock-on", "dashes"}, default = "lock-on"},
+
+    {section = "CREATURES' BAND (saved)"},
+    {key = "bandSong", label = "Band song", choices = {"by wave", "hava nagila", "sumer"}, default = "by wave"},
+    {key = "songWaves", label = "  by wave: switch every", choices = {1, 2, 3, 5}, default = 2, unit = " waves"},
 }
 
 local byKey = {}
-for _, def in ipairs(Settings.DEFS) do byKey[def.key] = def end
+for _, def in ipairs(Settings.DEFS) do
+    if def.key then byKey[def.key] = def end
+end
 
 local values = {}
 
 local function load()
     local saved = Save.get("settings") or {}
     values = {}
-    for _, def in ipairs(Settings.DEFS) do
+    for _, def in pairs(byKey) do
         local v = saved[def.key]
         -- only keep saved values that are still one of the choices
         local valid = false
@@ -81,7 +104,7 @@ end
 
 -- back to the defaults (tests; "Reset save data" clears them too)
 function Settings.reset()
-    for _, def in ipairs(Settings.DEFS) do values[def.key] = def.default end
+    for _, def in pairs(byKey) do values[def.key] = def.default end
     Save.set("settings", nil)
 end
 

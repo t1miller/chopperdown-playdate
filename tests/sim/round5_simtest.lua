@@ -241,7 +241,8 @@ SimTest.add("damage: the player looks more beaten up in five stages", function()
         p.health = hp
         SimTest.waitFrames(2)
         stages[#stages + 1] = p:damageStage()
-        SimTest.expect(p:getImage() == Player.STAGE_IMAGES[p:damageStage()]:getImage(p.shownFrame), "shows stage " .. p:damageStage())
+        local shown = Player.stageImages(Settings.get("playerOutline"))   -- (outlined, by default)
+        SimTest.expect(p:getImage() == shown[p:damageStage()]:getImage(p.shownFrame), "shows stage " .. p:damageStage())
     end
     SimTest.expectEq(table.concat(stages, ","), "1,2,3,4,5", "five stages")
     -- every stage's frames side by side, for a visual check

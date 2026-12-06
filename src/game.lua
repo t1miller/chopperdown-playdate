@@ -138,7 +138,7 @@ function Game:newGame(seed)
 
     self.levelName = self.director:level()
     self.map = Map(Levels[self.levelName])
-    self.band = Band()   -- (its sprites went with removeAll; progress is saved)
+    self.band = Band(self.director.wave)   -- (its sprites went with removeAll; progress is saved)
     self.sky = Sky()
     self.hud = Hud()
     self.inventory = Inventory()
@@ -465,7 +465,7 @@ function Game:update()
     if player.onGround or not self.groundY then self.groundY = py end
     self.sky:update(self.helicopters, px, self.groundY, self.gun.x, self.gun.y)
     self:updateCamera(px)
-    self.band:update()
+    self.band:update(self.director.wave)
     self.hud:show{
         health = player:getHealth(), maxHealth = player.maxHealth,
         gun = self.gun.gun, reload = self.gun:getReloadProgress(),

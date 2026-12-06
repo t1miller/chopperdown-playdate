@@ -1,4 +1,5 @@
 import 'library/AnimatedSprite'
+import 'helicopter/art'
 import 'crank'
 import 'settings'
 import 'effects'
@@ -68,7 +69,7 @@ end
 class("PlayerHeli").extends(AnimatedSprite)
 
 function PlayerHeli:init(x, groundY, player)
-    PlayerHeli.super.init(self, Assets.scaledImagetable("images/helicopter", SCALE))
+    PlayerHeli.super.init(self, HeliArt.imagetable(SCALE))
     self.tag = "playerheli"
     self.clearsOnLevelChange = true
     self:addState("fly_left", 1, 4, {loop = true})
