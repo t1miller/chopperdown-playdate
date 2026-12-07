@@ -288,9 +288,9 @@ SimTest.add("reef: swimming is floaty: slow sinking, A strokes upward, capped at
     SimTest.screenshot("127_reef_surface")
 end)
 
-SimTest.add("levels: wave 3 moves to the snowfield, 5 the reef, 7 Ember Crags, 9 the Bayou, 11 Cloud Isles, 13 the jungle", function()
+SimTest.add("levels: wave 3 the snowfield, 5 the reef, 7 Ember Crags, 9 the Bayou, 11 Cloud Isles, 13 the moon, 15 the jungle", function()
     local game = setup()
-    for _, step in ipairs({{3, "snow"}, {5, "reef"}, {7, "embers"}, {9, "swamp"}, {11, "sky"}, {13, "jungle"}}) do
+    for _, step in ipairs({{3, "snow"}, {5, "reef"}, {7, "embers"}, {9, "swamp"}, {11, "sky"}, {13, "moon"}, {15, "jungle"}}) do
         game.director.wave = step[1]
         game:startWave()
         SimTest.waitFrames(5)

@@ -576,3 +576,71 @@ function GeneralRides.gyro(frame, empty)
     gfx.popContext()
     return edged(img, GeneralRides.GY_W, GeneralRides.GY_H)
 end
+
+-- ------------------------------------------------------------ moon buggy
+
+GeneralRides.MB_W, GeneralRides.MB_H = 78, 36
+GeneralRides.MB_CIGAR = {x = 51, y = 9}
+
+-- an open moon buggy on four big wire wheels, a dish aerial at the back,
+-- the general in a fishbowl helmet (cigar and all: it's a game)
+function GeneralRides.buggy(frame, empty)
+    local img = gfx.image.new(GeneralRides.MB_W, GeneralRides.MB_H, gfx.kColorClear)
+    local black, white = gfx.kColorBlack, gfx.kColorWhite
+    gfx.pushContext(img)
+        -- the dish aerial on its mast
+        gfx.setColor(black)
+        gfx.drawLine(12, 22, 12, 6)
+        gfx.setColor(white)
+        gfx.fillEllipseInRect(4, 0, 14, 7)
+        gfx.setColor(black)
+        gfx.drawEllipseInRect(4, 0, 14, 7)
+        gfx.drawLine(11, 3, 14, 1)
+        -- the general, in his fishbowl helmet
+        if not empty then
+            generalHead(40, 11)
+            gfx.setColor(black)
+            gfx.drawCircleAtPoint(40, 11, 9)
+            gfx.setColor(white)
+            gfx.drawArc(40, 11, 7, 290, 340)              -- a glint on the glass
+        else
+            gfx.setColor(black)
+            gfx.drawCircleAtPoint(40, 13, 7)              -- the helmet left on the seat
+        end
+        -- the frame: a flat chassis, seat back, fenders
+        gfx.setColor(black)
+        ditherBlack(0.4, gfx.image.kDitherTypeBayer4x4)
+        gfx.fillRect(6, 20, 66, 5)
+        gfx.setColor(black)
+        gfx.drawRect(6, 20, 66, 5)
+        gfx.fillRect(32, 12, 3, 9)                        -- seat back
+        gfx.drawLine(64, 20, 70, 12)                      -- the console
+        gfx.fillRect(68, 11, 6, 3)
+        gfx.setColor(white)
+        gfx.fillRect(48, 21, 5, 1)                        -- a white star
+        gfx.fillRect(49, 22, 3, 1)
+        gfx.drawPixel(50, 20)
+        -- the four wire wheels (two show), spokes turning
+        for _, wx in ipairs({16, 60}) do
+            gfx.setColor(black)
+            gfx.drawArc(wx, 28, 9, 270, 90)               -- fender
+            gfx.setColor(white)
+            gfx.fillCircleAtPoint(wx, 28, 7)
+            gfx.setColor(black)
+            gfx.drawCircleAtPoint(wx, 28, 7)
+            gfx.drawCircleAtPoint(wx, 28, 6)
+            if frame == 1 then
+                gfx.drawLine(wx - 5, 28, wx + 5, 28)
+                gfx.drawLine(wx, 23, wx, 33)
+            else
+                gfx.drawLine(wx - 4, 24, wx + 4, 32)
+                gfx.drawLine(wx - 4, 32, wx + 4, 24)
+            end
+        end
+        if empty then
+            ditherBlack(0.8)
+            gfx.fillRect(10, 21, 56, 3)
+        end
+    gfx.popContext()
+    return edged(img, GeneralRides.MB_W, GeneralRides.MB_H)
+end

@@ -57,6 +57,9 @@ local FOOTING <const> = {
     -- wading through the Bayou's murky water: heavy going
     wade = {accel = 0.7, friction = 0.6, skid = TURN_SKID, maxRun = 70, start = 45,
             gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- on the moon: a sixth of the pull (near enough), big floaty jumps
+    moon = {accel = 0.8, friction = GROUND_FRICTION, skid = TURN_SKID, maxRun = MAX_RUN_VELOCITY, start = 80,
+            gravity = 0.4, maxFall = 300, airDrag = AIR_DRAG},
     -- underwater: floaty, slow sinking, A swims upward
     swim = {accel = 0.8, friction = 0.8, skid = 0.6, maxRun = 90, start = 50,
             gravity = 0.3, maxFall = 60, airDrag = 0.9, swim = true},
@@ -333,6 +336,7 @@ function Player:footing()
     local physics = level and level.physics
     if not (physics and map) then return FOOTING.normal end
     if physics.swim then return FOOTING.swim end
+    if physics.lowGravity then return FOOTING.moon end
     if self.onGround then
         local x, y = self.position.x, self.position.y
         if physics.ice and (physics.ice[map:tileAt(x - 5, y + 2)] or physics.ice[map:tileAt(x + 5, y + 2)]) then

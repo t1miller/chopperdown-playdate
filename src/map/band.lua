@@ -423,12 +423,18 @@ local function bgSprite(z)
     return s
 end
 
--- the song for a wave (Settings "bandSong": one song, or taking turns)
+-- the song for a wave (Settings "bandSong": the map's songs taking turns,
+-- every song taking turns, or one song)
 function Band.songFor(wave)
     local choice = Settings.get("bandSong")
+    local turn = (math.max(wave or 1, 1) - 1) // Settings.get("songWaves")
+    if choice == "by map" then
+        local list = Level.current and Level.current.songs
+        if list and #list > 0 then return list[turn % #list + 1] end
+        choice = "by wave"
+    end
     if choice ~= "by wave" then return choice end
-    local i = ((math.max(wave or 1, 1) - 1) // Settings.get("songWaves")) % #Music.SONGS + 1
-    return Music.SONGS[i].key
+    return Music.SONGS[turn % #Music.SONGS + 1].key
 end
 
 -- wave: the run's wave (picks the song)

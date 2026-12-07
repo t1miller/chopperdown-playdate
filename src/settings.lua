@@ -82,7 +82,10 @@ Settings.DEFS = {
     {section = "CREATURES' BAND (saved)"},
     -- each map's own band and cave (map/bands); off: the legends everywhere
     {key = "bandPerMap", label = "A band for each map", choices = {"on", "off"}, default = "on"},
-    {key = "bandSong", label = "Band song", choices = {"by wave", "hava nagila", "sumer", "hidden past", "agincourt"}, default = "by wave"},
+    -- by map: the map's own songs (Level.songs), taking turns; by wave: every
+    -- song in turn; or one song all the time
+    {key = "bandSong", label = "Band song", choices = {"by map", "by wave", "hava nagila", "sumer", "hidden past", "agincourt", "mountain king", "skaters waltz", "jingle bells", "tico tico", "day o", "elephant", "drunken sailor", "sailors hornpipe", "aquarium", "scotland the brave", "bald mountain", "danse macabre", "saints", "turkey in the straw", "cotton eye joe", "bumblebee", "valkyries", "morning mood", "clair de lune", "zarathustra", "hey diddle diddle"},
+        default = "by map"},
     {key = "songWaves", label = "  by wave: switch every", choices = {1, 2, 3, 5}, default = 2, unit = " waves"},
     {key = "bandGap", label = "Time between creatures", choices = {2, 5, 10, 20, 40}, default = 5, unit = " s"},
     {key = "bandSpeed", label = "Creatures walk and climb", choices = {1, 1.5, 2, 3}, default = 2, unit = "x"},

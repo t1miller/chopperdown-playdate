@@ -6,6 +6,7 @@ import 'helicopter/patterns'
 import 'helicopter/wreck'
 import 'helicopter/art'
 import 'helicopter/boatart'
+import 'helicopter/landerart'
 import 'difficulty'
 
 local gfx <const> = playdate.graphics
@@ -43,13 +44,19 @@ local LEVEL_IN_RIGHT <const> = {7,8,9,10,11,11,11,11,11,11,11,11,11,11,11,11,11,
 -- patterns, but it stays on the surface, fires from its bow, and sinks.
 class("Helicopter").extends(AnimatedSprite)
 
--- opts: kind, pattern, level (kills so far), playerX, playerY, boat
+-- On the moon (opts.lander) it's a lunar lander: it flies just the same,
+-- on its thrusters.
+-- opts: kind, pattern, level (kills so far), playerX, playerY, boat, lander
 function Helicopter:init(opts)
     self.kind = opts.kind or "gunship"
     local kind = KINDS[self.kind]
     self.scale = kind.scale
     self.isBoat = opts.boat or false
-    Helicopter.super.init(self, self.isBoat and BoatArt.imagetable(kind.scale) or HeliArt.imagetable(kind.scale))
+    self.isLander = (opts.lander and not self.isBoat) or false
+    self.craft = self.isBoat and "boat" or (self.isLander and "lander" or "helicopter")
+    local art = self.isBoat and BoatArt.imagetable(kind.scale)
+        or (self.isLander and LanderArt.imagetable(kind.scale) or HeliArt.imagetable(kind.scale))
+    Helicopter.super.init(self, art)
 
     local difficulty = Difficulty.forLevel(opts.level or 0)
     self.tag = "helicopter"
@@ -95,7 +102,7 @@ function Helicopter:init(opts)
 
     local bullet = {damage = AMMO_TYPE.MINIGUN_BULLET.damage, speed = difficulty.bulletSpeed, isPlayerShooting = false}
     self.gun = MiniGun(difficulty.fireIntervalMS, bullet, self.scale, self.isBoat and BoatArt.MOUNT or nil)
-    self.pilot = (kind.pilot and not self.isBoat) and Pilot() or nil
+    self.pilot = (kind.pilot and self.craft == "helicopter") and Pilot() or nil
 
     self.patternName = opts.pattern or "hover"
     self.pattern = Patterns[self.patternName]
@@ -305,7 +312,7 @@ function Helicopter:explode(onGround)
         for _ = 1, 6 do Effects.bubble(cx + math.random(-20, 20), cy + math.random(-6, 6)) end
     elseif self.kind == "gunship" then
         Explosion(self.x, self.y, self.facingLeft)
-        if onGround then
+        if onGround and not self.isLander then
             Wreck(self.x + self.width / 2, self.y + self.height - 5, "gunship")
         end
     else

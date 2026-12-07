@@ -178,6 +178,14 @@ local MODELS <const> = {
         shouts = {"CHAAARGE!", "UP, UP AND AWAY!", "HA HA HA!", "NO MERCY!", "BOMBS AWAY!", "FIRE IN THE HOLE!"},
         charge = "CHAAARGE!", seat = {x = 6, y = -14},
     },
+    buggy = {
+        w = GR.MB_W, h = GR.MB_H, bodyTop = 20,
+        images = {GR.buggy(1), GR.buggy(2)}, empty = {GR.buggy(1, true), GR.buggy(2, true)},
+        cigar = GR.MB_CIGAR, gunnerBack = 24, gunnerUp = 20,
+        speed = 2.8, chargeSpeed = 6, gravity = 0.15, weapon = "grenade",
+        shouts = {"CHAAARGE!", "ONE SMALL STEP!", "HA HA HA!", "NO MERCY!", "HOUSTON, NO PROBLEM!", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = 2, y = -14},
+    },
     nr1 = {
         w = GR.SUB_W, h = GR.SUB_H, bodyTop = 21,
         images = {GR.nr1(1), GR.nr1(2)}, empty = {GR.nr1(1, true), GR.nr1(2, true)},

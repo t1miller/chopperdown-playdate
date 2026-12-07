@@ -206,7 +206,8 @@ end)
 
 SimTest.add("band: plays different songs, one picked in the settings or taking turns by wave", function()
     local game = setup(3)
-    SimTest.expectEq(Settings.get("bandSong"), "by wave", "taking turns by default")
+    SimTest.expectEq(Settings.get("bandSong"), "by map", "the map's songs by default")
+    Settings.set("bandSong", "by wave")
     Settings.set("songWaves", 2)
     game.director.wave = 1
     SimTest.waitFrames(2)
@@ -226,14 +227,14 @@ SimTest.add("band: plays different songs, one picked in the settings or taking t
     SimTest.expect(Music.credit() == nil, "(traditional: no credit line)")
     game.director.wave = 9
     SimTest.waitFrames(2)
-    SimTest.expectEq(Music.state.song, "hava nagila", "and back")
+    SimTest.expectEq(Music.state.song, Music.SONGS[5].key, "then the maps' songs")
     Settings.set("songWaves", 1)
-    game.director.wave = 6
+    game.director.wave = 2
     SimTest.waitFrames(2)
     SimTest.expectEq(Music.state.song, "sumer", "every wave, if set so")
-    game.director.wave = 8
+    game.director.wave = 4
     SimTest.waitFrames(2)
-    SimTest.expectEq(Music.state.song, "agincourt", "(wave 8: the fourth song)")
+    SimTest.expectEq(Music.state.song, "agincourt", "(wave 4: the fourth song)")
     Settings.set("bandSong", "hava nagila")
     SimTest.waitFrames(2)
     SimTest.expectEq(Music.state.song, "hava nagila", "one song, whatever the wave")
@@ -361,4 +362,26 @@ SimTest.add("band: the gathering is saved across runs and levels", function()
     SimTest.waitFrames(2)
     SimTest.expect(Music.state.playing and Music.state.members == 11, "a finished band plays the whole song right away")
     Save.set("band", 0)
+end)
+
+SimTest.add("band: by map, each map's own songs take turns", function()
+    local game = setup(3)
+    Settings.set("bandSong", "by map")
+    Settings.set("songWaves", 2)
+    for _, name in ipairs(Director.LEVELS) do
+        local songs = Levels[name].songs
+        SimTest.expect(songs and #songs >= 3, name .. ": its own songs")
+        for _, key in ipairs(songs) do SimTest.expect(Music.byKey[key] ~= nil, name .. ": knows " .. key) end
+    end
+    game:loadLevel("snow")
+    game.director.wave = 1
+    SimTest.waitFrames(2)
+    SimTest.expectEq(Music.state.song, "mountain king", "the snowfield's first")
+    game.director.wave = 3
+    SimTest.waitFrames(2)
+    SimTest.expectEq(Music.state.song, "skaters waltz", "then its second")
+    game:loadLevel("embers")
+    SimTest.waitFrames(2)
+    SimTest.expectEq(Music.state.song, "bald mountain", "another map, its own songs")
+    Settings.reset()
 end)

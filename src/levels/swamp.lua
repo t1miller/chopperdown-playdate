@@ -277,6 +277,7 @@ Levels.swamp = {
     destructible = Levels.set({CATTAIL, FLYTRAP, MUSHROOM, MOSS, SIGN, BOOT}),
     bridge = {500, 620},                  -- the boardwalk
     background = "swamp",
+    songs = {"saints", "turkey in the straw", "cotton eye joe"},
     general = "airboat",                  -- the general's airboat, a big fan on the back
     band = "swamp",                       -- the swamp jug band (map/swampband)
     skies = {"fog", "rain", "night"},

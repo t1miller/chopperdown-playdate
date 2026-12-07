@@ -261,6 +261,7 @@ Levels.embers = {
     pits = PITS,                          -- the lava pits and the castle's moat
     bridge = {480, 600},                  -- the drawbridge
     background = "embers",
+    songs = {"scotland the brave", "bald mountain", "danse macabre"},
     general = "halftrack",                -- the general's flamethrower half-track
     band = "dragon",                      -- the dragons gather in the mountain (map/dragonband)
     skies = {"clear", "ash", "night"},

@@ -7,6 +7,7 @@ import 'map/reef'
 import 'map/embers'
 import 'map/bayou'
 import 'map/cloudisles'
+import 'map/moonbase'
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
@@ -195,6 +196,15 @@ function Map:addSky(spec)
     if spec.windsock then self:addPart(Windsock(spec.windsock, self:groundY(spec.windsock), self.wind)) end
     self.rescue = self:addPart(SkyRescue())
     self:addPart(Geese())
+end
+
+-- the moon: moon rabbits and rovers on these stretches ({x1, x2}), the cow
+-- jumping over the moon, and the dish running away with the spoon
+function Map:addMoon(spec)
+    for _, r in ipairs(spec.rabbits or {}) do self:addPart(MoonRabbit(r[1], r[2], self)) end
+    for _, r in ipairs(spec.rovers or {}) do self:addPart(Rover(r[1], r[2], self)) end
+    self.cow = self:addPart(CowJump())
+    self.dish = self:addPart(DishAndSpoon(self))
 end
 
 -- the murky pool at x, if any (you wade through it slowly)

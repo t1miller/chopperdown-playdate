@@ -7,11 +7,13 @@ import 'levels/reef'
 import 'levels/embers'
 import 'levels/swamp'
 import 'levels/sky'
+import 'levels/moon'
 import 'map/crate'
 import 'map/band'
 import 'map/dragonband'
 import 'map/swampband'
 import 'map/skyband'
+import 'map/moonband'
 import 'helicopter/helicopter'
 import 'inventory'
 import 'gun/animatedgun'
@@ -201,12 +203,14 @@ function Game:spawnSpec(spec)
         heli = Boss{playerX = p.x, playerY = p.y, design = design}
     else
         local boat = Level.current and Level.current.boats or false
+        local lander = Level.current and Level.current.landers or false
         heli = Helicopter{
             kind = spec.kind, pattern = spec.pattern,
             level = self.director.kills, playerX = p.x, playerY = p.y,
-            boat = boat,   -- on the water, patrol boats come instead
+            boat = boat,       -- on the water, patrol boats come instead
+            lander = lander,   -- on the moon, landers
         }
-        if spec.kind == "gunship" and not boat then
+        if spec.kind == "gunship" and not boat and not lander then   -- (no parachutes without air)
             heli.onDropTrooper = function(h) self:dropTrooper(h) end
         end
     end
@@ -386,10 +390,11 @@ function Game:loadLevel(name)
     end
     -- helicopters stay, but boats don't fly (and helicopters give way to
     -- boats on the water): they go, and the next ones fit the level
-    local boats = Levels[name].boats or false
+    local level = Levels[name]
+    local craft = level.boats and "boat" or (level.landers and "lander" or "helicopter")
     for i = #self.helicopters, 1, -1 do
         local heli = self.helicopters[i]
-        if heli.kind ~= "boss" and (heli.isBoat or false) ~= boats then
+        if heli.kind ~= "boss" and heli.craft ~= craft then
             heli:destroy()
             table.remove(self.helicopters, i)
         end

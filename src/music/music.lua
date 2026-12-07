@@ -10,6 +10,8 @@ import 'music/song'
 import 'music/sumer'
 import 'music/hiddenpast'
 import 'music/agincourt'
+import 'music/tunes'
+import 'music/tunes/all'
 
 local snd <const> = playdate.sound
 
@@ -40,8 +42,13 @@ Music.SONGS = {
     {key = "hidden past", title = HiddenPast.TITLE, credit = HiddenPast.CREDIT, song = HiddenPast},
     {key = "agincourt", title = Agincourt.TITLE, song = Agincourt},
 }
+-- ...and the songs for each map (music/tunes)
+for _, tune in ipairs(Tunes.LIST) do
+    Music.SONGS[#Music.SONGS + 1] = {key = tune.key, title = tune.TITLE, credit = tune.CREDIT, song = tune}
+end
 local byKey = {}
 for _, s in ipairs(Music.SONGS) do byKey[s.key] = s end
+Music.byKey = byKey
 
 local enabled = true
 local muted = false

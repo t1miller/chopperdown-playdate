@@ -197,6 +197,7 @@ Levels.snow = {
     pits = {{460, 560}},                  -- the crevasse under the log bridge
     bridge = {440, 580},
     background = "snow",
+    songs = {"mountain king", "skaters waltz", "jingle bells"},
     general = "bv206",                    -- the general drives a tracked snow carrier
     skies = {"snow", "clear", "night"},
     physics = {ice = Levels.set({ICE})},

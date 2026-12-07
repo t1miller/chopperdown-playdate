@@ -16,7 +16,7 @@ local PARALLAX <const> = 0.35  -- moves at about a third of the camera's speed
 -- The creatures' cave: where it sits in every background (x across the
 -- background image, on screen at all camera positions) and its floor.
 local CAVE_X <const> = 320
-local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150, embers = 150, swamp = 150, sky = 150}   -- (above most of the foreground)
+local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150, embers = 150, swamp = 150, sky = 150, moon = 150}   -- (above most of the foreground)
 
 -- a seeded generator so a background looks the same every time
 -- (Rng: 32-bit safe, unlike a multiply-based one on the Playdate)
@@ -126,7 +126,7 @@ end
 local CAVE_OUTLINE <const> = {{-81, 0}, {-75, -30}, {-45, -60}, {-18, -88}, {6, -76}, {26, -84}, {55, -52},
     {85, -26}, {89, 0}}
 local CAVE_HOOKS <const> = {4, 6}   -- the peaks a rope is thrown over, coming from the left and from the right
-local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35, embers = 0.5, swamp = 0.4, sky = 0.22}
+local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35, embers = 0.5, swamp = 0.4, sky = 0.22, moon = 0.3}
 -- boulders on the reef's sea mount (x, y, r), where the others have crags
 local BOULDERS <const> = {{-44, -18, 16}, {-8, -30, 20}, {30, -22, 18}, {14, -58, 11}, {-30, -52, 12}, {58, -10, 14}}
 
@@ -695,8 +695,66 @@ local function skyImage()
     return img
 end
 
+-- ---------------------------------------------------------------- moon
+
+-- the Earth hanging in the black sky: half lit, clouds and continents
+local function earth(x, y, r)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillCircleAtPoint(x, y, r)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.35, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillEllipseInRect(x - r + 4, y - r + 6, r, r - 4)       -- a continent
+    gfx.fillEllipseInRect(x + 2, y + 2, r - 6, r - 8)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.drawArc(x, y, r - 4, 200, 260)                          -- a swirl of cloud
+    -- the night side
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.8, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillEllipseInRect(x - r // 3, y - r, r * 2 - r // 3, r * 2)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.drawCircleAtPoint(x, y, r)
+end
+
+local function moonImage()
+    local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorBlack)
+    local r = seeded(61)
+    gfx.pushContext(img)
+        -- stars
+        gfx.setColor(gfx.kColorWhite)
+        for _ = 1, 160 do
+            local x, y = r(0, WIDTH - 1), r(0, 170)
+            gfx.drawPixel(x, y)
+            if r(1, 12) == 1 then                           -- a bright one
+                gfx.drawPixel(x - 1, y)
+                gfx.drawPixel(x + 1, y)
+                gfx.drawPixel(x, y - 1)
+                gfx.drawPixel(x, y + 1)
+            end
+        end
+        earth(470, 54, 26)
+        ridge(r, 176, 110, 150, 0.45)                       -- crater rims far off, grey
+        caveMountain("moon", CAVE_FLOOR.moon)
+        -- the grey plain in front, pocked with craters
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillRect(0, 190, WIDTH, DISPLAY_HEIGHT - 190)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(0.35, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(0, 190, WIDTH, DISPLAY_HEIGHT - 190)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawLine(0, 190, WIDTH, 190)
+        for _ = 1, 14 do
+            local x, y, w = r(0, WIDTH), r(196, 226), r(10, 26)
+            gfx.setColor(gfx.kColorWhite)
+            gfx.fillEllipseInRect(x, y, w, w // 3)
+            gfx.setColor(gfx.kColorBlack)
+            gfx.drawEllipseInRect(x, y, w, w // 3)
+        end
+    gfx.popContext()
+    return img
+end
+
 local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage, embers = embersImage, swamp = swampImage,
-    sky = skyImage}
+    sky = skyImage, moon = moonImage}
 local cache = {}
 
 -- How far the background has scrolled, and where the cave is: creatures

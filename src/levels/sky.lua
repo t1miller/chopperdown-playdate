@@ -177,6 +177,7 @@ Levels.sky = {
     pits = {{240, 300}, {720, 800}, {920, 980}},    -- the gaps between the isles
     bridge = {480, 540},                            -- the chain bridge
     background = "sky",
+    songs = {"valkyries", "bumblebee", "morning mood"},
     general = "gyro",                               -- the general's gyrocopter
     band = "sky",                                   -- the winged ones (map/skyband)
     skies = {"clear", "rain", "night"},

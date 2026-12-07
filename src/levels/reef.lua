@@ -271,6 +271,7 @@ Levels.reef = {
     pits = {},
     bridge = {380, 620},                  -- the ship's deck
     background = "reef",
+    songs = {"drunken sailor", "sailors hornpipe", "aquarium"},
     skies = {"clear", "night"},           -- no rain or snow underwater
     general = "nr1",                      -- the general comes in a sub
     boats = true,                         -- patrol boats on the surface instead of helicopters
