@@ -410,7 +410,22 @@ SimTest.add("crank hotwire: crank fast by a wreck to fly it, A bails out", funct
     SimTest.waitFrames(15)
     SimTest.release(H.UP)
     SimTest.expect(heli.y < y0 - 10, ("climbing: %.0f -> %.0f"):format(y0, heli.y))
-    SimTest.expect(math.abs(player.position.y - (heli.y + heli.height * 0.82)) < 2, "the player is aboard")
+    SimTest.expect(math.abs(player.position.y - (heli.y + heli.height * PlayerHeliArt.DOOR_Y)) < 2, "the player is aboard, in the door")
+    SimTest.expect(heli.width == PlayerHeliArt.W, "your own chopper, not a shrunken enemy")
+    local shown = false
+    for _, s in ipairs(playdate.graphics.sprite.getAllSprites()) do shown = shown or s == heli end
+    SimTest.expect(shown and heli:isVisible(), "and it's on screen")
+    if SimTest.outDir and playdate.simulator then
+        -- every frame of it, zoomed: three tilts, four turns of the rotors
+        local frames = PlayerHeliArt.frames()
+        local sheet = playdate.graphics.image.new(4 * 108, 3 * 66, playdate.graphics.kColorWhite)
+        playdate.graphics.pushContext(sheet)
+            for t = 1, 3 do
+                for turn = 1, 4 do frames[t][turn]:draw((turn - 1) * 108 + 2, (t - 1) * 66 + 2) end
+            end
+        playdate.graphics.popContext()
+        playdate.simulator.writeToFile(sheet:scaledImage(2), SimTest.outDir .. "/crank_12b_player_heli.png")
+    end
     SimTest.screenshot("crank_12_flying")
     SimTest.tap(H.A)
     SimTest.waitFrames(2)

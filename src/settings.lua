@@ -62,6 +62,9 @@ Settings.DEFS = {
     {key = "vehicleGun", label = "Gun damage riding", choices = {1, 1.5, 2, 3}, default = 1.5, unit = "x"},
     {key = "vehicleArmor", label = "Armour riding (less dmg)", choices = {0, 0.15, 0.25, 0.5}, default = 0.25,
         percent = true},
+    -- driving a hijacked car, B sprays a gatling (infinite, your only gun)
+    {key = "carGatling", label = "Car gatling (B fires)", choices = {"on", "off"}, default = "on"},
+    {key = "carGatlingRate", label = "  rounds a frame", choices = {1, 2, 3, 4}, default = 2},
 
     {section = "MOVES (saved)"},
     {key = "airDuck", label = "Duck in the air (down)", choices = {"off", "on", "fast fall"}, default = "on"},

@@ -32,16 +32,39 @@ SimTest.add("debug panel: opens over a paused game, navigates, closes with B", f
     local x, y = heli.x, heli.y
     SimTest.waitFrames(20)
     SimTest.expect(heli.x == x and heli.y == y, "helicopter frozen while the panel is open")
+    SimTest.expectEq(panel:tabName(), "GAME", "on the GAME tab")
     SimTest.expectEq(panel:row().label, "Restart game", "first row selected")
-    press(panel, "up")
-    -- the crank settings are the last section
-    SimTest.expectEq(panel:row().label, Settings.DEFS[#Settings.DEFS].label, "up wraps to the last row (skipping headers)")
-    press(panel, "down")
     press(panel, "down")
     SimTest.expectEq(panel:row().label, "God mode", "down skips section headers")
     SimTest.screenshot("80_debug_panel")
-    for _ = 1, 12 do press(panel, "down") end
-    SimTest.screenshot("81_debug_panel_scrolled")
+    press(panel, "up")
+    press(panel, "up")
+    SimTest.expect(panel:row().tabBar, "up from the first row: the tab bar")
+    press(panel, "right")
+    SimTest.expectEq(panel:tabName(), "SPAWN", "right: the next tab")
+    press(panel, "down")
+    SimTest.expectEq(panel:row().label, "Wave", "down into it")
+    press(panel, "up")
+    press(panel, "left")
+    press(panel, "left")
+    SimTest.expectEq(panel:tabName(), "PERF", "left from the first tab wraps to the last")
+    press(panel, "down")
+    SimTest.screenshot("81_debug_panel_perf_tab")
+    -- every row is on some tab, and every tab has rows
+    local count = 0
+    for _, tab in ipairs(panel.tabs) do
+        local rows = 0
+        for _, r in ipairs(tab.rows) do if not r.section then rows += 1 end end
+        SimTest.expect(rows > 0, tab.name .. " has rows")
+        count += rows
+    end
+    local all = 0
+    for _, r in ipairs(panel.allRows) do if r.label then all += 1 end end
+    SimTest.expectEq(count, all, "every row on a tab")
+    panel:select("Car gatling (B fires)")
+    SimTest.expectEq(panel:tabName(), "RIDES", "select finds a row on another tab")
+    SimTest.waitFrames(1)
+    SimTest.screenshot("82_debug_panel_rides_tab")
     press(panel, "B")
     SimTest.expect(not panel:isOpen(), "B closes")
     SimTest.waitFrames(10)
@@ -209,7 +232,7 @@ SimTest.add("debug panel: unlock everything, reset save (with confirm), restart 
     SimTest.expectEq(Save.get("audio"), "music", "defaults back")
 
     game.score.total = 500
-    SimTest.expectEq(panel.rows[1].label, "Restart game", "restart is the very first row")
+    SimTest.expectEq(panel.tabs[1].rows[1].label, "Restart game", "restart is the very first row of the first tab")
     panel:select("Restart game")
     press(panel, "A")
     SimTest.expect(not panel:isOpen(), "panel closes")

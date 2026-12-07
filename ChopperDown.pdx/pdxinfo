@@ -1,0 +1,9 @@
+name=Chopper Down
+author=Trent Robison
+description=Hold your ground in the jungle against an endless wave of attack helicopters. Grab weapon and power-up crates, and see how many you can bring down.
+bundleID=com.trent.chopperdown
+version=1.1
+buildNumber=2
+imagePath=assets/
+pdxversion=30101
+buildtime=849922997

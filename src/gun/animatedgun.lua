@@ -201,8 +201,12 @@ function AnimatedGun:update()
         self:updateGatling()
     elseif self:chargeable() or self.charging then
         self:updateCharge()
-    elseif self.triggerHeld and self:canFire() then
-        self:fire()
+    elseif self.triggerHeld and (self.gun.shotsPerFrame or self:canFire()) then
+        -- (the car gatling: several rounds every frame, spraying, no reload)
+        local spray = self.gun.spray or 0
+        for _ = 1, self.gun.shotsPerFrame or 1 do
+            self:fire(nil, spray > 0 and (math.random() * 2 - 1) * spray or nil)
+        end
     end
     if self.pose ~= "ready" and not self.triggerHeld and not self.charging and self:canFire() then
         self:showPose("ready")
