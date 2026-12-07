@@ -156,6 +156,20 @@ SIM_BUNDLE_ID=com.example.mine tests/run_sim_tests.sh   # run beside another che
 tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 ```
 
+## Releases
+
+Releases are on the [Releases](https://github.com/t1miller/chopperdown-playdate/releases) page, as tags `vX.Y.Z`. Each has `ChopperDown-vX.Y.Z.pdx.zip` to sideload at [play.date/account/sideload](https://play.date/account/sideload/) (or unzip and open in the Simulator). Every release keeps the bundle ID (`com.trent.chopperdown`) and raises the build number, so it installs over the last one and keeps its saves. `CHANGELOG.md` lists what each release changed.
+
+How a release is made:
+1. All changes reach `main` through pull requests, which need the **Tests** and **Build** checks to pass (`.github/workflows/ci.yml`).
+2. **Actions > Cut release > Run workflow** (or `gh workflow run cut-release.yml -f bump=minor`), choosing patch, minor or major. It sets the new version in `src/pdxinfo` and raises its `buildNumber` by one, adds the pull requests merged since the last release to `CHANGELOG.md` (`tools/cut_release.sh`) and opens a "Release vX.Y.Z" pull request. It bumps the last release's tag, or before the first tag the version in `src/pdxinfo` (1.1, so a minor bump makes 1.2.0).
+3. Run the Simulator tests, try the pull request's build (its CI run's **ChopperDown.pdx** artifact) on a Playdate, and check `DEBUG_PANEL` in `src/utils.lua` is set the way the release should ship; then merge.
+4. Merging tags the commit `vX.Y.Z` and publishes the GitHub Release with the changelog entry and the `.pdx.zip` (`.github/workflows/publish-release.yml`).
+
+`tools/build_release.sh` builds that package locally into `build/release/`, exactly as `src/` and `src/pdxinfo` describe it.
+
+To fix a release when `main` already has unreleased changes, branch `release/X.Y` from the `vX.Y.Z` tag, merge the fix there through a pull request, build and release it by hand (`tools/build_release.sh`, `gh release create`), then bring the fix into `main` as well.
+
 ## Code layout
 
 | Path | What's there |
@@ -186,7 +200,7 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/weapons/` | The weapon balance (new/classic), blast and burn damage, the map weapons |
 | `src/map/` | Tilemap, crates (drawn in code: crateart.lua), toucans, the air-raid siren |
 | `src/ui/` | HUD strip and the game-over/loadout screen |
-| `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun (`harpoon_art.py`), the new guns and their shots (`weapon_art.py`) |
+| `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun (`harpoon_art.py`), the new guns and their shots (`weapon_art.py`); `install.sh`, and the release scripts `build_release.sh` and `cut_release.sh` |
 
 ## Credits
 
