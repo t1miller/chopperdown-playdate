@@ -27,7 +27,7 @@ local W <const>, H <const> = 136, 75   -- (the helicopter's frame)
 HeliArts.SCOPE = {x = 8, y = 40}
 -- guns that don't hang under the nose
 HeliArts.MOUNTS = {
-    drone = {left = {x = 62, y = 50}, right = {x = 74, y = 50}, leftTilted = {x = 62, y = 50}, rightTilted = {x = 74, y = 50}},
+    drone = {left = {x = 62, y = 47}, right = {x = 74, y = 47}, leftTilted = {x = 62, y = 47}, rightTilted = {x = 74, y = 47}},
 }
 
 -- ---------------------------------------------------------------- helpers

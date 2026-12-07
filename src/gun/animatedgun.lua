@@ -2,6 +2,7 @@ import 'ammo/bullet'
 import 'ammo/projectile'
 import 'ammo/spear'
 import 'ammo/railshot'
+import 'weapons/mapweapons'
 import 'library/AnimatedSprite'
 import 'crank'
 import 'effects'
@@ -35,8 +36,8 @@ local GATLING_SPREAD <const> = 3       -- degrees of jitter
 class("AnimatedGun").extends(AnimatedSprite)
 
 function AnimatedGun:init(gun)
-    local sheet, muzzleInset, look = gunLook(gun)
-    AnimatedGun.super.init(self, Assets.imagetable(sheet))
+    local sheet, muzzleInset, look = gunSheet(gun)
+    AnimatedGun.super.init(self, sheet)
 
     self.gun = gun   -- inventory entry: a GUN_TYPE copy with its own ammo count
     self.hold = look or gun   -- where it's held (xOffset etc.): the look's own, or the gun's
@@ -186,6 +187,12 @@ function AnimatedGun:setTriggerHeld(held)
 end
 
 function AnimatedGun:canFire()
+    local gun = self.gun
+    -- a map weapon with its ammo used up waits for it to refill
+    if gun.maxAmmo and gun.ammo < (gun.ammoPerShot or 1) and not PERKS.INFINITE_AMMO:isActive()
+        and not Debug.infiniteAmmo then
+        return false
+    end
     return not self.lastShotMS or now() - self.lastShotMS >= self.reloadMS
 end
 
@@ -214,8 +221,9 @@ function AnimatedGun:fire(charge, jitter)
 
     local gun = self.gun
     if not gun.infinite and not PERKS.INFINITE_AMMO:isActive() and not Debug.infiniteAmmo then
-        gun.ammo -= 1
-        if gun.ammo <= 0 and self.onOutOfAmmo then
+        gun.ammo = math.max(0, gun.ammo - (gun.ammoPerShot or 1))
+        -- (a map weapon never runs out for good: it refills, Inventory:update)
+        if gun.ammo <= 0 and self.onOutOfAmmo and not gun.maxAmmo then
             self.onOutOfAmmo()
         end
     end
@@ -242,6 +250,21 @@ function AnimatedGun:spawnShot(x, y, angle, charge)
         RailShot(x, y, angle, ammo, damageScale)
     elseif kind == "spear" then
         Spear(self, x, y, angle, ammo)
+    elseif kind == "boomerang" then
+        local d = math.sqrt((self.targetX - x) ^ 2 + (self.targetY - y) ^ 2)
+        Boomerang(self.gun, x, y, angle, ammo, d)
+    elseif kind == "torpedo" then
+        HomingTorpedo(x, y, angle, ammo)
+    elseif kind == "mortar" then
+        MortarJug(x, y, angle, ammo)
+    elseif kind == "flame" then
+        self.flameJet = self.flameJet or FlameJet(self)
+        self.flameJet:tick(x, y, angle, ammo)
+    elseif kind == "storm" then
+        MapWeapons.storm(x, y, angle, ammo, self.targetX, self.targetY)
+    elseif kind == "beam" then
+        self.beam = self.beam or TractorBeam(self)
+        self.beam:tick(x, y, ammo, self.targetX, self.targetY)
     else
         local shot = Projectile(x, y, angle, ammo)
         shot.damageScale, shot.charge = damageScale, charge
@@ -261,5 +284,7 @@ function AnimatedGun:getReloadProgress()
 end
 
 function AnimatedGun:remove()
+    if self.flameJet then self.flameJet:remove() end
+    if self.beam then self.beam:remove() end
     AnimatedGun.super.remove(self)
 end

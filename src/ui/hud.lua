@@ -62,8 +62,8 @@ function Hud:show(s)
     new.wave = s.wave
     new.score = s.score
     new.combo = s.combo
-    new.ammo = (gun.infinite or PERKS.INFINITE_AMMO:isActive()) and "inf" or gun.ammo
-    new.gunImage = (gunLook(gun))
+    new.ammo = (gun.infinite or PERKS.INFINITE_AMMO:isActive()) and "inf" or floor(gun.ammo)
+    new.gunImage = gunIcon(gun)
     new.progress = floor(s.reload / PROGRESS_STEP) * PROGRESS_STEP
     new.perkText = perk and Hud.perkText(perk.label, perk:secondsLeft()) or nil
     local v = self.values
@@ -73,7 +73,7 @@ function Hud:show(s)
     end
     if not changed then return end
     if v.gunImage ~= new.gunImage then
-        self.gunImage = Assets.image(new.gunImage)
+        self.gunImage = new.gunImage
     end
     -- (copied into the shown values' own table: no new one each change)
     for _, k in ipairs(KEYS) do v[k] = scratch[k] end

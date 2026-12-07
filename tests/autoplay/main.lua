@@ -204,6 +204,34 @@ report("started (options: %s)", #optionNames > 0 and table.concat(optionNames, "
 
 if OPTIONS.deep then Debug.perfDeep = true end   -- which kinds of sprite cost what (adds a little)
 
+-- the player's state, for chasing "the player went invisible"
+local function playerState(why)
+    local pl = game.player
+    local inList = false
+    for _, sp in ipairs(playdate.graphics.sprite.getAllSprites()) do if sp == pl then inList = true end end
+    local img = pl:getImage()
+    local w, h = 0, 0
+    if img then w, h = img:getSize() end
+    local cx = -playdate.graphics.getDrawOffset()
+    -- black pixels on the real screen where the player is
+    local gfx = playdate.graphics
+    local ox, oy = gfx.getDrawOffset()
+    local bx, by, bw, bh = pl:getBounds()
+    local screen = gfx.getDisplayImage()
+    local ink, inkImg = 0, 0
+    for sy = by + oy, by + oy + bh - 1 do
+        for sx = bx + ox, bx + ox + bw - 1 do
+            if sx >= 0 and sx < 400 and sy >= 0 and sy < 240 and screen:sample(sx, sy) == gfx.kColorBlack then ink += 1 end
+        end
+    end
+    if img then
+        for iy = 0, h - 1 do for ix = 0, w - 1 do if img:sample(ix, iy) == gfx.kColorBlack then inkImg += 1 end end end
+    end
+    report("PS %s: in %s vis %s img %dx%d ink %d screen-ink %d at %.0f,%.0f cam %.0f z %d dig %s veh %s mem %.0f", why,
+        tostring(inList), tostring(pl:isVisible()), w, h, inkImg, ink, pl.x, pl.y, cx, pl:getZIndex(),
+        tostring(pl.dig), tostring(pl.vehicle ~= nil), collectgarbage("count"))
+end
+
 local function giveAllGuns()
     for name in pairs(GUN_TYPE) do
         local _, entry = game.inventory:findGun(name)
@@ -374,6 +402,7 @@ function playdate.update()
             game:loadLevel(name)
             game.sky:set(game.director:sky(Level.current.skies))
             report("tour: %s", name)
+            Bot.checkAt = frame + 30
         end
         Bot.deadFrames = 0
     else
@@ -385,12 +414,43 @@ function playdate.update()
         if Bot.deadFrames == 90 and not manual() then
             game.gameOverScreen.inputHandler.AButtonDown()
             games += 1
+            Bot.checkAt = frame + 30
         end
     end
     wasPlaying = game.playing
 
     Debug.showFPS = true
     Game.frame(game)
+    if Bot.checkAt == frame or frame % 300 == 150 then playerState(Bot.checkAt == frame and "check" or "tick") end
+    -- the player's last 60 frames, dumped the first time they fall off the bottom
+    do
+        local pl = game.player
+        Bot.trail = Bot.trail or {}
+        local i = frame % 60 + 1
+        local e = Bot.trail[i] or {}
+        Bot.trail[i] = e
+        e.f, e.x, e.y, e.vy, e.g, e.foot, e.veh, e.cr = frame, pl.position.x, pl.position.y, pl.vy or 0,
+            pl.onGround, pl.foot and pl.foot.name or "-", pl.vehicle and pl.vehicle.tag or "-", pl.crouching
+        Bot.rescues = Bot.rescues or 0
+        if Game.fallRescues > Bot.rescues and not Bot.dumped then
+            Bot.rescues = Game.fallRescues
+            report("TR the player fell through the ground (rescue %d)", Game.fallRescues)
+            Bot.dumped = true
+            for k = 1, 60 do
+                local t = Bot.trail[(frame + k) % 60 + 1]
+                if t and t.f then
+                    report("TR f%d %.1f,%.1f vy %.1f ground %s foot %s veh %s crawl %s", t.f, t.x, t.y, t.vy,
+                        tostring(t.g), tostring(t.foot), tostring(t.veh), tostring(t.cr))
+                end
+            end
+            local walls = {}
+            for _, sp in ipairs(playdate.graphics.sprite.querySpritesInRect(pl.position.x - 40, 150, 80, 100)) do
+                walls[#walls + 1] = tostring(sp.tag) .. "@" .. math.floor(sp.x) .. "," .. math.floor(sp.y)
+            end
+            report("TR under the fall: %s", table.concat(walls, " "))
+        end
+        if Game.fallRescues == Bot.rescues then Bot.dumped = false end
+    end
 
     -- (counted twice a second: getAllSprites is 1.3 KB of garbage a call)
     local sprites = Bot.sprites or 0

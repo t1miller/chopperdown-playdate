@@ -24,6 +24,7 @@ end
 
 SimTest.add("patterns: strafing run makes low, fast passes spraying forward and down", function()
     local game = setup()
+    Settings.set("heliStyle", "classic")   -- (the old always-moving patterns)
     local heli = H.spawnOnly(game, "gunship", "strafe")
     SimTest.expectEq(heli.phase, "strafe", "starts a pass")
     local goingLeft = heli.facingLeft
@@ -47,6 +48,7 @@ end)
 
 SimTest.add("patterns: bomber drops bombs that hurt if you stand under them", function()
     local game = setup()
+    Settings.set("heliStyle", "classic")   -- (the old always-moving patterns)
     resetPerks()   -- no shield: the bombs should hurt
     local heli = H.spawnOnly(game, "gunship", "bomber")
     SimTest.expectEq(heli.phase, "bomb", "bombing run")
@@ -134,7 +136,8 @@ end)
 SimTest.add("waves: from wave 3, two helicopters at once and the gun aims at the nearest", function()
     local game = setup()
     game.director.wave = 3
-    SimTest.waitUntil(function() return game:aliveHelicopters() == 2 end, 150, "a second helicopter")
+    -- (two at once; a drone swarm comes as three)
+    SimTest.waitUntil(function() return game:aliveHelicopters() >= 2 end, 150, "a second helicopter")
     SimTest.waitUntil(function() return game.helicopters[1].phase ~= "enter" and game.helicopters[2].phase ~= "enter" end, 150, "both arrived")
     SimTest.waitFrames(2)
     local gun = game.gun

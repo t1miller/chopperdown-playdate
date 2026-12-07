@@ -137,7 +137,13 @@ function Spear:update()
         for i = 1, count do
             local other = collisions[i].other
             if other.tag == "soldier" or other.tag == "bosspart" or other.tag == "jeep" or other.tag == "gunner" then
-                other:hit({ammo = {damage = 100}})   -- skewered, no hooking
+                other:hit({ammo = {damage = self.ammo.toughDamage or 100}})   -- skewered, no hooking
+            elseif other.tag == "helicopter" and self.ammo.toughDamage and other.kind == "hind" then
+                -- (the new balance: too heavy to drag down; a hard hit instead)
+                other:hit({ammo = {damage = self.ammo.toughDamage, isPlayerShooting = true}})
+                Effects.impact(self.x, self.y)
+                self:destroy()
+                return
             elseif other.tag == "boss" then
                 self:destroy()   -- glances off the armour
                 return

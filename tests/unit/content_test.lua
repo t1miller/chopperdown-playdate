@@ -23,7 +23,8 @@ local function read(path)
 end
 
 local info = read("pdxinfo")
-local FIRE_KINDS = {single = true, dual = true, spread = true, projectile = true, rail = true, spear = true}
+local FIRE_KINDS = {single = true, dual = true, spread = true, projectile = true, rail = true, spear = true,
+    boomerang = true, torpedo = true, flame = true, mortar = true, storm = true, beam = true}
 local sfxSource = read("sfx.lua")
 
 -- ---------------------------------------------------------------- weapons
@@ -41,6 +42,13 @@ for name, gun in pairs(GUN_TYPE) do
     T.check(gun.infinite or gun.ammo > 0, what .. " starts with ammo")
     T.check(sfxSource:find('kind == "' .. tostring(gun.sound) .. '"', 1, true) ~= nil,
         what .. " sound '" .. tostring(gun.sound) .. "' is handled in Sfx.gun")
+    if gun.mapWeapon then
+        -- a map weapon: drawn in code (gun/gunart.lua), refills, one map's own
+        T.check(MAP_WEAPON[gun.mapWeapon] == name, what .. " is " .. gun.mapWeapon .. "'s map weapon")
+        T.check(gun.art == name, what .. " is drawn in code")
+        T.check(gun.maxAmmo and gun.ammo <= gun.maxAmmo, what .. " has a most it holds")
+        T.check(gun.regen or gun.fire == "boomerang", what .. " refills")
+    else
     T.check(pcall(Assets.image, gun.imgTable), what .. " HUD image exists: " .. gun.imgTable)
     T.check(pcall(Assets.imagetable, gun.imgTable), what .. " imagetable exists: " .. gun.imgTable)
     -- the new looks (Settings "weaponLook", the harpoon's "harpoonLook")
@@ -51,6 +59,7 @@ for name, gun in pairs(GUN_TYPE) do
         T.check(pcall(Assets.image, look.imgTable), what .. " new HUD image exists: " .. look.imgTable)
         T.check(pcall(Assets.imagetable, look.imgTable), what .. " new imagetable exists: " .. look.imgTable)
         T.check(look.xOffset ~= nil and look.yOffsetFixed ~= nil, what .. " new look has its offsets")
+    end
     end
     for _, list in ipairs({gun.framesNormal, gun.framesFlipped}) do
         for _, frame in ipairs(list) do
@@ -95,10 +104,15 @@ for item, parachute, crate in crateSource:gmatch('item = [%w_]+%.([%w_]+), parac
     T.check(T.fileExists("src/images/crates/" .. crate .. ".png"), "crate image exists: " .. crate)
 end
 T.check(next(crateItems) ~= nil, "found the crate list in map/crate.lua")
-for name in pairs(GUN_TYPE) do
-    if name ~= "MACHINE_GUN" then
+for name, gun in pairs(GUN_TYPE) do
+    if name ~= "MACHINE_GUN" and not gun.mapWeapon then
         T.check(crateItems[name], "a crate drops the " .. name)
+    elseif gun.mapWeapon then
+        T.check(not crateItems[name], name .. " is only in its map's gold crate")
     end
+end
+for map, name in pairs(MAP_WEAPON) do
+    T.check(GUN_TYPE[name] and GUN_TYPE[name].mapWeapon == map, map .. "'s weapon " .. name .. " exists")
 end
 T.check(crateItems.ADD_HEALTH, "a crate drops health")
 for name in pairs(PERK_NAMES) do

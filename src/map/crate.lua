@@ -4,6 +4,7 @@ import 'rng'
 import 'effects'
 import 'progress'
 import 'map/siren'
+import 'map/crateart'
 import 'crank'
 import 'settings'
 
@@ -14,6 +15,7 @@ local START_Y <const> = -50
 local FALL_FRAMES <const> = 200
 local CRATE_SIZE <const> = 30
 local LIFETIME_FRAMES <const> = 8 * 30     -- a landed crate disappears after 8 s
+local GOLD_LIFETIME_FRAMES <const> = 20 * 30   -- a map weapon's gold crate after 20
 local BLINK_FRAMES <const> = 2 * 30        -- and blinks for the last 2
 
 -- What a crate can contain, with its parachute (falling) and landed images.
@@ -52,6 +54,16 @@ local function crateImage(name)
     return Assets.image("images/crates/" .. name)
 end
 
+-- a kind's parachute and landed images: drawn in code (map/crateart) with
+-- Settings "crateLook" new, and always for gold crates (they have no
+-- image files); classic is the old images
+local function kindImages(kind)
+    if kind.gold or Settings.get("crateLook") == "new" then
+        return CrateArt.parachute(kind.item), CrateArt.crate(kind.item)
+    end
+    return kind.parachuteImage or crateImage(kind.parachute), kind.crateImage or crateImage(kind.crate)
+end
+
 -- Floats down on a parachute (steerable with the crank, Settings
 -- "crateSteer"), then sits on the ground until the player
 -- walks into it, it expires (blinking first), or a helicopter shoots it.
@@ -61,7 +73,9 @@ Crate.pool = Crate_pool
 Crate.daily = false
 
 -- centerX: where to drop it (kept inside the map). itemName: what it holds;
--- nil picks one from the seeded crate sequence.
+-- nil picks one from the seeded crate sequence. A map weapon (GUN_TYPE
+-- `mapWeapon`, never in the random pool) comes in a gold crate: it lasts
+-- 20 s on the ground and is `tough` (enemy fire doesn't break it).
 function Crate:init(centerX, itemName)
     Crate.super.init(self)
 
@@ -71,14 +85,18 @@ function Crate:init(centerX, itemName)
             if kind.item == itemName then self.kind = kind end
         end
         if itemName == "SIREN" then self.kind = Siren_crateKind() end
+        local gun = GUN_TYPE[itemName]
+        if gun and gun.mapWeapon then self.kind = {item = itemName, gold = true} end
         assert(self.kind, "no crate for " .. itemName)
     else
         self.kind = Rngs.crates:pick(Crate.pool())
     end
     self.itemName = self.kind.item
     self.landed = false
+    self.tough = self.kind.gold == true
 
-    local image = self.kind.parachuteImage or crateImage(self.kind.parachute)
+    local image, landedImage = kindImages(self.kind)
+    self.landedImage = landedImage
     local w, h = image:getSize()
     self:setImage(image)
     self:setCenter(0, 0)
@@ -125,12 +143,12 @@ function Crate:land()
 
     local boxX = self.x + self.width / 2 - 3
     local boxY = self.y + self.height - CRATE_SIZE / 2
-    self:setImage(self.kind.crateImage or crateImage(self.kind.crate))
+    self:setImage(self.landedImage)
     self:setCenter(0.5, 0.5)
     self:moveTo(boxX, boxY)
     self:setCollideRect(0, 0, self.width, self.height)
     self.landed = true
-    self.lifeLeft = LIFETIME_FRAMES
+    self.lifeLeft = self.tough and GOLD_LIFETIME_FRAMES or LIFETIME_FRAMES
 end
 
 -- gone with a puff: expired, or shot by a helicopter

@@ -1,4 +1,5 @@
 import 'settings'
+import 'gun/gunart'
 local gfx <const> = playdate.graphics
 
 -- Adding a weapon: add it to GUN_NAMES and GUN_TYPE (and AMMO_TYPE if it
@@ -13,6 +14,20 @@ GUN_NAMES = {
     UZI = "UZI",
     MACHINE_GUN = "MACHINE_GUN",
     SHOTGUN = "SHOTGUN",
+    -- each map's own weapon (MAP_WEAPON), in a gold crate once a visit
+    BOOMERANG = "BOOMERANG",
+    FROST = "FROST",
+    TORPEDO = "TORPEDO",
+    FLAMER = "FLAMER",
+    MORTAR = "MORTAR",
+    STORM = "STORM",
+    TRACTOR = "TRACTOR",
+}
+
+-- the map whose gold crate holds each map weapon (Levels names)
+MAP_WEAPON = {
+    jungle = "BOOMERANG", snow = "FROST", reef = "TORPEDO", embers = "FLAMER",
+    swamp = "MORTAR", sky = "STORM", moon = "TRACTOR",
 }
 
 -- How a gun fires, used by AnimatedGun:fire():
@@ -58,6 +73,20 @@ function gunLook(gun)
         return look.imgTable, look.muzzleInset, look
     end
     return gun.imgTable, 0, nil
+end
+
+-- the gun's sheet (an imagetable), how far in from its edge the muzzle
+-- is, and where it's held (as gunLook). Map weapons are drawn in code.
+function gunSheet(gun)
+    if gun.art then return GunArt.sheet(gun.art), GunArt.MUZZLE[gun.art] or 0, nil end
+    local sheet, inset, look = gunLook(gun)
+    return Assets.imagetable(sheet), inset, look
+end
+
+-- the gun's picture in the HUD
+function gunIcon(gun)
+    if gun.art then return GunArt.icon(gun.art) end
+    return Assets.image((gunLook(gun)))
 end
 
 -- the shot's new look (AMMO_TYPE newLook) when Settings "weaponLook" is new
@@ -167,6 +196,80 @@ GUN_TYPE = {
         fire = "dual",
         sound = "light",
         ammoType = "UZI_BULLET",
+    },
+
+    -- ------------------------------------------------------ map weapons
+    -- (xOffset/yOffset: their art turns about its middle, so it's pushed
+    -- out along the aim by how far the grip is behind that: the gun in
+    -- the hands)
+    -- One per map (MAP_WEAPON), never in ordinary crates. They never run
+    -- out: `ammo` refills one every `regen` seconds up to `maxAmmo`, so
+    -- once found they stay with you map to map. `ammoPerShot`: used a shot
+    -- (the flamethrower and tractor beam burn fuel). weapons/mapweapons.lua.
+
+    -- Jungle: thrown out in an arc to the target and back, hitting on the
+    -- way out and on the way back; two of them, caught again on return
+    BOOMERANG = gun{
+        label = "boomerang", art = "BOOMERANG", mapWeapon = "jungle",
+        xOffsetFixed = 0, yOffsetFixed = -9, xOffset = 11.5, yOffset = 11.5,
+        ammo = 2, maxAmmo = 2,
+        reloadTime = 0.35,
+        fire = "boomerang", sound = "light", ammoType = "BOOMERANG",
+    },
+    -- Snowfield: an ice ball that freezes what it hits for a moment; the
+    -- next hit on a frozen helicopter does double damage
+    FROST = gun{
+        label = "frost cannon", art = "FROST", mapWeapon = "snow",
+        xOffsetFixed = 0, yOffsetFixed = -7, xOffset = 14, yOffset = 14,
+        ammo = 8, maxAmmo = 8, regen = 1.5,
+        reloadTime = 0.6,
+        fire = "single", sound = "rail", ammoType = "FROST",
+    },
+    -- Reef: a torpedo that steers itself to the nearest enemy; boats take
+    -- double
+    TORPEDO = gun{
+        label = "torpedoes", art = "TORPEDO", mapWeapon = "reef",
+        xOffsetFixed = 0, yOffsetFixed = -6, xOffset = 12, yOffset = 12,
+        ammo = 4, maxAmmo = 4, regen = 3,
+        reloadTime = 1.0,
+        fire = "torpedo", sound = "launcher", ammoType = "TORPEDO",
+    },
+    -- Ember Crags: a short cone of fire, constantly, that sets things
+    -- burning; fuel refills when you let go
+    FLAMER = gun{
+        label = "flamethrower", art = "FLAMER", mapWeapon = "embers",
+        xOffsetFixed = 0, yOffsetFixed = -7, xOffset = 7, yOffset = 7,
+        ammo = 100, maxAmmo = 100, regen = 1 / 12, ammoPerShot = 3,
+        reloadTime = 0.1,
+        framesNormal = QUICK_FRAMES, framesFlipped = QUICK_FRAMES_FLIPPED,
+        fire = "flame", sound = "flame", ammoType = "FLAME",
+    },
+    -- Bayou: a jug of moonshine lobbed high that bursts into a burning
+    -- puddle; troops and jeeps that cross it burn
+    MORTAR = gun{
+        label = "mortar", art = "MORTAR", mapWeapon = "swamp",
+        xOffsetFixed = 0, yOffsetFixed = -8, xOffset = 7.5, yOffset = 7.5,
+        ammo = 5, maxAmmo = 5, regen = 3,
+        reloadTime = 1.2,
+        fire = "mortar", sound = "launcher", ammoType = "MORTAR",
+    },
+    -- Cloud Isles: lightning to the target that jumps on to two more
+    STORM = gun{
+        label = "storm caller", art = "STORM", mapWeapon = "sky",
+        xOffsetFixed = 0, yOffsetFixed = -8, xOffset = 11.5, yOffset = 11.5,
+        ammo = 6, maxAmmo = 6, regen = 2.5,
+        reloadTime = 0.8,
+        fire = "storm", sound = "rail", ammoType = "STORM",
+    },
+    -- Moon: hold it on a helicopter to drag it down; on the ground it's
+    -- wrecked. Bosses resist (they just take damage)
+    TRACTOR = gun{
+        label = "tractor beam", art = "TRACTOR", mapWeapon = "moon",
+        xOffsetFixed = 0, yOffsetFixed = -7, xOffset = 12.5, yOffset = 12.5,
+        ammo = 100, maxAmmo = 100, regen = 1 / 8, ammoPerShot = 1,
+        reloadTime = 1 / 15,
+        framesNormal = QUICK_FRAMES, framesFlipped = QUICK_FRAMES_FLIPPED,
+        fire = "beam", sound = "beam", ammoType = "TRACTOR",
     },
 }
 
@@ -301,5 +404,60 @@ AMMO_TYPE = {
     RAIL = {
         damage = 55,
         freezeFrames = 9,   -- stuns the helicopter for 0.3 s
+    },
+
+    -- the map weapons' (weapons/mapweapons.lua)
+    BOOMERANG = {
+        damage = 30,            -- each pass: out, and back
+        speed = 7,
+        reach = {120, 300},     -- how far out it goes (to the target, within these)
+        isPlayerShooting = true,
+    },
+    FROST = {
+        damage = 15,
+        speed = 6,
+        width = 8, height = 8,
+        shotArt = "FROST",      -- its picture: GunArt.shot
+        freezeFrames = 40,      -- frozen 1.3 s
+        chill = true,           -- and the next hit does double
+        isPlayerShooting = true,
+    },
+    TORPEDO = {
+        damage = 45,
+        boatDamage = 2,         -- times this against boats
+        startSpeed = 2, accel = 0.35, maxSpeed = 8,
+        turn = 6,               -- degrees a frame it can steer
+        blastSize = 12,
+        splash = {radius = 24, damage = 15},
+        isPlayerShooting = true,
+    },
+    FLAME = {
+        damage = 6,             -- each tick (every 0.1 s held), to all in the cone
+        range = 100, cone = 18, -- px long, degrees either side
+        burnFrames = 90,
+        isPlayerShooting = true,
+    },
+    MORTAR = {
+        damage = 30,
+        speed = 9,
+        gravity = 0.3,          -- (lobbed: the gun aims the arc)
+        blastSize = 12,
+        splash = {radius = 28, damage = 15},
+        poolFrames = 120, poolWidth = 54,   -- the burning puddle
+        burnFrames = 75,
+        isPlayerShooting = true,
+    },
+    STORM = {
+        damage = 25,
+        range = 260,            -- to the first
+        chain = 3,              -- enemies in all
+        chainRange = 120,       -- each jump
+        isPlayerShooting = true,
+    },
+    TRACTOR = {
+        range = 260,
+        pull = 1.4,             -- px a frame down
+        bossDamage = 1,         -- a tick, to what won't come down
+        isPlayerShooting = true,
     },
 }

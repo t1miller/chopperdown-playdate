@@ -11,7 +11,7 @@ A side-scrolling arcade shooter for the [Playdate](https://play.date). You're on
 | Ⓐ | Jump (hold for a higher jump; jump while running for a super jump) |
 | Ⓑ | Fire (hold for automatic fire). Your gun auto-aims, leading moving targets. |
 | ↑ | Switch weapon |
-| Crank | Aims the heavy weapons (rail, RPG, grenades, a-bomb, harpoon) with an aim line. For the rail gun and a-bomb: hold Ⓑ, crank to charge (up to 2x damage), release to fire. Crank while a helicopter is harpooned to reel it down faster. With the crank docked, everything auto-aims. |
+| Crank | Optional experiments (debug panel CRANK tab): digging in, the machine gun's gatling, steering crate chutes, the air-raid siren. Every gun auto-aims either way. |
 
 The system menu has **sound** (off, music or all; music only by default), **debug** and **mode** (normal or daily).
 
@@ -66,6 +66,9 @@ More saved switches below the crank settings in the debug panel, also in `src/se
 | Moves | Jetpack boots (hold A) | `on` (in the air, keep holding Ⓐ to fly up on a JET gauge: 2 s of fuel that refills in 4 s, slower in the air), `off` |
 | Moves | Army crawl (down+left/right) | `on` (hold ↓ and press ←/→ to creep along, 45 px a second; dug in too, at half speed), `off` |
 | Moves | Duck in the air | `on` (hold ↓ mid-air to tuck up and dodge; you still steer), `fast fall` (also drops you fast), `off` |
+| Weapons | Weapon balance | `new` (every gun has a job: the machine gun does 20 damage a second, uzis 100, the shotgun 60 up close with pellets losing punch at range, grenades 35 and the RPG 60 a hit with blast damage round them, the rail goes through everything in a line, the harpoon only does 150 to Hinds and bosses, and the a-bomb's blast hurts everything near it), `classic` (the old numbers: 10, 320, no blast damage) |
+| Weapons | Map weapons | `on` (each map's own weapon in a gold crate once a visit; it never runs out), `off` |
+| Weapons | Crates | `new` (every crate and its icon drawn in code: wooden weapon crates, metal power-up cases, gold map-weapon crates), `classic` |
 | Weapons | Guns and shots | `new` (new art for every gun but the harpoon, drawn in front of the player: a white rim, recoil, muzzle flashes, spent cases and back-blast; tracer bullets; a rocket with a flickering exhaust flame and puffs of smoke; a tumbling grenade that flashes as its fuse runs down; a fat a-bomb with box fins that wobbles as it falls; a rail beam with a coil spiralling round it and lightning crackling along it), `classic` |
 | Harpoon | Harpoon gun and rope | `new` (a chunkier gun with a line reel; a twisted line that droops as it pays out and pulls taut when it hooks, shuddering while a hooked helicopter pulls), `classic` |
 | | Harpoon aimer | `lock-on` (dots that stop at the first thing the harpoon would hit, with a lock-on box round it; put away while reloading), `dashes` (the old aim line) |
@@ -118,7 +121,15 @@ The game-over screen shows how the run went, then the loadout for the next one:
 
 ## Crates
 
-- **Weapons:** uzis, shotgun, grenade launcher, RPG, rail gun (stuns helicopters), a-bomb and harpoon. The harpoon drags a helicopter down in one hit. Picking up a weapon you already have adds ammo.
+- **Weapons:** uzis (a short burst that shreds), shotgun (close up), grenade launcher (blasts troops and jeeps), RPG (heavy hits, with a blast), rail gun (stuns, and goes through everything in a line), a-bomb (a huge blast) and harpoon (drags a gunship or scout down in one hit; a Hind or boss just takes 150). Picking up a weapon you already have adds ammo.
+- **Map weapons (gold crates):** each map has its own weapon, dropped in a gold crate halfway through each visit (the map's second wave), a little way off so you have to go for it. Gold crates last 20 seconds and helicopters can't shoot them. Map weapons never run out: their ammo refills on its own, so once you have one it stays with you map after map for the rest of the run (another gold crate tops it up).
+  - **Jungle: boomerang.** Thrown out in an arc to the target and back to your hand, hitting on the way out and again on the way back. You have two.
+  - **Snowfield: frost cannon.** An ice ball that freezes a helicopter for a moment and chills it: the next hit on it does double ("SHATTER!").
+  - **Reef: torpedoes.** Each steers itself to the nearest enemy; boats take double.
+  - **Ember Crags: flamethrower.** A short cone of fire while you hold Ⓑ, setting everything in it burning for three seconds. Its fuel refills when you let go.
+  - **Bayou: moonshine mortar.** Lobs a jug high that bursts into a burning puddle; troops and jeeps that cross it catch fire.
+  - **Cloud Isles: storm caller.** Lightning to the target that jumps on to two more nearby.
+  - **Moon: tractor beam.** Hold it on a helicopter to drag it down; when it hits the ground it's wrecked ("BEAMED DOWN"). Bosses just take damage.
 - **Power-ups:** health, shield, 3x damage, slow-mo (slows enemies) and infinite ammo. Timed power-ups count down in the HUD.
 
 ## Building
@@ -170,9 +181,10 @@ tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 | `src/effects.lua` | Impacts, blasts, smoke, pop-ups, banners, aim lines, shake |
 | `src/helicopter/` | Helicopter kinds, attack patterns, bombs, crash, explosion, wrecks, pilot, the patrol boat art |
 | `src/enemies/` | Paratroopers, the general's rides (jeep, Bv206, NR-1 sub and its torpedoes) and the boss (the gunship, and the battleship on the water) |
-| `src/gun/` | Player gun and the helicopter's minigun |
+| `src/gun/` | Player gun, the helicopter's minigun, the map weapons' guns drawn in code |
 | `src/ammo/` | Bullets, projectiles and their trails, the rail beam, the harpoon |
-| `src/map/` | Tilemap, crates, toucans, the air-raid siren |
+| `src/weapons/` | The weapon balance (new/classic), blast and burn damage, the map weapons |
+| `src/map/` | Tilemap, crates (drawn in code: crateart.lua), toucans, the air-raid siren |
 | `src/ui/` | HUD strip and the game-over/loadout screen |
 | `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun (`harpoon_art.py`), the new guns and their shots (`weapon_art.py`) |
 

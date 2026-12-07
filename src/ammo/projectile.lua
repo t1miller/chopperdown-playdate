@@ -3,6 +3,7 @@ import 'effects'
 import 'crank'
 import 'settings'
 import 'ammo/trail'
+import 'weapons/damage'
 
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const>, deg <const> = math.cos, math.sin, math.rad, math.deg
@@ -118,6 +119,7 @@ function Projectile:update()
         local tag = c.other.tag
         if TARGETS[tag] then
             if c.other:hit(self) then
+                self.directHit = c.other
                 self:explode()
                 return
             end
@@ -185,6 +187,11 @@ function Projectile:explode()
         size *= 1 + self.charge * 0.5   -- a charged a-bomb blasts wider
         Effects.blast(self.x, self.y, size)
         if size >= 30 then Sfx.explosion() else Sfx.smallBlast() end
+    end
+    -- (the new balance: blasts hurt what's round them, not just what they hit)
+    local splash = self.ammo.splash
+    if splash then
+        Damage.area(self.x, self.y, splash.radius * (1 + self.charge * 0.5), splash.damage, self.directHit)
     end
     if self.ammo.terrainRadius and Map.current then
         Map.current:blast(self.x, self.y, self.ammo.terrainRadius)

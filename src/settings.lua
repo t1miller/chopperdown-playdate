@@ -53,11 +53,17 @@ Settings.DEFS = {
 
     {section = "HELICOPTERS (saved)"},
     -- hovering gunships: how long they stay over you, and what they do then
+    -- hover: they mostly hover over you, now and then flying off or making a
+    -- run (strafers, bombers) and coming back; classic: always on the move
+    {key = "heliStyle", label = "Helicopters", choices = {"hover", "classic"}, default = "hover"},
     {key = "heliHover", label = "Hover time", choices = {1, 2, 3, 4}, default = 3, unit = "x"},
     {key = "heliLeave", label = "  then", choices = {"fly off", "swing over"}, default = "swing over"},
     -- the helicopters' looks: the new designs drawn in code (helicopter/heliarts),
     -- or the original helicopter art for all of them
     {key = "heliLook", label = "Helicopter look", choices = {"new", "classic"}, default = "new"},
+    -- the helicopters' gun: a compact ball turret tucked up under the nose
+    -- (gun/minigun.lua), or the classic gun hanging below the skids
+    {key = "heliGun", label = "Helicopter gun", choices = {"turret", "classic"}, default = "turret"},
 
     {section = "VEHICLES (saved)"},
     -- riding a hijacked jeep, snow track, sub or helicopter
@@ -92,6 +98,14 @@ Settings.DEFS = {
     -- new art for every gun but the harpoon, its shots and how they fly
     -- (tools/weapon_art.py); classic is the old art
     {key = "weaponLook", label = "Guns and shots", choices = {"new", "classic"}, default = "new"},
+    -- new: the rebalanced damage, fire rates and ammo (weaponbalance.lua);
+    -- classic: the old numbers
+    {key = "weaponBalance", label = "Weapon balance", choices = {"new", "classic"}, default = "new"},
+    -- each map's own weapon, in a gold crate once a visit (it never runs out:
+    -- its ammo refills, so it stays with you map to map)
+    {key = "mapWeapons", label = "Map weapons", choices = {"off", "on"}, default = "on"},
+    -- crates and their icons drawn in code (map/crateart.lua), or the old art
+    {key = "crateLook", label = "Crates", choices = {"new", "classic"}, default = "new"},
 
     {section = "HARPOON (saved)"},
     {key = "harpoonLook", label = "Harpoon gun and rope", choices = {"new", "classic"}, default = "new"},
@@ -164,12 +178,14 @@ function Settings.set(key, value)
     values[key] = value
     Save.set("settings", table.shallowcopy(values))
     if (key == "gcTime" or key == "gcScaling" or key == "gcMode") and GC then GC.apply() end
+    if key == "weaponBalance" and Balance then Balance.apply(value) end
 end
 
 -- back to the defaults (tests; "Reset save data" clears them too)
 function Settings.reset()
     for _, def in pairs(byKey) do values[def.key] = def.default end
     Save.set("settings", nil)
+    if Balance then Balance.apply(values.weaponBalance) end
 end
 
 function Settings.reload()

@@ -13,6 +13,7 @@ Score.BONUS = {
     AIRBORNE = 250,   -- the player was in the air at the time
     HARPOON = 200,    -- dragged down with the harpoon
     CRASH = 300,      -- hit by another helicopter's crash
+    ["BEAMED DOWN"] = 200,   -- dragged to the ground by the tractor beam
 }
 Score.FAST_FRAMES = 8 * 30
 

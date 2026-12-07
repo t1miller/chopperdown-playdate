@@ -19,6 +19,8 @@ import 'map/moonband'
 import 'helicopter/helicopter'
 import 'inventory'
 import 'gun/animatedgun'
+import 'weapons/balance'
+import 'weapons/damage'
 import 'ui/hud'
 import 'ui/gameover'
 import 'progress'
@@ -120,6 +122,7 @@ function Game:newGame(seed)
     for _, t in ipairs(table.shallowcopy(playdate.frameTimer.allTimers())) do t:remove() end
     gfx.sprite.removeAll()
     Effects.resetBubbles()
+    Damage.reset()
     Debug.overlay = nil   -- removed with everything else; re-added if still on
     resetPerks()
     Effects.stopShake()
@@ -424,6 +427,7 @@ function Game:onHelicopterDowned(heli, cause)
     if not self.player.onGround then bonuses[#bonuses + 1] = "AIRBORNE" end
     if cause == "harpoon" then bonuses[#bonuses + 1] = "HARPOON" end
     if cause == "crash" then bonuses[#bonuses + 1] = "CRASH" end
+    if cause == "tractor" then bonuses[#bonuses + 1] = "BEAMED DOWN" end
     local _, lines = self.score:kill(heli.kind, bonuses)
     Popup(heli:centerX(), heli.y + heli.height / 2, lines)
 
@@ -454,7 +458,29 @@ function Game:startWave()
     if self.cratesEnabled then
         Crate(self.player.position.x + rand(-80, 80), PERK_NAMES.ADD_HEALTH)
     end
+    -- halfway through a map (its second wave): its own weapon, in a gold crate
+    if level == self.levelName and self:mapWeaponDue() then
+        self:dropMapWeapon()
+    end
     self.spawnDelay = WAVE_PAUSE_FRAMES
+end
+
+-- Settings "mapWeapons": the wave halfway through this visit to the map
+-- (each map lasts Director.WAVES_PER_LEVEL waves; this is the second)
+function Game:mapWeaponDue()
+    if not Settings.on("mapWeapons") or not MAP_WEAPON[self.levelName] then return false end
+    return (self.director.wave - 1) % Director.WAVES_PER_LEVEL == 1
+end
+
+-- the map's own weapon in a gold crate, dropped a little way off so you
+-- have to go for it
+function Game:dropMapWeapon()
+    local name = MAP_WEAPON[self.levelName]
+    if not name then return end
+    local side = rand(2) == 1 and -1 or 1
+    local crate = Crate(self.player.position.x + side * rand(60, 140), name)
+    Popup(self.player.position.x, self.player.position.y - 60, {"GOLD CRATE!", GUN_TYPE[name].label:upper()})
+    return crate
 end
 
 -- Swaps in another level mid-game: the terrain changes, so everything
@@ -555,15 +581,39 @@ end
 
 -- ------------------------------------------------------------------ frame
 
+-- A safety net: the player has been seen (rarely, on the Playdate) to drop
+-- through the ground and keep falling below the level, still alive but
+-- off the screen. Fallen below the level, they're put back on the ground
+-- where they are. (Game.fallRescues counts it, for the logs and tests.)
+Game.fallRescues = 0
+-- (well below Cloud Isles' own catch at DISPLAY_HEIGHT + 40: falling off
+-- the isles is meant to happen, and a cloud catches you first)
+local FALL_LIMIT <const> = DISPLAY_HEIGHT + 120
+function Game:rescueFallen(player)
+    local pos = player.position
+    if pos.y <= FALL_LIMIT or player.vehicle then return end
+    Game.fallRescues += 1
+    local x = clamp(pos.x, 8, WORLD_MAX_X - 8)
+    local _, by, _, bh = player:getBounds()
+    local feet = by + bh - player.y   -- (feet below the sprite's position)
+    pos.x, pos.y = x, self.map:groundY(x) - feet - 2
+    player.vy = 0
+    player:moveTo(pos.x, pos.y)
+    print(("RESCUED the player from falling through the ground at x %.0f"):format(x))
+end
+
 function Game:update()
     Crank.update()   -- once per frame; everything else reads Crank.*
     if not self.playing then return end
 
     self:updateGun()
+    self.inventory:update()
+    Damage.update()
     Perf.lap("gun")
 
     local player = self.player
     player:step()
+    self:rescueFallen(player)
     Perf.lap("player")
     local px, py = player.position.x, player.position.y
     self:updateHelicopters(px, py)

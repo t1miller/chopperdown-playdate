@@ -472,14 +472,13 @@ function BandRope:place(pts, grapple, hands, knot)
         self.grapple = self.grappleBuf
     end
     -- drawn into an image only when its shape changes, and into the same
-    -- image while it's big enough (a new image every frame climbing was
-    -- garbage the Playdate is slow to free)
+    -- image while the size stays the same (its bounds are the rope's)
     if changed then
         local w, h = math.ceil(right) - left + 5, math.ceil(bottom) - top + 5
         local img = self.image
-        if not img or self.imageW < w or self.imageH < h then
-            self.imageW, self.imageH = math.max(w, self.imageW or 0), math.max(h, self.imageH or 0)
-            img = gfx.image.new(self.imageW, self.imageH, gfx.kColorClear)
+        if not img or self.imageW ~= w or self.imageH ~= h then
+            self.imageW, self.imageH = w, h
+            img = gfx.image.new(w, h, gfx.kColorClear)
             self.image = img
         else
             img:clear(gfx.kColorClear)

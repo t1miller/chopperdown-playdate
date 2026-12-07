@@ -14,6 +14,7 @@ end)
 
 SimTest.add("helicopter: (fly off) swoops out and comes back from the other side", function()
     local game = H.freshGame()
+    Settings.set("heliStyle", "classic")   -- (the old always-moving patterns)
     Settings.set("heliLeave", "fly off")
     Settings.set("heliHover", 1)
     PERKS.INVINCIBLE:activate()
@@ -32,6 +33,7 @@ SimTest.add("helicopter: hovers 3x as long, then swings over the player and keep
     SimTest.expectEq(Settings.get("heliHover"), 3, "3x by default")
     SimTest.expectEq(Settings.get("heliLeave"), "swing over", "swings over by default")
     local game = H.freshGame()
+    Settings.set("heliStyle", "classic")   -- (the old always-moving patterns)
     PERKS.INVINCIBLE:activate()
     local heli = game.helicopter
     SimTest.waitUntil(function() return heli.phase == "hover" end, 90, "hover")
@@ -265,6 +267,7 @@ end)
 
 SimTest.add("lifter: the twin-rotor bomber can unload two paratroopers as it passes", function()
     local game = H.freshGame()
+    Settings.set("heliStyle", "classic")   -- (the old always-moving patterns)
     SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
     resetPerks()
     PERKS.INVINCIBLE:activate()
@@ -276,4 +279,79 @@ SimTest.add("lifter: the twin-rotor bomber can unload two paratroopers as it pas
     local before = #game.soldiers
     SimTest.waitUntil(function() return #game.soldiers >= before + 2 end, 200, "two paratroopers")
     SimTest.screenshot("lifter_01_drop")
+end)
+
+SimTest.add("turret: the helicopter's gun sits tucked up under the nose, aiming from its middle", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    local heli = H.pinHelicopter(game, true)
+    heli:moveTo(game.player.position.x + 60 - heli.width / 2, 20)
+    SimTest.waitFrames(10)
+    local gun = heli.gun
+    SimTest.expect(gun.turret, "the turret by default")
+    -- the pivot is at the mount, within the helicopter's frame (not below its skids)
+    SimTest.expect(gun.y < heli.y + heli.height, ("gun at %.0f, helicopter bottom %.0f"):format(gun.y, heli.y + heli.height))
+    SimTest.expect(math.abs(gun.y - (heli.y + 52)) < 2, "at the chin")
+    local mx, my = gun:muzzle()
+    local d = math.sqrt((mx - gun.x) ^ 2 + (my - gun.y) ^ 2)
+    SimTest.expect(math.abs(d - 15) < 1, ("muzzle 15 px out (%.1f)"):format(d))
+    SimTest.screenshot("turret_01_gunship")
+    if SimTest.outDir and playdate.simulator then
+        local img = playdate.graphics.getDisplayImage()
+        local x, y = math.floor(heli.x + playdate.graphics.getDrawOffset()), math.floor(heli.y)
+        local crop = playdate.graphics.image.new(140, 90)
+        playdate.graphics.pushContext(crop)
+            img:draw(-x + 2, -y + 2)
+        playdate.graphics.popContext()
+        playdate.simulator.writeToFile(crop:scaledImage(3), SimTest.outDir .. "/turret_02_closeup.png")
+    end
+    local scout = game:spawnSpec({kind = "scout", pattern = "hover"}) --[[@as Helicopter]]
+    scout:stopFlying()
+    scout.phase, scout.hoverLeft = "hover", math.huge
+    scout:moveTo(game.player.position.x - 120, 40)
+    SimTest.waitFrames(5)
+    SimTest.expect(scout.gun.y < scout.y + scout.height, "a scout's too")
+    SimTest.screenshot("turret_03_scout")
+end)
+
+SimTest.add("style: helicopters mostly hover over you; strafers and bombers hover between runs", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    for _, h in ipairs(game.helicopters) do h:destroy() end
+    game.helicopters = {}
+    game.spawnDelay = math.huge
+    SimTest.expectEq(Settings.get("heliStyle"), "hover", "hover style by default")
+    for _, pattern in ipairs({"strafe", "bomber"}) do
+        local heli = game:spawnSpec({kind = "gunship", pattern = pattern}) --[[@as Helicopter]]
+        SimTest.waitUntil(function() return heli.phase == "spell" end, 150, pattern .. ": comes in to hover first")
+        SimTest.expect(heli.gun.shooting, pattern .. ": shooting while it hovers")
+        -- it stays a good while (several seconds) before any run
+        local hovered = 0
+        for _ = 1, 120 do
+            SimTest.waitFrames(1)
+            if heli.phase == "spell" then hovered += 1 end
+        end
+        SimTest.expect(hovered > 100, pattern .. (": hovered %d of 120 frames"):format(hovered))
+        heli.hoverLeft = 1
+        local run = pattern == "strafe" and "strafe" or "bomb"
+        SimTest.waitUntil(function() return heli.phase == run end, 200, pattern .. ": then makes a run")
+        SimTest.waitUntil(function() return heli.phase == "spell" end, 400, pattern .. ": and comes back to hover")
+        heli:destroy()
+        game.helicopters = {}
+    end
+    -- a hoverer: when its hover time's up it mostly just stays
+    local stays = 0
+    local heli = game:spawnSpec({kind = "gunship", pattern = "hover"}) --[[@as Helicopter]]
+    SimTest.waitUntil(function() return heli.phase == "hover" and not heli:isFlying() end, 150, "hovering")
+    for _ = 1, 8 do
+        heli.hoverLeft = 0
+        SimTest.waitFrames(2)
+        if heli.phase == "hover" then stays += 1 end
+        SimTest.waitUntil(function() return heli.phase == "hover" and not heli:isFlying() end, 300, "hovering again")
+    end
+    SimTest.expect(stays >= 4, ("stayed %d of 8 times"):format(stays))
 end)

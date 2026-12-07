@@ -19,6 +19,20 @@ local SWING_FRAMES <const> = 40
 
 Patterns = {}
 
+-- Settings "heliStyle" hover: hovering over you is what they mostly do (so
+-- you can hit them); now and then they fly off, or make a run (strafers,
+-- bombers), and come back to hover. classic: the old patterns, always on
+-- the move.
+local FLY_OFF_CHANCE <const> = 0.25   -- after a hover, the odds it leaves for a while
+
+local function hoverStyle()
+    return Settings.get("heliStyle") == "hover"
+end
+
+local function hoverTime(heli)
+    return heli.hoverFrames * Settings.get("heliHover")
+end
+
 local function rightSide()
     return rand(2) == 1
 end
@@ -87,7 +101,16 @@ Patterns.hover = {
         end
 
         if heli:isFlying() then return end
-        if heli.hoverLeft <= 0 and Settings.get("heliLeave") == "swing over" then
+        if heli.hoverLeft <= 0 and hoverStyle() then
+            -- mostly it just stays; now and then it flies off and comes back
+            if rand() < FLY_OFF_CHANCE then
+                heli.gunTarget = nil
+                local leftward = heli.facingLeft
+                heli:exit(function() hoverEnter(heli, not leftward) end)
+            else
+                heli.hoverLeft = hoverTime(heli)
+            end
+        elseif heli.hoverLeft <= 0 and Settings.get("heliLeave") == "swing over" then
             swingOver(heli)
         elseif heli.hoverLeft <= 0 then
             heli.gunTarget = nil
@@ -98,6 +121,38 @@ Patterns.hover = {
         end
     end,
 }
+
+-- --------------------------------------------------------- hover spells
+-- (Settings "heliStyle" hover) Strafers and bombers fly in and hover over
+-- you, shooting, for a good while between their runs. hoverSpell flies in
+-- from that side, hovers, then flies off and calls onDone off screen.
+
+local function hoverSpell(heli, fromRight, onDone)
+    heli.spellDone = onDone
+    heli.gun:setFixedAngle(nil)
+    heli:enter(fromRight, function()
+        heli.phase = "spell"
+        heli.hoverLeft = hoverTime(heli)
+        heli.gun:startShooting()
+    end)
+end
+
+-- the spell's part of a pattern's update: true while it's on (the pattern
+-- waits), false otherwise
+local function updateSpell(heli)
+    if not heli.spellDone then return false end
+    if heli.phase ~= "spell" or heli:isFlying() then return true end
+    heli.hoverLeft -= enemyTimeScale()
+    if heli.hoverLeft <= 0 then
+        local done = heli.spellDone
+        heli.spellDone = nil
+        local leftward = heli.facingLeft
+        heli:exit(function() done(leftward) end)
+    elseif abs(heli.x - heli.playerX) > FOLLOW_MAX_DISTANCE_X then
+        heli:flyTo(heli.x, heli.y, heli.playerX, 0, easing.linear, heli:passFrames())
+    end
+    return true
+end
 
 -- ----------------------------------------------------------------- strafe
 -- Fast, low passes across the whole level, spraying a line of bullets
@@ -126,15 +181,26 @@ local function strafePass(heli, fromRight)
     end)
 end
 
+-- (hover style) hover a while, then a run from the side it left by
+local function strafeSpell(heli, fromRight)
+    hoverSpell(heli, fromRight, function(leftward) strafePass(heli, not leftward) end)
+end
+
 Patterns.strafe = {
     start = function(heli)
-        strafePass(heli, rightSide())
+        if hoverStyle() then strafeSpell(heli, rightSide()) else strafePass(heli, rightSide()) end
     end,
     update = function(heli)
+        if updateSpell(heli) then return end
         if heli.phase == "regroup" and not heli:isFlying() then
             heli.waitLeft -= enemyTimeScale()
             if heli.waitLeft <= 0 then
-                strafePass(heli, not heli.facingLeft)   -- turn around
+                -- back in to hover (hover style), or straight round for another run
+                if hoverStyle() then
+                    strafeSpell(heli, not heli.facingLeft)
+                else
+                    strafePass(heli, not heli.facingLeft)   -- turn around
+                end
             end
         end
     end,
@@ -165,11 +231,16 @@ local function bomberPass(heli, fromRight)
     end)
 end
 
+local function bomberSpell(heli, fromRight)
+    hoverSpell(heli, fromRight, function(leftward) bomberPass(heli, not leftward) end)
+end
+
 Patterns.bomber = {
     start = function(heli)
-        bomberPass(heli, rightSide())
+        if hoverStyle() then bomberSpell(heli, rightSide()) else bomberPass(heli, rightSide()) end
     end,
     update = function(heli)
+        if updateSpell(heli) then return end
         if heli.phase == "bomb" then
             heli.bombLeft -= enemyTimeScale()
             -- lead the target: drop a stick of bombs that lands across the player
@@ -191,7 +262,9 @@ Patterns.bomber = {
             end
         elseif heli.phase == "regroup" and not heli:isFlying() then
             heli.waitLeft -= enemyTimeScale()
-            if heli.waitLeft <= 0 then bomberPass(heli, not heli.facingLeft) end
+            if heli.waitLeft <= 0 then
+                if hoverStyle() then bomberSpell(heli, not heli.facingLeft) else bomberPass(heli, not heli.facingLeft) end
+            end
         end
     end,
 }
@@ -321,6 +394,10 @@ end
 
 local function rocketsEnter(heli, fromRight)
     local side = fromRight and 1 or -1
+    -- (no room that side, by the edge of the map: the other side)
+    if math.abs(standoffX(heli, side) + heli.width / 2 - heli.playerX) < STANDOFF_X * 0.7 then
+        side, fromRight = -side, not fromRight
+    end
     heli:enter(fromRight, function() rocketsArrive(heli) end, standoffX(heli, side), STANDOFF_Y)
 end
 
@@ -365,8 +442,9 @@ Patterns.rockets = {
             local leftward = heli.facingLeft
             heli:exit(function() rocketsEnter(heli, not leftward) end)
         elseif heli.shots % 3 == 0 then
-            -- over to your other side
+            -- over to your other side (if there's room there)
             local side = heli:centerX() > heli.playerX and -1 or 1
+            if math.abs(standoffX(heli, side) + heli.width / 2 - heli.playerX) < STANDOFF_X * 0.7 then side = -side end
             heli.phase = "swing"
             heli:flyTo(heli.x, heli.y, standoffX(heli, side), heli.y, easing.inOutQuad, heli:passFrames(60), function()
                 heli.phase = "hover"

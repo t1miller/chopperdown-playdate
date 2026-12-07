@@ -119,7 +119,12 @@ function Bullet:init(x, y, angle, ammo, onRemoved)
     end
     self.round = not ammo.isPlayerShooting and Settings.get("enemyShots") == "round"
     local grow = look == "big" and 1 or 0
-    if ammo.tracer and Settings.get("weaponLook") == "new" then
+    if ammo.shotArt then
+        -- its own picture (the frost cannon's ice ball); all of it hits
+        local image = assert(GunArt.shot(ammo.shotArt))
+        self:setImage(image)
+        self:setCollideRect(0, 0, image:getSize())
+    elseif ammo.tracer and Settings.get("weaponLook") == "new" then
         -- a tracer; the same square at its head is what hits
         local t = tracerImage(ammo.tracer, angle, self.rim, grow)
         self:setImage(t.image)
@@ -200,6 +205,13 @@ function Bullet:update()
             return
         elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart" or tag == "jeep" or tag == "gunner"
             or tag == "prop") then   -- (props: things in the level you can shoot, like the Bayou's swamp gas)
+            local falloff = self.ammo.falloff
+            if falloff then
+                -- (shotgun pellets: full punch close up, less with range)
+                local a = self.age
+                self.damageScale = a <= falloff.from and 1
+                    or math.max(falloff.least, 1 - (a - falloff.from) / (falloff.to - falloff.from) * (1 - falloff.least))
+            end
             if other:hit(self) then
                 self:destroy(true)
                 return
@@ -211,7 +223,7 @@ function Bullet:update()
             other:hit(self)
             self:destroy(true)
             return
-        elseif not playerShot and tag == "crate" and other.landed then
+        elseif not playerShot and tag == "crate" and other.landed and not other.tough then
             other:shatter()   -- helicopters shoot the loot
             self:destroy(true)
             return

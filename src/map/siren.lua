@@ -1,6 +1,7 @@
 import 'crank'
 import 'settings'
 import 'effects'
+import 'map/crateart'
 
 local gfx <const> = playdate.graphics
 local abs <const>, max <const>, floor <const> = math.abs, math.max, math.floor
@@ -70,8 +71,12 @@ end
 
 local IMAGES = nil
 
--- {item, parachuteImage, crateImage} for map/crate.lua
+-- {item, parachuteImage, crateImage} for map/crate.lua: drawn by map/crateart
+-- with Settings "crateLook" new, the horn-on-a-box here with classic
 function Siren_crateKind()
+    if Settings.get("crateLook") == "new" then
+        return {item = "SIREN", parachuteImage = CrateArt.parachute("SIREN"), crateImage = CrateArt.crate("SIREN")}
+    end
     IMAGES = IMAGES or {parachute = parachuteImage(), crate = landedImage()}
     return {item = "SIREN", parachuteImage = IMAGES.parachute, crateImage = IMAGES.crate}
 end

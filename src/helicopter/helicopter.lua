@@ -22,6 +22,8 @@ local OFFSCREEN_X_OFFSET <const> = 600     -- how far past the player it flies w
 local PASS_FRAMES <const> = 50             -- frames to fly in or out
 local CRASH_FRAMES <const> = 30
 local CRASH_DRIFT_X <const> = 60
+local CHILL_FRAMES <const> = 90          -- chilled by the frost cannon this long (3 s)
+local TRACTOR_RISE <const> = 0.6         -- px a frame it climbs back once let go
 
 -- full-size gunship, or a smaller, faster, weaker scout
 local KINDS <const> = {
@@ -101,6 +103,11 @@ function Helicopter:init(opts)
     ---@type any the recon's scope glint, a sprite (patterns.lua)
     self.glint = nil
     self.swarmIndex = opts.swarmIndex or 0   -- (a drone's place in its swarm)
+    -- the map weapons' hold on it: chilled by the frost cannon (the next
+    -- hit does double), dragged down by the tractor beam
+    self.chilledLeft, self.tractorLeft, self.tractorDrop, self.tractorPull = 0, 0, 0, 0
+    ---@type any snowflakes on it while chilled (weapons/mapweapons.lua)
+    self.frostMark = nil
     ---@type Crate? what the gun aims at instead of the player (a crate it's shooting)
     self.gunTarget = nil
     -- countdowns and counters the attack patterns use (patterns.lua)
@@ -271,6 +278,15 @@ function Helicopter:hit(shot)
 
     local damage = shot.ammo.damage * (shot.damageScale or 1)
     damage *= playerDamageScale()
+    -- the frost cannon chills it: the next other hit does double
+    if shot.ammo.chill then
+        self.chilledLeft = CHILL_FRAMES
+        self.frostMark = self.frostMark or FrostMark(self)
+    elseif self.chilledLeft > 0 then
+        damage *= 2
+        self.chilledLeft = 0
+        Popup(self:centerX(), self.y, {"SHATTER!"})
+    end
     self.health -= damage
     Sfx.heliHit()
     if shot.ammo.freezeFrames then
@@ -326,9 +342,41 @@ function Helicopter:isFrozen()
     return self.frozenFrames > 0
 end
 
+-- Dragged down by the tractor beam (or climbing back up once let go: the
+-- drop is added to wherever its flight puts it). Brought down to the
+-- ground, it's wrecked. Returns true when that took it down.
+function Helicopter:updateTractor()
+    local delta
+    if self.tractorLeft > 0 then
+        self.tractorLeft -= 1
+        delta = self.tractorPull
+        if self.ageFrames % 6 == 0 then Effects.smoke(self:centerX() + math.random(-20, 20), self.y + self.height, 1, 3) end
+    else
+        delta = -math.min(self.tractorDrop, TRACTOR_RISE)
+    end
+    self.tractorDrop += delta
+    if not self:isFlying() then self:moveTo(self.x, self.y + delta) end
+    local ground = Map.current and Map.current:groundY(self:centerX()) or DISPLAY_HEIGHT - 16
+    if self.y + self.height * 0.75 >= ground then
+        self.tractorLeft, self.tractorDrop = 0, 0
+        self:takeDown("tractor")
+        Effects.blast(self:centerX(), self.y + self.height * 0.6, 20)
+        return true
+    end
+    return false
+end
+
+-- the tractor beam has it (TractorBeam:tick, each tick it's held on it):
+-- pulled down `pull` px a frame for a moment
+function Helicopter:tractor(pull)
+    if self.phase == "crash" or self.exploded then return end
+    self.tractorLeft, self.tractorPull = 4, pull
+end
+
 function Helicopter:update()
+    if self.chilledLeft > 0 then self.chilledLeft -= 1 end
     -- stunned: hang in the air, rotor and gun stopped
-    self.gun.paused = self.frozenFrames > 0
+    self.gun.paused = self.frozenFrames > 0 or self.tractorLeft > 0
     if self.frozenFrames > 0 then
         self.frozenFrames -= 1
         return
@@ -351,8 +399,11 @@ function Helicopter:update()
                 end
             end
         else
-            self:moveTo(x, y)
+            self:moveTo(x, y + self.tractorDrop)
         end
+    end
+    if self.phase ~= "crash" and (self.tractorLeft > 0 or self.tractorDrop > 0) and self:updateTractor() then
+        return
     end
 
     Perf.since("Helicopter.flight", t)

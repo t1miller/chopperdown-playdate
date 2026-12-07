@@ -8,6 +8,7 @@
 #   tools/autoplay-device.sh
 #   AUTOPLAY_OPTIONS='invincible = true, layers = true' tools/autoplay-device.sh
 #   tools/autoplay-device.sh --pull [file]   copies its log off the Playdate
+#   USER_DATA=data.json tools/autoplay-device.sh   plays with that save's settings
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -42,6 +43,11 @@ echo "mounting the Playdate's disk..."
 for _ in $(seq 1 30); do [ -d "$VOLUME/Games" ] && break; sleep 1; done
 [ -d "$VOLUME/Games" ] || { echo "the Playdate's disk didn't mount" >&2; exit 1; }
 rsync -a --delete "$WORK/ChopperDownAutoplay.pdx/" "$VOLUME/Games/ChopperDownAutoplay.pdx/"
+# USER_DATA=path/to/data.json: the bot plays with that save (your settings)
+if [ -n "${USER_DATA:-}" ]; then
+    mkdir -p "$VOLUME/Data/$BUNDLE_ID"
+    cp "$USER_DATA" "$VOLUME/Data/$BUNDLE_ID/data.json"
+fi
 sync
 diskutil eject "$VOLUME"
 
