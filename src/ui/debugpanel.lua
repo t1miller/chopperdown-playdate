@@ -12,7 +12,7 @@ local VISIBLE_ROWS <const> = 13
 local VALUE_X <const> = 230
 
 local SPAWNS <const> = {"hover", "strafe", "bomber", "sniper", "scout", "boss", "paratrooper", "jeep"}
-local SKIES <const> = {"auto", "clear", "rain", "snow", "ash", "night"}
+local SKIES <const> = {"auto", "clear", "rain", "snow", "ash", "fog", "night"}
 local SPEEDS <const> = {"0.5x", "1x", "1.7x"}
 local CRANK <const> = {"real", "docked"}
 

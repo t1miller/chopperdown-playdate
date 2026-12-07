@@ -459,3 +459,62 @@ function FlameBurst:destroy()
 end
 
 GeneralRides.FLAME_RANGE = FLAME_SPEED * FLAME_LIFE + 20
+
+-- -------------------------------------------------------------- airboat
+
+GeneralRides.AB_W, GeneralRides.AB_H = 80, 40
+GeneralRides.AB_CIGAR = {x = 53, y = 10}
+
+-- a flat-bottomed airboat, the general up on its high seat, the huge fan
+-- in its cage at the back (frame turns the blades)
+function GeneralRides.airboat(frame, empty)
+    local img = gfx.image.new(GeneralRides.AB_W, GeneralRides.AB_H, gfx.kColorClear)
+    local black, white = gfx.kColorBlack, gfx.kColorWhite
+    gfx.pushContext(img)
+        -- the fan cage at the back, the blades spinning inside
+        gfx.setColor(white)
+        gfx.fillCircleAtPoint(14, 16, 13)
+        gfx.setColor(black)
+        gfx.drawCircleAtPoint(14, 16, 13)
+        gfx.drawCircleAtPoint(14, 16, 11)
+        for a = 0, 3 do   -- the cage's spokes
+            local r = math.rad(a * 45)
+            gfx.drawLine(14 - math.cos(r) * 13, 16 - math.sin(r) * 13, 14 + math.cos(r) * 13, 16 + math.sin(r) * 13)
+        end
+        gfx.setLineWidth(3)
+        if frame == 1 then
+            gfx.drawLine(14, 6, 14, 26)
+        else
+            gfx.drawLine(4, 16, 24, 16)
+        end
+        gfx.setLineWidth(1)
+        gfx.fillCircleAtPoint(14, 16, 3)                 -- the hub
+        gfx.fillRect(26, 14, 8, 4)                       -- the engine behind the seat
+        -- the seat up on its frame, the general in it
+        gfx.drawLine(40, 28, 44, 16)
+        gfx.drawLine(52, 28, 48, 16)
+        gfx.fillRect(40, 14, 12, 3)
+        if not empty then generalHead(46, 8) end
+        -- the hull: flat, its bow raked up, a white star
+        ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
+        gfx.fillPolygon(2, 28, 70, 28, 79, 22, 79, 26, 72, 36, 6, 36)
+        gfx.setColor(black)
+        gfx.drawPolygon(2, 28, 70, 28, 79, 22, 79, 26, 72, 36, 6, 36)
+        gfx.drawLine(6, 32, 72, 32)                      -- the rub rail
+        gfx.setColor(white)
+        gfx.fillRect(56, 29, 5, 1)
+        gfx.fillRect(57, 30, 3, 1)
+        gfx.drawPixel(58, 28)
+        -- spray off the bow
+        gfx.setColor(black)
+        gfx.drawPixel(77 + frame, 34)
+        gfx.drawPixel(75 + frame * 2, 37)
+        if empty then
+            ditherBlack(0.8)
+            gfx.fillRect(10, 29, 54, 3)                  -- scorch marks
+            gfx.setColor(black)
+            gfx.drawLine(6, 10, 22, 22)                  -- a bent blade
+        end
+    gfx.popContext()
+    return edged(img, GeneralRides.AB_W, GeneralRides.AB_H)
+end

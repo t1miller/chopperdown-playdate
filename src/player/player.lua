@@ -54,6 +54,9 @@ local FOOTING <const> = {
     -- wading through a snowdrift
     drift = {accel = 0.6, friction = 0.6, skid = TURN_SKID, maxRun = 50, start = 40,
              gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
+    -- wading through the Bayou's murky water: heavy going
+    wade = {accel = 0.7, friction = 0.6, skid = TURN_SKID, maxRun = 70, start = 45,
+            gravity = 1, maxFall = MAX_FALL_VELOCITY, airDrag = AIR_DRAG},
     -- underwater: floaty, slow sinking, A swims upward
     swim = {accel = 0.8, friction = 0.8, skid = 0.6, maxRun = 90, start = 50,
             gravity = 0.3, maxFall = 60, airDrag = 0.9, swim = true},
@@ -331,6 +334,7 @@ function Player:footing()
             return FOOTING.ice
         end
         if map:driftAt(x) then return FOOTING.drift end
+        if map.pools and map:wadeAt(x) and y > map:wadeAt(x).surface then return FOOTING.wade end
     end
     return FOOTING.normal
 end

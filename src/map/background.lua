@@ -16,7 +16,7 @@ local PARALLAX <const> = 0.35  -- moves at about a third of the camera's speed
 -- The creatures' cave: where it sits in every background (x across the
 -- background image, on screen at all camera positions) and its floor.
 local CAVE_X <const> = 320
-local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150, embers = 150}   -- (above most of the foreground)
+local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150, embers = 150, swamp = 150}   -- (above most of the foreground)
 
 -- a seeded generator so a background looks the same every time
 -- (Rng: 32-bit safe, unlike a multiply-based one on the Playdate)
@@ -126,7 +126,7 @@ end
 local CAVE_OUTLINE <const> = {{-81, 0}, {-75, -30}, {-45, -60}, {-18, -88}, {6, -76}, {26, -84}, {55, -52},
     {85, -26}, {89, 0}}
 local CAVE_HOOKS <const> = {4, 6}   -- the peaks a rope is thrown over, coming from the left and from the right
-local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35, embers = 0.5}
+local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35, embers = 0.5, swamp = 0.4}
 -- boulders on the reef's sea mount (x, y, r), where the others have crags
 local BOULDERS <const> = {{-44, -18, 16}, {-8, -30, 20}, {30, -22, 18}, {14, -58, 11}, {-30, -52, 12}, {58, -10, 14}}
 
@@ -514,7 +514,100 @@ local function embersImage()
     return img
 end
 
-local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage, embers = embersImage}
+-- ---------------------------------------------------------------- swamp
+
+-- a bald cypress at x on the waterline: a flared trunk, flat sprays of
+-- needles, moss hanging in strands
+local function cypress(r, x, baseY, h, shade)
+    -- the trunk, buttressed at the foot
+    local trunk = playdate.geometry.polygon.new(x - 3, baseY - h + 8, x + 3, baseY - h + 8, x + 4, baseY - 14,
+        x + 10, baseY, x - 10, baseY, x - 4, baseY - 14)
+    trunk:close()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillPolygon(trunk)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(shade + 0.25, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillPolygon(trunk)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawPolygon(trunk)
+    -- flat sprays of needles in tiers, wider going down, moss hanging off them
+    for i = 0, 3 do
+        local sy = baseY - h + i * 9
+        local sw = 18 + i * 8
+        local sx = x - sw // 2 + (i % 2 == 0 and -3 or 3)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillEllipseInRect(sx, sy - 4, sw, 9)
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(shade + 0.15, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillEllipseInRect(sx, sy - 4, sw, 9)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawEllipseInRect(sx, sy - 4, sw, 9)
+        for mx = sx + 3, sx + sw - 3, 3 do
+            gfx.drawLine(mx, sy + 4, mx + r(-1, 1), sy + 6 + r(2, 10))   -- moss
+        end
+    end
+end
+
+-- the shack on stilts, in the distance
+local function stiltShack(x, baseY)
+    gfx.setColor(gfx.kColorBlack)
+    for _, sx in ipairs({x + 2, x + 12, x + 24}) do gfx.drawLine(sx, baseY - 14, sx, baseY) end
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(x, baseY - 30, 28, 16)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.3, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillRect(x, baseY - 30, 28, 16)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawRect(x, baseY - 30, 28, 16)
+    gfx.drawLine(x - 4, baseY - 28, x + 14, baseY - 40)          -- a tin roof
+    gfx.drawLine(x + 14, baseY - 40, x + 32, baseY - 28)
+    gfx.fillRect(x + 18, baseY - 26, 5, 6)                       -- window
+    gfx.drawLine(x + 22, baseY - 40, x + 22, baseY - 46)         -- a stovepipe
+    gfx.fillRect(x + 21, baseY - 48, 3, 2)
+end
+
+-- a tin lean-to over the cave mouth, propped on two poles
+local function leanTo(floorY)
+    local x = CAVE_X
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawLine(x - 20, floorY, x - 20, floorY - 30)
+    gfx.drawLine(x + 22, floorY, x + 22, floorY - 24)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillPolygon(x - 26, floorY - 30, x + 28, floorY - 22, x + 28, floorY - 26, x - 26, floorY - 36)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawPolygon(x - 26, floorY - 30, x + 28, floorY - 22, x + 28, floorY - 26, x - 26, floorY - 36)
+    for lx = x - 22, x + 26, 4 do gfx.drawLine(lx, floorY - 35 + (lx - x + 26) * 9 // 54, lx, floorY - 30 + (lx - x + 26) * 8 // 54) end
+end
+
+local function swampImage()
+    local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorWhite)
+    local r = seeded(41)
+    gfx.pushContext(img)
+        treeline(r, 172, 6, 12, 0.12)        -- the far woods, faded
+        for x = 20, WIDTH, 80 do cypress(r, x + r(-15, 15), 182, r(55, 85), 0.25) end
+        stiltShack(500, 182)
+        caveMountain("swamp", CAVE_FLOOR.swamp)
+        leanTo(CAVE_FLOOR.swamp)
+        -- the fog bank lying over the water
+        gfx.setColor(gfx.kColorWhite)
+        ditherBlack(0.5, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(0, 168, WIDTH, 16)
+        -- the still water at the back, reeds along it
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(0.35, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(0, 184, WIDTH, DISPLAY_HEIGHT - 184)
+        gfx.setColor(gfx.kColorBlack)
+        for x = 0, WIDTH, 5 do gfx.drawLine(x, 184, x + r(-1, 1), 184 - r(3, 9)) end
+        gfx.setColor(gfx.kColorWhite)
+        for _ = 1, 30 do
+            local x, y = r(0, WIDTH), r(188, 220)
+            gfx.drawLine(x, y, x + r(4, 10), y)                  -- ripples
+        end
+    gfx.popContext()
+    return img
+end
+
+local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage, embers = embersImage, swamp = swampImage}
 local cache = {}
 
 -- How far the background has scrolled, and where the cave is: creatures

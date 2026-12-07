@@ -5,6 +5,7 @@ import 'map/river'
 import 'map/snowdrift'
 import 'map/reef'
 import 'map/embers'
+import 'map/bayou'
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
@@ -160,6 +161,34 @@ function Map:addEmbers(pits, lavaY, ventXs, perches, rocks)
     self.ravens = {}
     for i = 1, 3 do self.ravens[i] = self:addPart(Raven(perches)) end
     for _, r in ipairs(rocks) do self:addPart(Salamander(r[1], r[2], self)) end
+end
+
+-- The Bayou: murky pools ({x1, x2, surfaceY, floorY} each), lily pads on
+-- them ({x, y}), swamp gas bubbling up at gas ({x, surfaceY}), an alligator
+-- in each of the pools numbered in gators, a heron on these spots ({x, y}),
+-- dragonflies round these points and frogs ({x, y, waterX})
+function Map:addBayou(spec)
+    self.pools = {}
+    for _, p in ipairs(spec.pools) do
+        self.pools[#self.pools + 1] = self:addPart(MurkyWater(p[1], p[2], p[3], p[4]))
+    end
+    self.pads = {}
+    for _, p in ipairs(spec.pads or {}) do self.pads[#self.pads + 1] = self:addPart(LilyPad(p[1], p[2])) end
+    self.gas = {}
+    for _, g in ipairs(spec.gas or {}) do self.gas[#self.gas + 1] = self:addPart(SwampGas(g[1], g[2])) end
+    self.gators = {}
+    for _, i in ipairs(spec.gators or {}) do self.gators[#self.gators + 1] = self:addPart(Gator(self.pools[i])) end
+    if spec.heron then self.heron = self:addPart(Heron(spec.heron)) end
+    for _, d in ipairs(spec.dragonflies or {}) do self:addPart(Dragonfly(d[1], d[2])) end
+    for _, f in ipairs(spec.frogs or {}) do self:addPart(Frog(f[1], f[2], f[3])) end
+end
+
+-- the murky pool at x, if any (you wade through it slowly)
+function Map:wadeAt(x)
+    for _, w in ipairs(self.pools or {}) do
+        if w:contains(x) then return w end
+    end
+    return nil
 end
 
 -- the snowdrift at x, if any

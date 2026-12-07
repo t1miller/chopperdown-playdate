@@ -155,7 +155,8 @@ function Bullet:update()
         if tag == "wall" then
             self:destroy(true)
             return
-        elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart" or tag == "jeep" or tag == "gunner") then
+        elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart" or tag == "jeep" or tag == "gunner"
+            or tag == "prop") then   -- (props: things in the level you can shoot, like the Bayou's swamp gas)
             if other:hit(self) then
                 self:destroy(true)
                 return

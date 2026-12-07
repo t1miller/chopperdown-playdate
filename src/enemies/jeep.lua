@@ -162,6 +162,14 @@ local MODELS <const> = {
         shouts = {"BURN IT ALL!", "LIGHT 'EM UP!", "HA HA HA!", "NO MERCY!", "TOO HOT FOR YOU?", "FIRE IN THE HOLE!"},
         charge = "CHAAARGE!", seat = {x = -12, y = -14},
     },
+    airboat = {
+        w = GR.AB_W, h = GR.AB_H, bodyTop = 28,
+        images = {GR.airboat(1), GR.airboat(2)}, empty = {GR.airboat(1, true), GR.airboat(2, true)},
+        cigar = GR.AB_CIGAR, gunnerBack = 30, gunnerUp = 26,
+        speed = 3.1, chargeSpeed = 6.8, gravity = GRAVITY, weapon = "grenade",
+        shouts = {"CHAAARGE!", "FULL THROTTLE!", "HA HA HA!", "NO MERCY!", "SEE YA, GATOR BAIT!", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = 6, y = -14},
+    },
     nr1 = {
         w = GR.SUB_W, h = GR.SUB_H, bodyTop = 21,
         images = {GR.nr1(1), GR.nr1(2)}, empty = {GR.nr1(1, true), GR.nr1(2, true)},
