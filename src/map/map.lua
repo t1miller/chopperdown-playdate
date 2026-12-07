@@ -6,6 +6,7 @@ import 'map/snowdrift'
 import 'map/reef'
 import 'map/embers'
 import 'map/bayou'
+import 'map/cloudisles'
 
 local gfx <const> = playdate.graphics
 local rand <const> = math.random
@@ -181,6 +182,19 @@ function Map:addBayou(spec)
     if spec.heron then self.heron = self:addPart(Heron(spec.heron)) end
     for _, d in ipairs(spec.dragonflies or {}) do self:addPart(Dragonfly(d[1], d[2])) end
     for _, f in ipairs(spec.frogs or {}) do self:addPart(Frog(f[1], f[2], f[3])) end
+end
+
+-- Cloud Isles: clouds ({x, topY, w, drift} each), the wind and a windsock
+-- at x, the cloud that catches you when you fall, and geese
+function Map:addSky(spec)
+    self.clouds = {}
+    for _, c in ipairs(spec.clouds) do
+        self.clouds[#self.clouds + 1] = self:addPart(Cloud(c[1], c[2], c[3], c[4]))
+    end
+    self.wind = self:addPart(Wind())
+    if spec.windsock then self:addPart(Windsock(spec.windsock, self:groundY(spec.windsock), self.wind)) end
+    self.rescue = self:addPart(SkyRescue())
+    self:addPart(Geese())
 end
 
 -- the murky pool at x, if any (you wade through it slowly)

@@ -288,13 +288,41 @@ SimTest.add("reef: swimming is floaty: slow sinking, A strokes upward, capped at
     SimTest.screenshot("127_reef_surface")
 end)
 
-SimTest.add("levels: wave 3 moves to the snowfield, wave 5 to the reef, 7 Ember Crags, 9 the Bayou, 11 back to the jungle", function()
+SimTest.add("levels: wave 3 moves to the snowfield, 5 the reef, 7 Ember Crags, 9 the Bayou, 11 Cloud Isles, 13 the jungle", function()
     local game = setup()
-    for _, step in ipairs({{3, "snow"}, {5, "reef"}, {7, "embers"}, {9, "swamp"}, {11, "jungle"}}) do
+    for _, step in ipairs({{3, "snow"}, {5, "reef"}, {7, "embers"}, {9, "swamp"}, {11, "sky"}, {13, "jungle"}}) do
         game.director.wave = step[1]
         game:startWave()
         SimTest.waitFrames(5)
         SimTest.expectEq(Level.current.name, step[2], "wave " .. step[1])
-        SimTest.expect(game.sky.kind ~= "rain" or step[2] == "jungle" or step[2] == "swamp", "weather suits the level")
+        SimTest.expect(game.sky.kind ~= "rain" or step[2] == "jungle" or step[2] == "swamp" or step[2] == "sky", "weather suits the level")
     end
+end)
+
+SimTest.add("jungle: toucans drawn in code, every frame, beside the original sheet", function()
+    local game = setup()
+    local new, classic = ToucanArt.imagetable(), Assets.imagetable("images/map/toucan")
+    SimTest.expectEq(new:getLength(), 24, "the same 24 frames as the sheet")
+    local w, h = new:getImage(1):getSize()
+    SimTest.expect(w == 64 and h == 47, "the same size")
+    SimTest.expect(Settings.get("toucanLook") == "new", "new by default")
+    local found = false
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if s.tag == "toucan" then found = found or s:getImage() ~= nil end
+    end
+    SimTest.expect(found, "toucans in the jungle")
+    if SimTest.outDir and playdate.simulator then
+        local sheet = gfx.image.new(6 * 66, 8 * 49, gfx.kColorWhite)
+        gfx.pushContext(sheet)
+            for i = 1, 24 do
+                local col, row = (i - 1) % 6, (i - 1) // 6
+                new:getImage(i):draw(col * 66, row * 49)
+                classic:getImage(i):draw(col * 66, (row + 4) * 49)
+            end
+        gfx.popContext()
+        playdate.simulator.writeToFile(sheet:scaledImage(2), SimTest.outDir .. "/jungle_toucans.png")
+    end
+    H.pinHelicopter(game)
+    SimTest.waitFrames(20)
+    SimTest.screenshot("jungle_toucans_in_game")
 end)

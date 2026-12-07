@@ -75,6 +75,10 @@ Settings.DEFS = {
     {key = "harpoonLook", label = "Harpoon gun and rope", choices = {"new", "classic"}, default = "new"},
     {key = "harpoonAim", label = "Harpoon aimer", choices = {"lock-on", "dashes"}, default = "lock-on"},
 
+    {section = "MAPS (saved)"},
+    -- the jungle's toucans: drawn in code (map/toucanart), or the original sheet
+    {key = "toucanLook", label = "Toucans", choices = {"new", "classic"}, default = "new"},
+
     {section = "CREATURES' BAND (saved)"},
     -- each map's own band and cave (map/bands); off: the legends everywhere
     {key = "bandPerMap", label = "A band for each map", choices = {"on", "off"}, default = "on"},

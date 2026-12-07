@@ -44,6 +44,7 @@ import 'simtests/weaponlook_simtest'
 import 'simtests/rides_simtest'
 import 'simtests/embers_simtest'
 import 'simtests/swamp_simtest'
+import 'simtests/sky_simtest'
 
 playdate.display.setRefreshRate(30)
 math.randomseed(1234)   -- repeatable runs

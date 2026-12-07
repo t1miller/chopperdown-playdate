@@ -16,7 +16,7 @@ local PARALLAX <const> = 0.35  -- moves at about a third of the camera's speed
 -- The creatures' cave: where it sits in every background (x across the
 -- background image, on screen at all camera positions) and its floor.
 local CAVE_X <const> = 320
-local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150, embers = 150, swamp = 150}   -- (above most of the foreground)
+local CAVE_FLOOR <const> = {jungle = 150, snow = 150, reef = 150, embers = 150, swamp = 150, sky = 150}   -- (above most of the foreground)
 
 -- a seeded generator so a background looks the same every time
 -- (Rng: 32-bit safe, unlike a multiply-based one on the Playdate)
@@ -126,7 +126,7 @@ end
 local CAVE_OUTLINE <const> = {{-81, 0}, {-75, -30}, {-45, -60}, {-18, -88}, {6, -76}, {26, -84}, {55, -52},
     {85, -26}, {89, 0}}
 local CAVE_HOOKS <const> = {4, 6}   -- the peaks a rope is thrown over, coming from the left and from the right
-local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35, embers = 0.5, swamp = 0.4}
+local CAVE_SHADE <const> = {jungle = 0.3, snow = 0.18, reef = 0.35, embers = 0.5, swamp = 0.4, sky = 0.22}
 -- boulders on the reef's sea mount (x, y, r), where the others have crags
 local BOULDERS <const> = {{-44, -18, 16}, {-8, -30, 20}, {30, -22, 18}, {14, -58, 11}, {-30, -52, 12}, {58, -10, 14}}
 
@@ -607,7 +607,96 @@ local function swampImage()
     return img
 end
 
-local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage, embers = embersImage, swamp = swampImage}
+-- ---------------------------------------------------------------- sky
+
+-- a bank of cloud along y: puffs, white, outlined along their tops
+local function cloudBank(r, y, minR, maxR, shade)
+    local x = -20
+    while x < WIDTH + 20 do
+        local rad = r(minR, maxR)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillCircleAtPoint(x, y, rad)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.drawArc(x, y, rad, 290, 70)
+        x += r(rad, rad * 2)
+    end
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(0, y, WIDTH, DISPLAY_HEIGHT - y)
+    if shade > 0 then
+        gfx.setColor(gfx.kColorBlack)
+        ditherBlack(shade, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(0, y + 6, WIDTH, DISPLAY_HEIGHT - y - 6)
+    end
+end
+
+-- a little floating island far off, a waterfall pouring off it into nothing
+local function farIsle(x, y, w)
+    local p = playdate.geometry.polygon.new(x - w // 2, y, x + w // 2, y, x + w // 6, y + w // 2, x - w // 8, y + w * 2 // 3)
+    p:close()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillPolygon(p)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.3, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillPolygon(p)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawPolygon(p)
+    for tx = x - w // 2 + 3, x + w // 2 - 3, 5 do gfx.drawLine(tx, y, tx + 1, y - 3) end   -- grass
+    -- the waterfall, thinning to spray as it falls
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(x + w // 2 - 6, y, 3, 60)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawLine(x + w // 2 - 7, y, x + w // 2 - 7, y + 40)
+    gfx.drawLine(x + w // 2 - 3, y, x + w // 2 - 3, y + 30)
+end
+
+-- the sky whale, drifting by far off
+local function skyWhale(x, y)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillEllipseInRect(x, y, 60, 22)
+    gfx.setColor(gfx.kColorBlack)
+    ditherBlack(0.35, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillEllipseInRect(x, y, 60, 22)
+    gfx.fillTriangle(x + 2, y + 10, x - 14, y, x - 12, y + 20)   -- tail flukes
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawEllipseInRect(x, y, 60, 22)
+    gfx.drawLine(x + 30, y + 16, x + 38, y + 26)                -- fin
+    gfx.fillRect(x + 48, y + 8, 2, 2)                           -- eye
+    gfx.drawLine(x + 40, y + 15, x + 58, y + 13)                -- mouth
+end
+
+-- a kite on a long string, from somewhere below
+local function kite(x, y)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillPolygon(x, y - 8, x + 6, y, x, y + 10, x - 6, y)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawPolygon(x, y - 8, x + 6, y, x, y + 10, x - 6, y)
+    gfx.drawLine(x, y + 10, x - 4, y + 18)
+    gfx.drawLine(x - 4, y + 18, x + 1, y + 24)
+    gfx.drawLine(x, y + 10, x + 30, DISPLAY_HEIGHT)             -- the string
+end
+
+local function skyImage()
+    local img = gfx.image.new(WIDTH, DISPLAY_HEIGHT, gfx.kColorWhite)
+    local r = seeded(53)
+    gfx.pushContext(img)
+        farIsle(70, 70, 46)
+        farIsle(540, 96, 36)
+        skyWhale(420, 40)
+        kite(180, 60)
+        cloudBank(r, 186, 10, 18, 0.12)           -- far clouds, below everything
+        caveMountain("sky", CAVE_FLOOR.sky)
+        -- the floating mountain's underside, roots trailing into the clouds
+        gfx.setColor(gfx.kColorBlack)
+        for x = CAVE_X - 70, CAVE_X + 80, 12 do
+            gfx.drawLine(x, 160, x + r(-4, 4), 176 + r(0, 14))
+        end
+        cloudBank(r, 200, 12, 20, 0)              -- nearer clouds over its foot
+    gfx.popContext()
+    return img
+end
+
+local BUILDERS <const> = {jungle = jungleImage, snow = snowImage, reef = reefImage, embers = embersImage, swamp = swampImage,
+    sky = skyImage}
 local cache = {}
 
 -- How far the background has scrolled, and where the cave is: creatures

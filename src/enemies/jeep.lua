@@ -170,6 +170,14 @@ local MODELS <const> = {
         shouts = {"CHAAARGE!", "FULL THROTTLE!", "HA HA HA!", "NO MERCY!", "SEE YA, GATOR BAIT!", "FIRE IN THE HOLE!"},
         charge = "CHAAARGE!", seat = {x = 6, y = -14},
     },
+    gyro = {
+        w = GR.GY_W, h = GR.GY_H, bodyTop = 20,
+        images = {GR.gyro(1), GR.gyro(2)}, empty = {GR.gyro(1, true), GR.gyro(2, true)},
+        cigar = GR.GY_CIGAR, gunnerBack = 18, gunnerUp = 22,
+        speed = 3.0, chargeSpeed = 6.5, gravity = 0.3, weapon = "grenade",
+        shouts = {"CHAAARGE!", "UP, UP AND AWAY!", "HA HA HA!", "NO MERCY!", "BOMBS AWAY!", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = 6, y = -14},
+    },
     nr1 = {
         w = GR.SUB_W, h = GR.SUB_H, bodyTop = 21,
         images = {GR.nr1(1), GR.nr1(2)}, empty = {GR.nr1(1, true), GR.nr1(2, true)},

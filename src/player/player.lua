@@ -317,6 +317,11 @@ function Player:collisionResponse(other)
     if other.tag == "wall" then
         return gfx.sprite.kCollisionTypeSlide
     end
+    -- a cloud (Cloud Isles) holds you up coming down onto it from above,
+    -- and you jump up through it
+    if other.tag == "cloud" and self.vy >= 0 and self.y <= other.y + 2 then
+        return gfx.sprite.kCollisionTypeSlide
+    end
     return gfx.sprite.kCollisionTypeOverlap
 end
 
@@ -497,7 +502,10 @@ function Player:moveAndCollide()
     for i = 1, count do
         local c = collisions[i]
         local other = c.other
-        if other.tag == "wall" then
+        if other.tag == "cloud" and c.type == gfx.sprite.kCollisionTypeSlide and c.normal.y < 0 then
+            self.vy = 0                     -- landed on a cloud
+            self.onGround = true
+        elseif other.tag == "wall" then
             if c.normal.y < 0 then          -- feet hit the ground
                 self.vy = 0
                 self.onGround = true

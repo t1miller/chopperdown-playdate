@@ -8,7 +8,7 @@ Director.__index = Director
 Director.KILLS_PER_WAVE = 5
 Director.BOSS_EVERY = 5           -- waves
 Director.SKIES = {"clear", "rain", "night"}
-Director.LEVELS = {"jungle", "snow", "reef", "embers", "swamp"}   -- in rotation order (Levels.<name>)
+Director.LEVELS = {"jungle", "snow", "reef", "embers", "swamp", "sky"}   -- in rotation order (Levels.<name>)
 Director.WAVES_PER_LEVEL = 2
 
 -- attack patterns and the wave they first appear in

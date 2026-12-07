@@ -518,3 +518,61 @@ function GeneralRides.airboat(frame, empty)
     gfx.popContext()
     return edged(img, GeneralRides.AB_W, GeneralRides.AB_H)
 end
+
+-- ------------------------------------------------------------ gyrocopter
+
+GeneralRides.GY_W, GeneralRides.GY_H = 76, 40
+GeneralRides.GY_CIGAR = {x = 51, y = 17}
+
+-- an open-frame gyrocopter: the general in the seat, a big rotor on its
+-- mast overhead, a pusher propeller behind, three little wheels (frame
+-- turns the blades)
+function GeneralRides.gyro(frame, empty)
+    local img = gfx.image.new(GeneralRides.GY_W, GeneralRides.GY_H, gfx.kColorClear)
+    local black, white = gfx.kColorBlack, gfx.kColorWhite
+    gfx.pushContext(img)
+        -- the rotor: long blades, foreshortened as they turn
+        gfx.setColor(black)
+        gfx.fillRect(38, 2, 3, 3)
+        if frame == 1 then
+            gfx.fillRect(4, 2, 70, 2)
+        else
+            gfx.fillRect(20, 2, 38, 2)
+        end
+        gfx.drawLine(39, 4, 37, 18)                       -- the mast
+        -- the tail boom and fin
+        gfx.drawLine(8, 26, 32, 26)
+        gfx.fillPolygon(4, 16, 10, 16, 12, 27, 4, 27)
+        -- the pusher prop behind the seat
+        if frame == 1 then gfx.fillRect(26, 14, 2, 18) else gfx.fillRect(22, 22, 10, 2) end
+        gfx.fillCircleAtPoint(27, 23, 2)
+        -- the pod: a little open tub, nose pointed
+        if not empty then generalHead(44, 15) end
+        ditherBlack(0.45, gfx.image.kDitherTypeBayer4x4)
+        gfx.fillPolygon(32, 20, 58, 20, 68, 26, 60, 32, 34, 32)
+        gfx.setColor(black)
+        gfx.drawPolygon(32, 20, 58, 20, 68, 26, 60, 32, 34, 32)
+        gfx.setColor(white)
+        gfx.fillRect(48, 25, 5, 1)                       -- a white star
+        gfx.fillRect(49, 26, 3, 1)
+        gfx.drawPixel(50, 24)
+        -- the wheels
+        for _, wx in ipairs({36, 58}) do
+            gfx.setColor(black)
+            gfx.drawLine(wx, 32, wx, 35)
+            gfx.fillCircleAtPoint(wx, 36, 3)
+            gfx.setColor(white)
+            gfx.drawPixel(wx, 36)
+        end
+        gfx.setColor(black)
+        gfx.fillCircleAtPoint(10, 36, 2)                 -- tail wheel
+        gfx.drawLine(10, 27, 10, 34)
+        if empty then
+            ditherBlack(0.8)
+            gfx.fillRect(36, 26, 22, 4)
+            gfx.setColor(black)
+            gfx.drawLine(56, 2, 74, 8)                   -- a drooping blade
+        end
+    gfx.popContext()
+    return edged(img, GeneralRides.GY_W, GeneralRides.GY_H)
+end
