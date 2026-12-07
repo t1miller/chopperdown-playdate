@@ -74,6 +74,27 @@ class("Blast").extends(gfx.sprite)
 
 local SPARK_GRAVITY <const> = 0.35
 
+-- finished blasts' images, by size, for the next ones (a new image for
+-- every blast is memory the Playdate only gets back when it collects)
+local blastImages = {}
+local function blastImage(side)
+    local free = blastImages[side]
+    local img = free and table.remove(free)
+    if img then
+        img:clear(gfx.kColorClear)
+        return img
+    end
+    return gfx.image.new(side, side, gfx.kColorClear)
+end
+local function freeBlastImage(img, side)
+    local free = blastImages[side]
+    if not free then
+        free = {}
+        blastImages[side] = free
+    end
+    if #free < 4 then free[#free + 1] = img end
+end
+
 function Blast:init(x, y, size)
     Blast.super.init(self)
 
@@ -96,7 +117,7 @@ function Blast:init(x, y, size)
 
     -- drawn into its own image once a frame (the shake and the debris make
     -- the screen behind it redraw in pieces: each would draw it again)
-    self.image = gfx.image.new(self.half * 2, self.half * 2, gfx.kColorClear)
+    self.image = blastImage(self.half * 2)
     self:setImage(self.image)
     self:setZIndex(Z.EFFECT)
     self:moveTo(x, y)
@@ -139,6 +160,7 @@ function Blast:update()
     end
     if not alive then
         self:remove()
+        freeBlastImage(self.image, self.half * 2)
     elseif self.frame < 4 or self.frame % 2 == 0 then
         -- (after the first flash, redrawn every other frame: a whole blast
         -- each frame cost the Playdate 1-2 ms apiece)
@@ -251,6 +273,10 @@ local POPUP_GAP <const> = 3   -- between popups side by side
 -- it moves beside it (see Popup:findSpot).
 class("Popup").extends(gfx.sprite)
 
+-- the popups showing (kept here: looking through every sprite for them
+-- was 1.3 KB of garbage a popup)
+local livePopups = {}
+
 function Popup:init(x, y, lines)
     Popup.super.init(self)
     self.isPopup = true
@@ -268,13 +294,14 @@ function Popup:init(x, y, lines)
         gfx.fillRoundRect(0, 0, w + 6, #lines * self.lineH + 2, 3)
         gfx.setFont(POPUP_FONT)
         for i, line in ipairs(lines) do
-            gfx.drawTextAligned(line, (w + 6) / 2, 1 + (i - 1) * self.lineH, kTextAlignment.center)
+            drawTextAt(line, (w + 6) / 2, 1 + (i - 1) * self.lineH, kTextAlignment.center, POPUP_FONT)
         end
     gfx.popContext()
     self:setImage(img)
     self:setZIndex(Z.POPUP)
     self:moveTo(self:findSpot(x, y))
     self:add()
+    livePopups[#livePopups + 1] = self
 end
 
 -- the popup already showing that a box this size at (x, y) would cover
@@ -290,11 +317,10 @@ end
 -- them, or left if that runs off the screen. They all float up at the same
 -- speed, so once apart they stay apart. Failing both, it goes above them.
 function Popup:findSpot(x, y)
-    local others = {}
-    for _, sprite in ipairs(gfx.sprite.getAllSprites()) do
-        local s = sprite --[[@as any]]
-        if s.isPopup and s ~= self then others[#others + 1] = s end
+    for i = #livePopups, 1, -1 do
+        if livePopups[i].frame > POPUP_FRAMES then table.remove(livePopups, i) end
     end
+    local others = livePopups
     local w, h = self.width, self.height
     if not popupAt(x, y, w, h, others) then return x, y end
     local left = -gfx.getDrawOffset()
@@ -339,11 +365,11 @@ local function outlinedText(text, x, y, font)
     gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
     for dx = -2, 2 do
         for dy = -2, 2 do
-            if dx ~= 0 or dy ~= 0 then gfx.drawTextAligned(text, x + dx, y + dy, kTextAlignment.center) end
+            if dx ~= 0 or dy ~= 0 then drawTextAt(text, x + dx, y + dy, kTextAlignment.center, font) end
         end
     end
     gfx.setImageDrawMode(gfx.kDrawModeFillBlack)
-    gfx.drawTextAligned(text, x, y, kTextAlignment.center)
+    drawTextAt(text, x, y, kTextAlignment.center, font)
     gfx.setImageDrawMode(gfx.kDrawModeCopy)
 end
 
@@ -573,6 +599,7 @@ end
 -- every sprite's gone at once (a new game): no bubbles left to count
 function Effects.resetBubbles()
     bubbles = 0
+    for i = #livePopups, 1, -1 do livePopups[i] = nil end   -- (removeAll took them)
 end
 
 -- ----------------------------------------------------------------- meter

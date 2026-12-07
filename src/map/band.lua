@@ -416,39 +416,79 @@ function BandRope:show(pts, grapple, hands, knot)
     Perf.since("BandRope.show", t)
 end
 
-function BandRope:place(pts, grapple, hands, knot)
-    local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
-    for i = 1, #pts, 2 do
-        left, right = math.min(left, pts[i]), math.max(right, pts[i])
-        top, bottom = math.min(top, pts[i + 1]), math.max(bottom, pts[i + 1])
+-- copies list shifted by (-left, -top) into dst (reused, so no garbage);
+-- returns dst (nil for no list) and whether anything differs from before
+local function shiftInto(dst, list, left, top)
+    if not list then
+        local had = #dst > 0
+        for i = #dst, 1, -1 do dst[i] = nil end
+        return nil, had
     end
-    for _, extra in ipairs({hands or {}, knot or {}}) do
-        for i = 1, #extra, 2 do
-            left, right = math.min(left, extra[i]), math.max(right, extra[i])
-            top, bottom = math.min(top, extra[i + 1]), math.max(bottom, extra[i + 1])
+    local changed = #dst ~= #list
+    for i = 1, #list, 2 do
+        local x, y = list[i] - left, list[i + 1] - top
+        if dst[i] ~= x or dst[i + 1] ~= y then
+            changed = true
+            dst[i], dst[i + 1] = x, y
         end
     end
+    for i = #dst, #list + 1, -1 do dst[i] = nil end
+    return dst, changed
+end
+
+local function grow(left, top, right, bottom, list)
+    if not list then return left, top, right, bottom end
+    for i = 1, #list, 2 do
+        local x, y = list[i], list[i + 1]
+        if x < left then left = x end
+        if x > right then right = x end
+        if y < top then top = y end
+        if y > bottom then bottom = y end
+    end
+    return left, top, right, bottom
+end
+
+function BandRope:place(pts, grapple, hands, knot)
+    local left, top, right, bottom = grow(math.huge, math.huge, -math.huge, -math.huge, pts)
+    left, top, right, bottom = grow(left, top, right, bottom, hands)
+    left, top, right, bottom = grow(left, top, right, bottom, knot)
     local pad = grapple and GRAPPLE_LENGTH + 6 or 4
     left, top, right, bottom = floor(left) - pad, floor(top) - pad, right + pad - 4, bottom + pad - 4
-    local function shift(list)
-        if not list then return nil end
-        local out = {}
-        for i = 1, #list, 2 do out[i], out[i + 1] = list[i] - left, list[i + 1] - top end
-        return out
+    -- shifted copies in tables of its own, refilled each time
+    self.pointsBuf = self.pointsBuf or {}
+    self.handsBuf = self.handsBuf or {}
+    self.knotBuf = self.knotBuf or {}
+    local c1, c2, c3
+    self.points, c1 = shiftInto(self.pointsBuf, pts, left, top)
+    self.hands, c2 = shiftInto(self.handsBuf, hands, left, top)
+    self.knot, c3 = shiftInto(self.knotBuf, knot, left, top)
+    local gx, gy = grapple and grapple[1], grapple and grapple[2]
+    local changed = c1 or c2 or c3 or gx ~= self.gx or gy ~= self.gy or not self.image
+    self.gx, self.gy = gx, gy
+    self.grapple = grapple and self.grappleBuf or nil
+    if grapple then
+        self.grappleBuf = self.grappleBuf or {}
+        self.grappleBuf[1], self.grappleBuf[2] = gx, gy
+        self.grapple = self.grappleBuf
     end
-    self.points, self.grapple, self.hands, self.knot = shift(pts), grapple, shift(hands), shift(knot)
-    -- drawn into an image only when its shape changes (it's redrawn each
-    -- time anything moves behind it otherwise)
-    local w, h = math.ceil(right) - left + 5, math.ceil(bottom) - top + 5
-    local key = table.concat(self.points, ",") .. "|" .. (grapple and (grapple[1] .. "," .. grapple[2]) or "")
-        .. "|" .. (self.hands and table.concat(self.hands, ",") or "") .. "|" .. (self.knot and table.concat(self.knot, ",") or "")
-    if key ~= self.shownKey then
-        self.shownKey = key
-        local img = gfx.image.new(w, h, gfx.kColorClear)
+    -- drawn into an image only when its shape changes, and into the same
+    -- image while it's big enough (a new image every frame climbing was
+    -- garbage the Playdate is slow to free)
+    if changed then
+        local w, h = math.ceil(right) - left + 5, math.ceil(bottom) - top + 5
+        local img = self.image
+        if not img or self.imageW < w or self.imageH < h then
+            self.imageW, self.imageH = math.max(w, self.imageW or 0), math.max(h, self.imageH or 0)
+            img = gfx.image.new(self.imageW, self.imageH, gfx.kColorClear)
+            self.image = img
+        else
+            img:clear(gfx.kColorClear)
+        end
         gfx.pushContext(img)
             self:render()
         gfx.popContext()
         self:setImage(img)
+        self:markDirty()
     end
     self:setCenter(0, 0)
     self:moveTo(left, top)

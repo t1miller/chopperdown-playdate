@@ -105,6 +105,11 @@ Settings.DEFS = {
     -- stopping the game for a full collection (seconds, on the device)
     {key = "gcScaling", label = "  use spare time above", choices = {0.1, 0.2, 0.3, 0.5}, default = 0.2,
         percent = true},
+    -- how Lua collects: in sweeps over everything, or generational (most
+    -- garbage dies young, and young collections are quick)
+    {key = "gcMode", label = "Collector", choices = {"incremental", "generational"}, default = "incremental"},
+    -- above this many MB in use, collect harder every frame (gc.lua)
+    {key = "gcCap", label = "Memory cap", choices = {"off", 3, 4, 6}, default = 4, unit = " MB"},
 
     {section = "MAPS (saved)"},
     -- the jungle's toucans: drawn in code (map/toucanart), or the original sheet
@@ -158,8 +163,7 @@ function Settings.set(key, value)
     assert(byKey[key], "unknown setting " .. tostring(key))
     values[key] = value
     Save.set("settings", table.shallowcopy(values))
-    if key == "gcTime" and playdate.setMinimumGCTime then playdate.setMinimumGCTime(value) end
-    if key == "gcScaling" and playdate.setGCScaling then playdate.setGCScaling(value, value + 0.25) end
+    if (key == "gcTime" or key == "gcScaling" or key == "gcMode") and GC then GC.apply() end
 end
 
 -- back to the defaults (tests; "Reset save data" clears them too)

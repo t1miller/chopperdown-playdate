@@ -17,8 +17,7 @@ math.randomseed(playdate.getSecondsSinceEpoch())
 
 local game = Game()
 -- the garbage collector works a little every frame (Settings "gcTime")
-playdate.setMinimumGCTime(Settings.get("gcTime"))
-playdate.setGCScaling(Settings.get("gcScaling"), Settings.get("gcScaling") + 0.25)
+GC.apply()
 
 -- drawn now, at start-up, not the moment you first hotwire a wreck (a
 -- 100 ms stall mid-game on the Playdate)

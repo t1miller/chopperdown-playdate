@@ -369,14 +369,15 @@ function AnimatedSprite:printAllStates()
 end
 
 ---Function that will procees the animation to the next step without redrawing sprite
+-- (was a closure made on every tick: garbage)
+local function changeFrameOf(self, state, value)
+	value += state.firstFrameIndex
+	self._currentFrame = value
+	state.onFrameChangedEvent(self)
+end
+
 local function processAnimation(self)
 	local state = self.states[self.currentState]
-
-	local function changeFrame(value)
-		value += state.firstFrameIndex
-		self._currentFrame = value
-		state.onFrameChangedEvent(self)
-	end
 
 	local reverse = state.reverse
 	local frame = self._currentFrame - state.firstFrameIndex
@@ -407,27 +408,27 @@ local function processAnimation(self)
 	if (state.yoyo) then
 		if (reverse ~= self._currentYoyoDirection) then
 			if (frame + frameStep + 1 < framesCount) then
-				changeFrame(frame + frameStep)
+				changeFrameOf(self, state, frame + frameStep)
 			else
 				if (frame ~= framesCount - 1) then
 					self._loopsFinished += 1
-					changeFrame(2 * framesCount - frame - frameStep - 2)
+					changeFrameOf(self, state, 2 * framesCount - frame - frameStep - 2)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame(2 * framesCount - frame - frameStep - 2)
+					changeFrameOf(self, state, 2 * framesCount - frame - frameStep - 2)
 				end
 				self._currentYoyoDirection = not self._currentYoyoDirection
 			end
 		else
 			if (frame - frameStep > 0) then
-				changeFrame(frame - frameStep)
+				changeFrameOf(self, state, frame - frameStep)
 			else
 				if (frame ~= 0) then
 					self._loopsFinished += 1
-					changeFrame(frameStep - frame)
+					changeFrameOf(self, state, frameStep - frame)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame(frameStep - frame)
+					changeFrameOf(self, state, frameStep - frame)
 				end
 				self._currentYoyoDirection = not self._currentYoyoDirection
 			end
@@ -435,26 +436,26 @@ local function processAnimation(self)
 	else
 		if (reverse) then
 			if (frame - frameStep > 0) then
-				changeFrame(frame - frameStep)
+				changeFrameOf(self, state, frame - frameStep)
 			else
 				if (frame ~= 0) then
 					self._loopsFinished += 1
-					changeFrame((frame - frameStep) % framesCount)
+					changeFrameOf(self, state, (frame - frameStep) % framesCount)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame((frame - frameStep) % framesCount)
+					changeFrameOf(self, state, (frame - frameStep) % framesCount)
 				end
 			end
 		else
 			if (frame + frameStep + 1 < framesCount) then
-				changeFrame(frame + frameStep)
+				changeFrameOf(self, state, frame + frameStep)
 			else
 				if (frame ~= framesCount - 1) then
 					self._loopsFinished += 1
-					changeFrame((frame + frameStep) % framesCount)
+					changeFrameOf(self, state, (frame + frameStep) % framesCount)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame((frame + frameStep) % framesCount)
+					changeFrameOf(self, state, (frame + frameStep) % framesCount)
 				end
 			end
 		end

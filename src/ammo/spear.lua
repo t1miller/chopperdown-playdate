@@ -42,14 +42,16 @@ function SpearRope:connect(x1, y1, x2, y2, sag, shake)
     local cx = (x1 + x2) / 2 + nx * (shake or 0) * 2
     local cy = (y1 + y2) / 2 + 2 * (sag or 0) + ny * (shake or 0) * 2
     local n = math.max(3, math.min(40, math.floor(len / 5)))
-    local pts = {}
+    -- (the same table refilled every frame: a new one was garbage)
+    local pts = self.points or {}
+    for i = #pts, (n + 1) * 2 + 1, -1 do pts[i] = nil end
     local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
     for i = 0, n do
         local t = i / n
         local u = 1 - t
         local px = u * u * x1 + 2 * u * t * cx + t * t * x2
         local py = u * u * y1 + 2 * u * t * cy + t * t * y2
-        pts[#pts + 1], pts[#pts + 2] = px, py
+        pts[i * 2 + 1], pts[i * 2 + 2] = px, py
         left, top = min(left, px), min(top, py)
         right, bottom = max(right, px), max(bottom, py)
     end

@@ -78,7 +78,7 @@ function DebugOverlay:draw()
         local soldiers = g and #g.soldiers or 0
         local helis = g and #g.helicopters or 0
         local text = ("fps %d  spr %d  mem %dK  w%d  heli %d  troop %d"):format(
-            playdate.getFPS(), #gfx.sprite.getAllSprites(), math.floor(collectgarbage("count")),
+            playdate.getFPS(), gfx.sprite.spriteCount(), math.floor(collectgarbage("count")),
             g and g.director.wave or 0, helis, soldiers)
         gfx.setFont(SMALL_FONT)
         local w = SMALL_FONT:getTextWidth(text) + 6   -- keep the line under ~48 chars to fit

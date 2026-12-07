@@ -96,3 +96,16 @@ end
 function ditherBlack(coverage, ditherType)
     playdate.graphics.setDitherPattern(1 - coverage, ditherType or playdate.graphics.image.kDitherTypeBayer4x4)
 end
+
+-- gfx.drawTextAligned without its garbage (it allocates about 700 bytes a
+-- call): one line of text in `font` (the font being drawn with), right- or
+-- centre-aligned on x
+function drawTextAt(text, x, y, align, font)
+    local w = font:getTextWidth(text)
+    if align == kTextAlignment.right then
+        x -= w
+    elseif align == kTextAlignment.center then
+        x -= w // 2
+    end
+    playdate.graphics.drawText(text, x, y)
+end

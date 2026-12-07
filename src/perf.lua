@@ -41,7 +41,10 @@ local win = {frames = 0, slow = 0, freezes = 0, worst = 0, sections = {}, classe
 ---@type table
 local log = {}                      -- (filled in by Perf.reset)
 
+local lastEntryFrame = -math.huge   -- (Perf.endFrame)
+
 function Perf.reset()
+    lastEntryFrame = -math.huge
     log = {
         started = playdate.getSecondsSinceEpoch(),
         frames = 0,                 -- frames timed
@@ -154,7 +157,12 @@ local function topKinds()
 end
 
 -- the frame is done (Game.frame). where: what's going on (level, wave)
-function Perf.endFrame(where)
+-- (an entry for a slow frame at most this often, unless it froze or the
+-- per-kind timing is on: each is a few tables of garbage, and on the device
+-- most frames can be slow)
+local ENTRY_EVERY <const> = 30
+
+function Perf.endFrame(level, wave)
     if not frame then return end
     local t = elapsed()
     local workMS = (t - frame.start) * 1000
@@ -186,6 +194,10 @@ function Perf.endFrame(where)
     if over or (gapMS > SLOW_GAP_MS and gapMS < 1000) then
         log.slowFrames += 1
         win.slow += 1
+    end
+    if (over or (gapMS > SLOW_GAP_MS and gapMS < 1000))
+        and (log.frames - lastEntryFrame >= ENTRY_EVERY or gapMS > 60 or instrumented) then
+        lastEntryFrame = log.frames
         local sections = {}
         for name, ms in pairs(frame.sections) do sections[name] = math.floor(ms * 10 + 0.5) / 10 end
         local entry = {
@@ -194,13 +206,13 @@ function Perf.endFrame(where)
             workMS = math.floor(workMS * 10 + 0.5) / 10,
             gapMS = gapMS,
             sections = sections,
-            sprites = #gfx.sprite.getAllSprites(),
+            sprites = gfx.sprite.spriteCount(),
             kinds = Debug and (Debug.perfDeep or Debug.perfPrint) and topKinds() or "",   -- (a scan of every sprite: not in normal play)
             classes = instrumented and topClasses() or nil,
             memKB = math.floor(collectgarbage("count")),
             allocKB = math.floor(collectgarbage("count") - frame.memBefore),
         }
-        if where then for k, v in pairs(where) do entry[k] = v end end
+        entry.level, entry.wave = level, wave
         log.slow[#log.slow + 1] = entry
         if #log.slow > MAX_SLOW then table.remove(log.slow, 1) end
         if Debug and Debug.perfPrint then Perf.printSlow(entry) end

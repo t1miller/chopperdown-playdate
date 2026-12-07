@@ -31,8 +31,9 @@ local KINDS <const> = {
     -- keeps its distance and fires salvos of rockets (Patterns.rockets)
     hind = {scale = 1, health = 1.6, speed = 0.8, pilot = false, art = "hind"},
     -- a small quadcopter, one of a swarm of three (Patterns.swarm): goes
-    -- down in a hit or two, flies over water and the moon all the same
-    drone = {scale = 0.45, health = 0.15, speed = 1.6, pilot = false, art = "drone", alwaysAir = true},
+    -- down in a few machine-gun hits at any level (hp: fixed hit points),
+    -- flies over water and the moon all the same
+    drone = {scale = 0.45, hp = 6, speed = 1.6, pilot = false, art = "drone", alwaysAir = true},
 }
 
 -- the new looks (Settings "heliLook"): by kind, then by attack pattern
@@ -85,7 +86,7 @@ function Helicopter:init(opts)
 
     local difficulty = Difficulty.forLevel(opts.level or 0)
     self.tag = "helicopter"
-    self.health = difficulty.health * kind.health
+    self.health = kind.hp or difficulty.health * kind.health
     self.speed = kind.speed
     self.hoverFrames = difficulty.hoverMS / FRAME_MS
     self.exploded = false

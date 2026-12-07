@@ -245,10 +245,9 @@ SimTest.add("drones: a swarm of three circles over you and they take turns divin
         SimTest.expect(diving <= 1, "one at a time")
         return seen[1] and seen[2] and seen[3]
     end, 260, "each takes a turn")
-    -- one or two hits brings one down
+    -- three machine-gun hits bring one down
     local d = game.helicopters[1]
-    d:hit({ammo = AMMO_TYPE.MACHINEGUN_BULLET})
-    if d.phase ~= "crash" then d:hit({ammo = AMMO_TYPE.MACHINEGUN_BULLET}) end
+    for _ = 1, 3 do d:hit({ammo = AMMO_TYPE.MACHINEGUN_BULLET}) end
     SimTest.expect(d.phase == "crash" or d.exploded, "a drone is fragile")
 end)
 

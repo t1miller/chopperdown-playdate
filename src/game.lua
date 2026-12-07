@@ -1,3 +1,4 @@
+import 'gc'
 import 'perf'
 import 'player/player'
 import 'map/map'
@@ -322,9 +323,12 @@ local AIM_OFFSCREEN <const> = 4     -- off-screen targets count as this much far
 local AIM_BEHIND <const> = 1.6      -- ...and ones behind you this much
 local AIM_LEAD_MAX <const> = 40     -- frames of lead at most
 
--- every enemy that can still be hurt, with its aim point
+-- every enemy that can still be hurt, with its aim point (one list,
+-- refilled each frame: a new table every frame is garbage)
+local candidates = {}
 function Game:aimCandidates()
-    local list = {}
+    local list = candidates
+    for i = #list, 1, -1 do list[i] = nil end
     for _, heli in ipairs(self.helicopters) do
         if heli.phase ~= "crash" and not heli.exploded then list[#list + 1] = heli end
     end
@@ -368,10 +372,9 @@ function Game:updateAim(px, py)
 
     -- lead it: where it'll be when the shot arrives
     local tx, ty = best:aimPoint()
-    local last = self.aimLast
     local vx, vy = 0, 0
-    if last and last.target == best then vx, vy = tx - last.x, ty - last.y end
-    self.aimLast = {target = best, x = tx, y = ty}
+    if self.aimLastTarget == best then vx, vy = tx - self.aimLastX, ty - self.aimLastY end
+    self.aimLastTarget, self.aimLastX, self.aimLastY = best, tx, ty
     local ammo = AMMO_TYPE[self.gun.gun.ammoType]
     local speed = ammo and (ammo.maxSpeed or ammo.speed) or 0
     if speed > 0 and (vx ~= 0 or vy ~= 0) then
@@ -579,11 +582,13 @@ function Game:update()
     Perf.lap("camera")
     self.band:update(self.director.wave)
     Perf.lap("band")
-    self.hud:show{
-        health = player:getHealth(), maxHealth = player.maxHealth,
-        gun = self.gun.gun, reload = self.gun:getReloadProgress(),
-        wave = self.director.wave, score = self.score.total, combo = self.score.combo,
-    }
+    -- (one table, refilled each frame)
+    local h = self.hudArgs or {}
+    self.hudArgs = h
+    h.health, h.maxHealth = player:getHealth(), player.maxHealth
+    h.gun, h.reload = self.gun.gun, self.gun:getReloadProgress()
+    h.wave, h.score, h.combo = self.director.wave, self.score.total, self.score.combo
+    self.hud:show(h)
     Perf.lap("hud")
 
     if player:isDead() then
@@ -718,7 +723,9 @@ function Game.frame(game)
     frameTimerUpdate()
     timerUpdate()
     Perf.lap("timers")
-    Perf.endFrame({level = game.levelName, wave = game.director and game.director.wave})
+    GC.guard()
+    Perf.lap("gc guard")
+    Perf.endFrame(game.levelName, game.director and game.director.wave)
     if DEBUG or Debug.showFPS then
         -- below the stats line when that's showing too
         playdate.drawFPS(DISPLAY_WIDTH - 18, Debug.showStats and 16 or 0)

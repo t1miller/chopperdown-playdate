@@ -188,8 +188,9 @@ end
 playdate.display.setRefreshRate(30)
 playdate.setAutoLockDisabled(true)   -- (nobody presses a button: it'd lock and pause)
 -- the same garbage collection as the game (src/main.lua)
-playdate.setMinimumGCTime(Settings.get("gcTime"))
-playdate.setGCScaling(Settings.get("gcScaling"), Settings.get("gcScaling") + 0.25)
+if OPTIONS.gen then Settings.set("gcMode", "generational") else Settings.set("gcMode", "incremental") end
+if OPTIONS.nocap then Settings.set("gcCap", "off") elseif not OPTIONS.alloc then Settings.set("gcCap", 4) end
+GC.apply()
 math.randomseed(playdate.getSecondsSinceEpoch())
 
 local game = Game()
@@ -208,6 +209,143 @@ local function giveAllGuns()
         local _, entry = game.inventory:findGun(name)
         if not entry then game.inventory:addGun(name) end
     end
+end
+
+-- ---------------------------------------------------------- alloc profile
+-- (option "alloc", in the Simulator) Wraps every function of every class
+-- and module and counts the memory each allocates itself (not counting
+-- what the functions it calls allocate), so the report says where the
+-- garbage comes from: "AL 10s 1840 KB | Bullet:update 420, ...".
+local Alloc = {kb = {}, calls = {}}
+local gcount = collectgarbage
+local allocDepth, allocChild = 0, {}
+local SKIP_GLOBALS = {_G = true, package = true, string = true, table = true, math = true, playdate = true,
+    coroutine = true, utf8 = true, os = true, io = true, debug = true, json = true, Object = true, Perf = true}
+
+local function wrapAlloc(tbl, key, label)
+    local original = rawget(tbl, key)
+    if type(original) ~= "function" then return end
+    tbl[key] = function(...)
+        allocDepth += 1
+        local depth = allocDepth
+        allocChild[depth] = 0
+        local before = gcount("count")
+        local r1, r2, r3, r4, r5 = original(...)
+        local total = gcount("count") - before
+        allocDepth = depth - 1
+        if total > 0 then
+            local own = total - allocChild[depth]
+            if depth > 1 then allocChild[depth - 1] += total end
+            if own > 0 then Alloc.kb[label] = (Alloc.kb[label] or 0) + own end
+        end
+        Alloc.calls[label] = (Alloc.calls[label] or 0) + 1
+        return r1, r2, r3, r4, r5
+    end
+end
+
+function Alloc.instrument()
+    local names = {}
+    for name, value in pairs(_G) do
+        if type(value) == "table" and type(name) == "string" and name:match("^[A-Z]") and not SKIP_GLOBALS[name] then
+            names[#names + 1] = name
+        end
+    end
+    for _, name in ipairs(names) do
+        local tbl = _G[name]
+        local isClass = rawget(tbl, "className") == name
+        local keys = {}
+        for k in pairs(tbl) do keys[#keys + 1] = k end
+        for _, k in ipairs(keys) do
+            local v = rawget(tbl, k)
+            if type(k) == "string" and not k:match("^__") then
+                if type(v) == "function" then
+                    wrapAlloc(tbl, k, name .. (isClass and ":" or ".") .. k)
+                elseif type(v) == "table" and not isClass and rawget(v, "className") == nil then
+                    for k2, v2 in pairs(v) do
+                        if type(k2) == "string" and type(v2) == "function" then
+                            wrapAlloc(v, k2, name .. "." .. k .. "." .. k2)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- (running totals, never reset: a table growing while measured would be
+-- counted against whichever function was running)
+Alloc.lastKB, Alloc.lastCalls = {}, {}
+function Alloc.report(seconds)
+    local list = {}
+    local sum = 0
+    for label, total in pairs(Alloc.kb) do
+        local kb = total - (Alloc.lastKB[label] or 0)
+        Alloc.lastKB[label] = total
+        sum += kb
+        if kb >= 5 then list[#list + 1] = {label, kb} end
+    end
+    local calls = {}
+    for label, n in pairs(Alloc.calls) do
+        calls[label] = n - (Alloc.lastCalls[label] or 0)
+        Alloc.lastCalls[label] = n
+    end
+    table.sort(list, function(x, y) return x[2] > y[2] end)
+    local parts = {}
+    for i = 1, math.min(25, #list) do
+        parts[i] = ("%s %.0f (%d)"):format(list[i][1], list[i][2], calls[list[i][1]] or 0)
+    end
+    return ("%.0f KB/s attributed | %s"):format(sum / seconds, table.concat(parts, ", "))
+end
+
+if OPTIONS.alloc then
+    Alloc.instrument()
+    -- no collecting while measuring (its freeing would hide allocations);
+    -- a full collect at each report instead
+    playdate.setMinimumGCTime(0)
+    playdate.setGCScaling(1, 1)
+    Settings.set("gcCap", "off")   -- (the guard would collect while measuring)
+    collectgarbage("stop")
+    -- (a check of the measuring itself: these allocate nothing)
+    local function per(label, f)
+        local before = collectgarbage("count")
+        for _ = 1, 1000 do f() end
+        report("AL check %s: %.0f bytes a call", label, (collectgarbage("count") - before))
+    end
+    per("isOpen", function() return game.debugPanel:isOpen() end)
+    per("Settings.get", function() return Settings.get("heliHover") end)
+    per("nothing", function() end)
+    per("isOpen again", function() return game.debugPanel:isOpen() end)
+    local gfx = playdate.graphics
+    local tbl = HeliArt.imagetable(1)
+    per("imagetable[n]", function() return tbl[3] end)
+    per("getImage(n)", function() return tbl:getImage(3) end)
+    local probe = gfx.sprite.new()
+    probe:setSize(4, 4)
+    probe:setCollideRect(0, 0, 4, 4)
+    probe:moveTo(-500, -500)
+    probe:add()
+    per("moveWithCollisions, nothing hit", function() probe:moveWithCollisions(-500, -500) end)
+    per("moveTo", function() probe:moveTo(-500, -500) end)
+    per("querySpritesInRect, empty", function() return gfx.sprite.querySpritesInRect(-600, -600, 4, 4) end)
+    per("overlappingSprites, none", function() return probe:overlappingSprites() end)
+    probe:remove()
+    per("getAllSprites", function() return gfx.sprite.getAllSprites() end)
+    local img = gfx.image.new(100, 20)
+    gfx.pushContext(img)
+    per("drawText", function() gfx.drawText("12345", 0, 0) end)
+    per("drawTextAligned", function() gfx.drawTextAligned("12345", 90, 0, kTextAlignment.right) end)
+    per("getTextWidth", function() return gfx.getSystemFont():getTextWidth("12345") end)
+    gfx.popContext()
+    per("Score.format", function() return Score.format(123456) end)
+    per("tostring(n)", function() return tostring(1234) end)
+    per("getElapsedTime", function() return playdate.getElapsedTime() end)
+    per("getButtonState", function() return playdate.getButtonState() end)
+    per("buttonIsPressed", function() return playdate.buttonIsPressed(playdate.kButtonA) end)
+    per("getCrankPosition", function() return playdate.getCrankPosition() end)
+    per("closure", function() local f = function() end return f end)
+    per("sprite:getPosition", function() return game.player:getPosition() end)
+    per("sprite.x", function() return game.player.x end)
+    per("setImage same", function() game.player:setImage(game.player:getImage()) end)
 end
 
 function playdate.update()
@@ -254,7 +392,12 @@ function playdate.update()
     Debug.showFPS = true
     Game.frame(game)
 
-    local sprites = #playdate.graphics.sprite.getAllSprites()
+    -- (counted twice a second: getAllSprites is 1.3 KB of garbage a call)
+    local sprites = Bot.sprites or 0
+    if frame % 15 == 0 then
+        sprites = #playdate.graphics.sprite.getAllSprites()
+        Bot.sprites = sprites
+    end
     if sprites > maxSprites then maxSprites = sprites end
     if frame % 300 == 0 then
         -- the last 10 s: real frames a second, slow frames, freezes, what costs
@@ -262,9 +405,17 @@ function playdate.update()
         local fps = Bot.lastReportMS and 300 * 1000 / (t - Bot.lastReportMS) or 30
         Bot.lastReportMS = t
         -- (into autoplay.log on the device as well: the USB link drops lines)
+        if OPTIONS.alloc then
+            local grown = collectgarbage("count") - (Alloc.memAfter or 0)
+            report("AL %ds %s garbage %.0f KB/s | %s", frame // 30, game.levelName, grown / 10, Alloc.report(10))
+            collectgarbage("collect")
+            collectgarbage("stop")
+            Alloc.memAfter = collectgarbage("count")
+        end
         report("AP %ds %s [%s] fps %.1f | %s%s", frame // 30, game.levelName, OPTIONS.layers and LAYERS[Bot.layer] or "-",
             fps, Perf.takeWindow(), Perf.deviceStats())
         local gun = game.gun and game.gun.gun
+        report("GC %ds mem %.0f KB guard %d", frame // 30, collectgarbage("count"), GC.guardSteps)
         report("%3ds  game %d  helis %d  hp %d  gun %s  sprites %d (max %d)  mem %.0f KB  fps %d%s",
             frame // 30, games, game.helisDestroyed, game.player:getHealth(),
             gun and gun.name or "-", sprites, maxSprites, collectgarbage("count"),

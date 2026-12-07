@@ -72,13 +72,11 @@ function Hud:show(s)
         if v[k] ~= new[k] then changed = true break end
     end
     if not changed then return end
-    new = {}
-    for _, k in ipairs(KEYS) do new[k] = scratch[k] end
-
     if v.gunImage ~= new.gunImage then
         self.gunImage = Assets.image(new.gunImage)
     end
-    self.values = new
+    -- (copied into the shown values' own table: no new one each change)
+    for _, k in ipairs(KEYS) do v[k] = scratch[k] end
     self.image:clear(gfx.kColorClear)
     gfx.pushContext(self.image)
         self:render()
@@ -129,9 +127,9 @@ function Hud:render()
 
     -- combo and score
     if v.combo > 1 then
-        gfx.drawTextAligned("x" .. v.combo, COMBO_RIGHT, TEXT_Y, kTextAlignment.right)
+        drawTextAt("x" .. v.combo, COMBO_RIGHT, TEXT_Y, kTextAlignment.right, FONT)
     end
-    gfx.drawTextAligned(Score.format(v.score), SCORE_RIGHT, TEXT_Y, kTextAlignment.right)
+    drawTextAt(Score.format(v.score), SCORE_RIGHT, TEXT_Y, kTextAlignment.right, FONT)
 
     gfx.popContext()
 end
