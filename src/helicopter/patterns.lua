@@ -153,6 +153,7 @@ local function bomberPass(heli, fromRight)
     heli.phase = "bomb"
     heli.facingLeft = fromRight
     heli.bombLeft = 0
+    heli.troopsLeft = rand() < 0.4 and 2 or 0
     heli.gun:stopShooting()
     heli:showPose("fly")
     local reach = 420
@@ -180,6 +181,13 @@ Patterns.bomber = {
             if heli.bombLeft <= 0 and abs(landX - heli.playerX) < BOMB_RANGE_X then
                 Bomb(heli:centerX(), dropY, vx * enemyTimeScale())
                 heli.bombLeft = BOMB_EVERY
+            end
+            -- the twin-rotor lifter unloads two paratroopers off its ramp
+            -- as it passes over you (now and then)
+            if heli.design == "lifter" and heli.onDropTrooper and heli.troopsLeft > 0
+                and abs(heli:centerX() - heli.playerX) < 30 + (2 - heli.troopsLeft) * 40 then
+                heli.troopsLeft -= 1
+                heli.onDropTrooper(heli)
             end
         elseif heli.phase == "regroup" and not heli:isFlying() then
             heli.waitLeft -= enemyTimeScale()
@@ -212,6 +220,35 @@ local function vantageX(heli)
     return options[rand(#options)]
 end
 
+-- the recon's scope glinting: a little white star on its nose that
+-- flashes while it lines up a shot
+local function glintImage()
+    local img = gfx.image.new(11, 11, gfx.kColorClear)
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.fillCircleAtPoint(5, 5, 4)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.drawLine(5, 0, 5, 10)
+        gfx.drawLine(0, 5, 10, 5)
+        gfx.fillCircleAtPoint(5, 5, 2)
+    gfx.popContext()
+    return img
+end
+local GLINT_IMAGE <const> = glintImage()
+
+local function showGlint(heli, on)
+    if heli.design ~= "recon" then return end
+    if not heli.glint then
+        heli.glint = gfx.sprite.new(GLINT_IMAGE)
+        heli.glint:setZIndex(Z.HELICOPTER + 3)
+        heli.glint:add()
+    end
+    local s = heli.scale
+    local x = heli.facingLeft and heli.x + HeliArts.SCOPE.x * s or heli.x + heli.width - HeliArts.SCOPE.x * s
+    heli.glint:moveTo(x, heli.y + HeliArts.SCOPE.y * s)
+    heli.glint:setVisible(on)
+end
+
 local function startAiming(heli)
     heli.phase = "aim"
     heli.aimLeft = AIM_FRAMES
@@ -242,9 +279,11 @@ Patterns.sniper = {
             heli.aimLeft -= enemyTimeScale()
             local mx, my = heli.gun:muzzle()
             heli.aimLine:aim(mx, my, heli.playerX, heli.playerY - 15, heli.aimLeft < AIM_BLINK_FRAMES)
+            showGlint(heli, (heli.aimLeft // 4) % 2 == 0 or heli.aimLeft < AIM_BLINK_FRAMES)
             if heli.aimLeft <= 0 then
                 heli.gun:fireOnce(SNIPER_AMMO)
                 heli.aimLine:hide()
+                showGlint(heli, false)
                 heli.shots += 1
                 heli.phase = "cooldown"
                 heli.coolLeft = COOLDOWN_FRAMES
@@ -255,5 +294,143 @@ Patterns.sniper = {
                 if heli.shots >= SHOTS_PER_SPOT then sniperRelocate(heli) else startAiming(heli) end
             end
         end
+    end,
+}
+
+-- ---------------------------------------------------------------- rockets
+-- The Hind's: it keeps its distance off to one side, lights up its rocket
+-- pods (a warning), then fires a fan of three rockets at you; every third
+-- salvo it moves to your other side, and after six it leaves and comes back.
+
+local STANDOFF_X <const> = 150       -- how far to the side of you it hangs
+local STANDOFF_Y <const> = 10
+local SALVO_GAP <const> = {75, 105}  -- frames between salvos
+local WARN_FRAMES <const> = 20       -- pods lit before they fire
+local POD_X <const>, POD_Y <const> = 73, 50   -- the pod's mouth on the art (facing left, full size)
+
+local function standoffX(heli, side)
+    local half = heli.width / 2
+    return clamp(heli.playerX + side * STANDOFF_X - half, 0, WORLD_MAX_X - heli.width)
+end
+
+local function rocketsArrive(heli)
+    heli.phase = "hover"
+    heli.gun:stopShooting()
+    heli.waitLeft = rand(SALVO_GAP[1], SALVO_GAP[2]) // 2   -- (the first one sooner)
+end
+
+local function rocketsEnter(heli, fromRight)
+    local side = fromRight and 1 or -1
+    heli:enter(fromRight, function() rocketsArrive(heli) end, standoffX(heli, side), STANDOFF_Y)
+end
+
+local function fireSalvo(heli)
+    local s = heli.scale
+    local x = heli.facingLeft and heli.x + POD_X * s or heli.x + heli.width - POD_X * s
+    local y = heli.y + POD_Y * s
+    local player = Player.current
+    local a = player and angleTo(x, y, player.position.x, player.position.y - 12) or 90
+    for _, spread in ipairs({-12, 0, 12}) do BossRocket(x, y, a + spread) end
+    Sfx.gun("launcher")
+    heli.shots += 1
+end
+
+Patterns.rockets = {
+    start = function(heli)
+        heli.shots = 0
+        rocketsEnter(heli, rightSide())
+    end,
+    update = function(heli)
+        if heli.phase ~= "hover" or heli:isFlying() then return end
+        -- face you
+        local left = heli:centerX() > heli.playerX
+        if left ~= heli.facingLeft then
+            heli.facingLeft = left
+            heli:showPose("fly")
+        end
+        heli.waitLeft -= enemyTimeScale()
+        if heli.waitLeft <= WARN_FRAMES and not heli.warned then
+            heli.warned = true
+            -- the pods glow: here it comes (the helicopter art has them lit;
+            -- as a boat or a lander it fires without the warning glow)
+            if heli.states.lit_left then heli:showPose("lit") end
+        end
+        if heli.waitLeft > 0 then return end
+        heli.warned = false
+        fireSalvo(heli)
+        heli:showPose("fly")
+        heli.waitLeft = rand(SALVO_GAP[1], SALVO_GAP[2])
+        if heli.shots >= 6 then
+            heli.shots = 0
+            local leftward = heli.facingLeft
+            heli:exit(function() rocketsEnter(heli, not leftward) end)
+        elseif heli.shots % 3 == 0 then
+            -- over to your other side
+            local side = heli:centerX() > heli.playerX and -1 or 1
+            heli.phase = "swing"
+            heli:flyTo(heli.x, heli.y, standoffX(heli, side), heli.y, easing.inOutQuad, heli:passFrames(60), function()
+                heli.phase = "hover"
+            end)
+        end
+    end,
+}
+
+-- ------------------------------------------------------------------ swarm
+-- Drones, three at a time: they circle over you, each on its own place in
+-- the ring, and take turns diving at you, spraying bullets on the way
+-- down, then climb back into the ring.
+
+local RING_X <const>, RING_Y <const> = 70, 16   -- the ring's half-width and half-height
+local RING_TOP <const> = 22                      -- its centre's height
+local RING_SPEED <const> = 3                     -- degrees a frame
+local DIVE_TURN <const> = 50                     -- frames between one drone's dive and the next's
+local DIVE_FRAMES <const>, CLIMB_FRAMES <const> = 22, 30
+
+local function ringPoint(heli)
+    local a = math.rad(heli.ringAngle)
+    local x = heli.playerX + math.cos(a) * RING_X - heli.width / 2
+    local y = RING_TOP + math.sin(a) * RING_Y - heli.height / 2
+    return clamp(x, 0, WORLD_MAX_X - heli.width), y
+end
+
+local function swarmCircle(heli)
+    heli.phase = "hover"
+    heli.gun:stopShooting()
+end
+
+local function swarmDive(heli)
+    heli.phase = "dive"
+    heli.gun:startShooting()
+    local tx = clamp(heli.playerX - heli.width / 2 + rand(-20, 20), 0, WORLD_MAX_X - heli.width)
+    local ty = heli.playerY - 80 - heli.height / 2
+    heli:flyTo(heli.x, heli.y, tx, ty, easing.inQuad, heli:passFrames(DIVE_FRAMES), function()
+        local x, y = ringPoint(heli)
+        heli:flyTo(heli.x, heli.y, x, y, easing.outQuad, heli:passFrames(CLIMB_FRAMES), function()
+            swarmCircle(heli)
+        end)
+    end)
+    heli.waitLeft = DIVE_TURN * 3   -- (its next turn, after the other two)
+end
+
+Patterns.swarm = {
+    start = function(heli)
+        local i = heli.swarmIndex
+        heli.ringAngle = i * 120
+        heli.waitLeft = 60 + i * DIVE_TURN
+        local x, y = ringPoint(heli)
+        heli:enter(i % 2 == 1, function() swarmCircle(heli) end, x, y)
+    end,
+    update = function(heli)
+        local scale = enemyTimeScale()
+        local left = heli:centerX() > heli.playerX
+        if left ~= heli.facingLeft and heli.phase ~= "enter" then
+            heli.facingLeft = left
+            heli:showPose("fly")
+        end
+        if heli.phase ~= "hover" or heli:isFlying() then return end
+        heli.ringAngle = (heli.ringAngle + RING_SPEED * scale) % 360
+        heli:moveTo(ringPoint(heli))
+        heli.waitLeft -= scale
+        if heli.waitLeft <= 0 then swarmDive(heli) end
     end,
 }

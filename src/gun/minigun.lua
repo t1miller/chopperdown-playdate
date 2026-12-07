@@ -3,7 +3,7 @@ import 'library/AnimatedSprite'
 
 local cos <const>, sin <const>, rad <const>, floor <const> = math.cos, math.sin, math.rad, math.floor
 
-local ROTATION_STEP <const> = 2
+local ROTATION_STEP <const> = 4   -- (re-rotated only when the snapped angle changes: AnimatedSprite:setTurn)
 local FRAME_MS <const> = 1000 / 30
 -- barrel tip relative to the image center, before rotation (from the art:
 -- the 60x40 cell's barrel ends at x=52, y=15)
@@ -84,7 +84,7 @@ function MiniGun:track(heliX, heliY, facingLeft, tilted, targetX, targetY)
     local snapped = floor(self.angle / ROTATION_STEP + 0.5) * ROTATION_STEP
     if snapped ~= self.shownAngle then
         self.shownAngle = snapped
-        self:setRotation(snapped)
+        self:setTurn(snapped)
     end
 end
 

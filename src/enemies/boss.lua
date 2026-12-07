@@ -555,7 +555,6 @@ function Boss:hitPart(part, shot)
     end
     local damage = shot.ammo.damage * (shot.damageScale or 1)
     damage *= playerDamageScale()
-    if not shot.lit then damage *= Flashlight.damageScale(cx, cy) end   -- in the dark?
     part.health -= damage
     Sfx.heliHit()
     if part.health <= 0 then

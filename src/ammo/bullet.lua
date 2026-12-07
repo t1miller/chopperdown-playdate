@@ -3,6 +3,7 @@ import 'perk_types'
 import 'settings'
 
 local gfx <const> = playdate.graphics
+local querySprites <const> = gfx.sprite.querySpritesInRect
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
 
 -- the player's shots are gone once they're this far off screen (the uzi
@@ -109,6 +110,13 @@ function Bullet:init(x, y, angle, ammo, onRemoved)
     local w, h = ammo.width or 3, ammo.height or 3
     local look = Settings.get("bullets")
     self.rim = look == "classic" and 0 or 1
+    if not ammo.isPlayerShooting and not ammo.width then
+        -- the helicopters' shots (Settings "enemyShotSize"): bigger, a thick
+        -- white rim, so they're easy to see coming
+        w = Settings.get("enemyShotSize")
+        h = w
+        if w > 3 then self.rim = 2 end
+    end
     self.round = not ammo.isPlayerShooting and Settings.get("enemyShots") == "round"
     local grow = look == "big" and 1 or 0
     if ammo.tracer and Settings.get("weaponLook") == "new" then
@@ -120,11 +128,18 @@ function Bullet:init(x, y, angle, ammo, onRemoved)
     else
         self:setImage(bulletImage(w + grow + self.rim * 2, h + grow + self.rim * 2, self.rim, self.round,
             ammo.color or gfx.kColorBlack))
-        self:setCollideRect(self.rim, self.rim, w + grow, h + grow)   -- the core is what hits
+        -- the core is what hits (an enemy shot drawn bigger still hits only
+        -- with its middle 3 x 3, so a bigger look isn't harder to dodge)
+        local hw, hh = math.min(w, ammo.width or 3), math.min(h, ammo.height or 3)
+        self:setCollideRect(self.rim + (w - hw) // 2, self.rim + (h - hh) // 2, hw + grow, hh + grow)
     end
     self:setZIndex(Z.PROJECTILE)
     self:moveTo(x, y)
     self:add()
+    -- its hitbox relative to its position (for the query in update)
+    local r = self:getCollideRect()
+    local bx, by = self:getBounds()
+    self.hitRect = {dx = bx + r.x - x, dy = by + r.y - y, w = r.width, h = r.height}
 end
 
 function Bullet:isPlayerShooting()
@@ -147,11 +162,39 @@ function Bullet:update()
     local playerShot = self.ammo.isPlayerShooting
     -- enemy bullets slow down during slow-mo, including ones already flying
     local scale = playerShot and 1 or enemyTimeScale()
-    local _, _, collisions, count = self:moveWithCollisions(self.x + self.dx * scale, self.y + self.dy * scale)
+    -- what it touched on the way: the sprites in the strip it crossed this
+    -- frame (one quick query; moveWithCollisions sweeps and resolves each
+    -- contact, about 0.5 ms a bullet on the Playdate)
+    local x1, y1 = self.x + self.dx * scale, self.y + self.dy * scale
+    self:moveTo(x1, y1)
+    -- every other frame, across both frames' flight (half the lookups:
+    -- each bullet's update was half a millisecond on the Playdate)
+    self.age = (self.age or 0) + 1
+    if self.age % 2 == 1 and not self.lastCheckX then
+        self.lastCheckX, self.lastCheckY = x1 - self.dx * scale, y1 - self.dy * scale
+    end
+    if self.age % 2 == 1 then
+        if self.age % 4 == 1 then self:checkGone() end
+        return
+    end
+    local x0, y0 = self.lastCheckX or (x1 - self.dx * scale), self.lastCheckY or (y1 - self.dy * scale)
+    self.lastCheckX, self.lastCheckY = x1, y1
+    local cr = self.hitRect
+    local left, top = math.min(x0, x1) + cr.dx, math.min(y0, y1) + cr.dy
+    local hits = querySprites(left, top, math.abs(x1 - x0) + cr.w, math.abs(y1 - y0) + cr.h)
+    if #hits > 2 then
+        -- nearest first, the way it flew (a wall in front of a helicopter stops it)
+        local function dist(s)
+            local bx, by, bw, bh = s:getBounds()
+            local ddx, ddy = bx + bw / 2 - x0, by + bh / 2 - y0
+            return ddx * ddx + ddy * ddy
+        end
+        table.sort(hits, function(a, b) return dist(a) < dist(b) end)
+    end
 
-    for i = 1, count do
-        local other = collisions[i].other
-        local tag = other.tag
+    for i = 1, #hits do
+        local other = hits[i] --[[@as any]]
+        local tag = other ~= self and other.tag
         if tag == "wall" then
             self:destroy(true)
             return
@@ -175,9 +218,14 @@ function Bullet:update()
         end
     end
 
+    if self.age % 4 == 0 then self:checkGone() end
+end
+
+-- out of the world, or (yours) well off screen: gone
+function Bullet:checkGone()
     if isOutOfWorld(self.x, self.y) then
         self:destroy(false)
-    elseif playerShot then
+    elseif self.ammo.isPlayerShooting then
         local camX = -gfx.getDrawOffset()
         if self.x < camX - OFFSCREEN_MARGIN or self.x > camX + DISPLAY_WIDTH + OFFSCREEN_MARGIN then
             self:destroy(false)
@@ -185,6 +233,5 @@ function Bullet:update()
     end
 end
 
-function Bullet:collisionResponse()
-    return gfx.sprite.kCollisionTypeOverlap
-end
+-- a constant, not a function: no Lua call for every sprite it touches
+Bullet.collisionResponse = gfx.sprite.kCollisionTypeOverlap

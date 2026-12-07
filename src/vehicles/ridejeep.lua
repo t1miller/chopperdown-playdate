@@ -173,6 +173,7 @@ function RideJeep:carry(player)
     player.onGround = true
     player:setCrouching(true)        -- the crouch frame reads as sitting
     player:moveTo(player.position.x, player.position.y)
+    player:collectCrates(self)
 end
 
 -- anything on foot in the way gets run over

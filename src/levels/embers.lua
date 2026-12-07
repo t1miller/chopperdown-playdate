@@ -264,7 +264,7 @@ Levels.embers = {
     songs = {"scotland the brave", "bald mountain", "danse macabre"},
     general = "halftrack",                -- the general's flamethrower half-track
     band = "dragon",                      -- the dragons gather in the mountain (map/dragonband)
-    skies = {"clear", "ash", "night"},
+    skies = {"clear", "ash"},
     setup = function(map)
         local perches = {}
         for _, col in ipairs(TREES) do

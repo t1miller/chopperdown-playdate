@@ -118,6 +118,7 @@ function Game:newGame(seed)
     for _, t in ipairs(table.shallowcopy(playdate.timer.allTimers())) do t:remove() end
     for _, t in ipairs(table.shallowcopy(playdate.frameTimer.allTimers())) do t:remove() end
     gfx.sprite.removeAll()
+    Effects.resetBubbles()
     Debug.overlay = nil   -- removed with everything else; re-added if still on
     resetPerks()
     Effects.stopShake()
@@ -164,7 +165,13 @@ function Game:newGame(seed)
             local p = self.player.position
             SirenPost(p.x + (self.player.facingLeft and -14 or 14), p.y, function() Airstrike(self) end)
         else
-            self.inventory:addItem(crate.itemName, self.player)
+            -- a gun you've got already: its ammo, and says so
+            local name = crate.itemName
+            if GUN_TYPE[name] and self.inventory:findGun(name) then
+                Popup(self.player.position.x, self.player.position.y - 50,
+                    {("+%d %s AMMO"):format(GUN_TYPE[name].ammo, GUN_TYPE[name].label:upper())})
+            end
+            self.inventory:addItem(name, self.player)
         end
         Sfx.pickup()
         crate:pickUp()
@@ -210,9 +217,15 @@ function Game:spawnSpec(spec)
             level = self.director.kills, playerX = p.x, playerY = p.y,
             boat = boat,       -- on the water, patrol boats come instead
             lander = lander,   -- on the moon, landers
+            swarmIndex = spec.swarmIndex,
         }
         if spec.kind == "gunship" and not boat and not lander then   -- (no parachutes without air)
             heli.onDropTrooper = function(h) self:dropTrooper(h) end
+        end
+        -- a drone swarm: two more come with this one
+        if spec.kind == "drone" and not spec.swarmIndex then
+            heli.swarmIndex = 0
+            for i = 1, 2 do self:spawnSpec({kind = "drone", pattern = spec.pattern, swarmIndex = i}) end
         end
     end
     heli.onDowned = function(h, cause) self:onHelicopterDowned(h, cause) end
@@ -300,6 +313,73 @@ function Game:updateSoldiers(px, py)
             s:setTarget(px, py)
         end
     end
+end
+
+-- ---------------------------------------------------------------- aim
+
+local AIM_STICK <const> = 0.6       -- another target must be this much closer (squared) to switch
+local AIM_OFFSCREEN <const> = 4     -- off-screen targets count as this much farther (squared)
+local AIM_BEHIND <const> = 1.6      -- ...and ones behind you this much
+local AIM_LEAD_MAX <const> = 40     -- frames of lead at most
+
+-- every enemy that can still be hurt, with its aim point
+function Game:aimCandidates()
+    local list = {}
+    for _, heli in ipairs(self.helicopters) do
+        if heli.phase ~= "crash" and not heli.exploded then list[#list + 1] = heli end
+    end
+    for _, s in ipairs(self.soldiers) do
+        if s:isAlive() then list[#list + 1] = s end
+    end
+    for _, j in ipairs(self.jeeps) do
+        if j:isAlive() then list[#list + 1] = j end
+        if j.gunner and j.gunner:isAlive() then list[#list + 1] = j.gunner end
+    end
+    return list
+end
+
+-- The auto-aim (Settings "autoAim"). Smart: the target is the best scored
+-- enemy, distance mostly, but on screen and in front of you count for more,
+-- and it sticks with the one it has unless another's clearly better; then
+-- it aims where that target will be when the shot gets there (its speed
+-- over the last frame times the shot's flight time). Nearest: straight at
+-- the closest.
+function Game:updateAim(px, py)
+    local gx, gy = self.gun.x, self.gun.y
+    if Settings.get("autoAim") ~= "smart" then
+        local target = self:nearestTarget(gx, gy)
+        if target then self.aimX, self.aimY = target:aimPoint() end
+        return
+    end
+    local camX = -gfx.getDrawOffset()
+    local facing = self.player.facingLeft and -1 or 1
+    local best, bestScore
+    for _, t in ipairs(self:aimCandidates()) do
+        local tx, ty = t:aimPoint()
+        local dx, dy = tx - gx, ty - gy
+        local score = dx * dx + dy * dy
+        if tx < camX - 10 or tx > camX + DISPLAY_WIDTH + 10 then score *= AIM_OFFSCREEN end
+        if dx * facing < -20 then score *= AIM_BEHIND end
+        if t == self.aimTarget then score *= AIM_STICK end
+        if not bestScore or score < bestScore then best, bestScore = t, score end
+    end
+    self.aimTarget = best
+    if not best then return end
+
+    -- lead it: where it'll be when the shot arrives
+    local tx, ty = best:aimPoint()
+    local last = self.aimLast
+    local vx, vy = 0, 0
+    if last and last.target == best then vx, vy = tx - last.x, ty - last.y end
+    self.aimLast = {target = best, x = tx, y = ty}
+    local ammo = AMMO_TYPE[self.gun.gun.ammoType]
+    local speed = ammo and (ammo.maxSpeed or ammo.speed) or 0
+    if speed > 0 and (vx ~= 0 or vy ~= 0) then
+        local dist = math.sqrt((tx - gx) ^ 2 + (ty - gy) ^ 2)
+        local frames = math.min(dist / speed, AIM_LEAD_MAX)
+        tx, ty = tx + vx * frames, ty + vy * frames
+    end
+    self.aimX, self.aimY = tx, ty
 end
 
 -- The auto-aim target: the closest helicopter or soldier that can still
@@ -488,16 +568,12 @@ function Game:update()
     self:updateSoldiers(px, py)
     self:updateJeeps(px, py)
 
-    local target = self:nearestTarget(self.gun.x, self.gun.y)
-    if target then
-        self.aimX, self.aimY = target:aimPoint()
-    end
+    self:updateAim(px, py)
     self.gun:track(px, py, self.aimX or px, self.aimY or 0)
     Perf.lap("enemies+aim")
 
     -- the ground under the player: searchlights aim there (steady while jumping)
     if player.onGround or not self.groundY then self.groundY = py end
-    self.sky:update(self.helicopters, px, self.groundY, self.gun.x, self.gun.y)
     Perf.lap("sky")
     self:updateCamera(px)
     Perf.lap("camera")
@@ -522,18 +598,32 @@ function Game:drivingCar()
     return v ~= nil and v.tag == "ridejeep" and Settings.on("carGatling")
 end
 
+-- flying a hotwired chopper with Settings "chopperMinigun" on
+function Game:flyingChopper()
+    local v = self.player.vehicle
+    return v ~= nil and v.tag == "playerheli" and Settings.on("chopperMinigun")
+end
+
+-- the gun bolted to whatever you're riding, if it has one: its definition,
+-- rate (rounds a frame) and what to shout
+function Game:vehicleGun()
+    if self:drivingCar() then return VEHICLE_GATLING, Settings.get("carGatlingRate"), "GATLING!" end
+    if self:flyingChopper() then return CHOPPER_MINIGUN, Settings.get("chopperMinigunRate"), "MINIGUN!" end
+end
+
 function Game:updateGun()
     if self.outOfAmmo then
         self.outOfAmmo = false
         self.inventory:removeCurrentGun()
     end
-    if self:drivingCar() then
-        if not self.gun.gun.vehicleOnly then
+    local def, rate, shout = self:vehicleGun()
+    if def then
+        if self.gun.gun.label ~= def.label or not self.gun.gun.vehicleOnly then
             self.gun:remove()
-            local gatling = table.shallowcopy(VEHICLE_GATLING)
-            gatling.shotsPerFrame = Settings.get("carGatlingRate")
-            self.gun = AnimatedGun(gatling)
-            Popup(self.player.position.x, self.player.position.y - 60, {"GATLING!"})
+            local gun = table.shallowcopy(def)
+            gun.shotsPerFrame = rate
+            self.gun = AnimatedGun(gun)
+            Popup(self.player.position.x, self.player.position.y - 60, {shout})
         end
         self.gun:setTriggerHeld(isPressed(playdate.kButtonB))
         return

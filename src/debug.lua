@@ -17,6 +17,8 @@ Debug = {
     showStats = false,
     perfLogging = true,       -- the performance logger (perf.lua) times every frame
     perfGraph = false,        -- ...and its graph
+    perfDeep = false,         -- ...timing each kind of sprite's update and draw too (costs: tests only)
+    perfPrint = false,        -- ...printing slow frames over USB as they happen (the device bot)
     sky = "auto",             -- or force clear / rain / snow / night
     speed = "1x",
     crateRate = "2x",         -- crates per downed helicopter (Debug.CRATE_RATES)
@@ -163,6 +165,10 @@ function Debug.spawn(what)
         g:spawnSpec({kind = "boss", pattern = "boss"})
     elseif what == "scout" then
         g:spawnSpec({kind = "scout", pattern = "hover"})
+    elseif what == "hind" then
+        g:spawnSpec({kind = "hind", pattern = "rockets"})
+    elseif what == "drones" then
+        g:spawnSpec({kind = "drone", pattern = "swarm"})
     else
         g:spawnSpec({kind = "gunship", pattern = what})
     end

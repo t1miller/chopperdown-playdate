@@ -85,6 +85,7 @@ function PlayerHeli:init(x, groundY, player)
     self.fuel = self.fuelFrames
     self.facingLeft = false
     self:moveTo(x - self.width / 2, groundY - self.height)
+    self:setCollideRect(4, 4, self.width - 8, self.height - 8)   -- (for picking up crates it flies into)
     self:add()
     self.fuelMeter = Meter("FUEL")
     self.player = player
@@ -144,6 +145,7 @@ function PlayerHeli:carry(player)
     player.onGround = false   -- airborne kills count
     player:setCrouching(true)  -- sitting in the door
     player:moveTo(player.position.x, player.position.y)
+    player:collectCrates(self)
 end
 
 function PlayerHeli:bailOut(player)

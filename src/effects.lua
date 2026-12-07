@@ -137,10 +137,12 @@ function Blast:update()
             alive = true
         end
     end
-    if alive then
-        self:redraw()
-    else
+    if not alive then
         self:remove()
+    elseif self.frame < 4 or self.frame % 2 == 0 then
+        -- (after the first flash, redrawn every other frame: a whole blast
+        -- each frame cost the Playdate 1-2 ms apiece)
+        self:redraw()
     end
 end
 
@@ -525,9 +527,14 @@ for r = 1, 3 do
 end
 
 -- A bubble wobbling up until it reaches the surface (Level surfaceY).
+-- At most MAX_BUBBLES at once: on the Playdate two dozen of them rising
+-- together cost 10 ms or more of drawing (the reef's slow frames).
+local MAX_BUBBLES <const> = 12
+local bubbles = 0
 class("Bubble").extends(gfx.sprite)
 
 function Bubble:init(x, y, size)
+    bubbles += 1
     Bubble.super.init(self, BUBBLE_IMAGES[size or rand(1, 3)])
     self.baseX = x
     self.frame = rand(0, 30)
@@ -548,8 +555,24 @@ function Bubble:update()
     self:moveTo(self.baseX + math.floor(math.sin(self.frame / 6) * 2 + 0.5), y)
 end
 
+function Bubble:remove()
+    if self.counted ~= false then bubbles -= 1 end
+    self.counted = false
+    Bubble.super.remove(self)
+end
+
 function Effects.bubble(x, y, size)
+    if bubbles >= MAX_BUBBLES then return end
     Bubble(x, y, size)
+end
+
+function Effects.bubbleCount()
+    return bubbles
+end
+
+-- every sprite's gone at once (a new game): no bubbles left to count
+function Effects.resetBubbles()
+    bubbles = 0
 end
 
 -- ----------------------------------------------------------------- meter

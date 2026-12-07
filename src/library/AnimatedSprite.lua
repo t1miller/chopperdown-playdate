@@ -80,7 +80,22 @@ end
 
 local function drawFrame(self)
 	local state = self.states[self.currentState]
-	self:setImage(self._image, state.flip ~ self.globalFlip, state.xScale, state.yScale)
+	local image = self._image
+	local flip = state.flip ~ self.globalFlip
+	-- (setting the same image again still costs: skip it)
+	if image == self._shownImage and flip == self._shownFlip and not state.xScale and not state.yScale then return end
+	self._shownImage, self._shownFlip = image, flip
+	self:setImage(image, flip, state.xScale, state.yScale)
+end
+
+---Turns the sprite to `angle` degrees (only when it changes: with drawFrame
+---skipping an unchanged image, the rotation isn't redone every tick).
+---(A cache of rotated images was tried: on the Playdate its misses cost
+---more, up to 12 ms a frame, and it ate megabytes.)
+function AnimatedSprite:setTurn(angle)
+	if angle == self.turnAngle then return end
+	self.turnAngle = angle
+	self:setRotation(angle)
 end
 
 local function setImage(self)

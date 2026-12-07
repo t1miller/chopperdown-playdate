@@ -20,6 +20,9 @@ local SUPERJUMP_VELOCITY <const> = 440       -- jumping while running
 local JUMP_HOLD_BOOST <const> = 60           -- upward push each frame A is held while rising
 local JUMP_HOLD_FRAMES <const> = 14          -- ...for at most this long (full jump ~ the old height)
 local JUMP_CUT_VELOCITY <const> = 300        -- letting go of A early caps the rise (short hop)
+local JET_THRUST <const> = 150              -- jetpack boots: px/s up added each frame A's held (gravity's 84)
+local JET_MAX_RISE <const> = 170            -- ...climbing at most this fast
+local JET_AIR_REFILL <const> = 0.3          -- refills this much slower in the air
 local MAX_JUMP_VELOCITY <const> = 420
 local MAX_FALL_VELOCITY <const> = 320
 local FALL_GRAVITY <const> = 1.25            -- falling is a bit heavier than rising: snappier
@@ -366,11 +369,21 @@ function Player:handleInput()
     local foot = self.foot or FOOTING.normal
     local accel = RUN_VELOCITY * foot.accel
     self.steering = left or right
-    self:updateDig(left or right or justPressed(kA))
-
     local down = isPressed(kDown)
+    -- army crawl (Settings "crawl"): down and left/right creeps along, dug
+    -- in too (more slowly, the foxhole coming with you)
+    local crawling = down and self.onGround and (left or right) and Settings.on("crawl") and not foot.swim
+    self:updateDig(justPressed(kA) or ((left or right) and not crawling))
+
     if down and self.onGround then
         self:setCrouching(true)
+        if crawling then
+            self.facingLeft = left
+            -- (px a second: velocities here are per DT, a twentieth of a second, at 30 fps)
+            local speed = Settings.get("crawlSpeed") / (DT * 30) * (self.dig > 0 and Settings.get("digCrawl") or 1)
+            if self.dig > 0 and speed == 0 then self:climbOut() end
+            self.vx = (left and -1 or 1) * speed
+        end
     else
         if self.onGround then
             self:setCrouching(false)
@@ -399,7 +412,7 @@ function Player:handleInput()
         end
     end
 
-    if self.onGround and (self.crouching or not (left or right)) then
+    if self.onGround and not crawling and (self.crouching or not (left or right)) then
         self.vx *= foot.friction
     elseif not self.onGround and not (left or right) then
         self.vx *= foot.airDrag
@@ -429,6 +442,36 @@ function Player:handleInput()
             if self.vy < -JUMP_CUT_VELOCITY then self.vy = -JUMP_CUT_VELOCITY end   -- let go early: a short hop
             self.jumping = false
         end
+    end
+    self:updateJet()
+end
+
+-- Jetpack boots (Settings "jetpack"): in the air, once the jump's own boost
+-- is spent, holding A thrusts you up, burning fuel; the gauge fills back up
+-- over Settings.jetRefill seconds (slower while you're in the air).
+function Player:updateJet()
+    if not Settings.on("jetpack") then return end
+    local maxFuel = Settings.get("jetFuel") * 30
+    self.jetFuel = math.min(self.jetFuel or maxFuel, maxFuel)
+    local boosting = self.jumping and self.holdFrames < JUMP_HOLD_FRAMES and self.vy < 0
+    local thrusting = isPressed(kA) and not self.onGround and not boosting and self.jetFuel > 0
+    if thrusting then
+        self.vy = max(self.vy - JET_THRUST, -JET_MAX_RISE)
+        self.jumping = false
+        self.jetFuel -= 1
+        if self.jetFuel % 3 == 0 then
+            Effects.smoke(self.position.x + (self.facingLeft and 2 or -2), self.position.y + 2, 2, 3)   -- the boots' flames
+        end
+    elseif self.jetFuel < maxFuel then
+        local rate = maxFuel / (Settings.get("jetRefill") * 30)
+        self.jetFuel = math.min(maxFuel, self.jetFuel + rate * (self.onGround and 1 or JET_AIR_REFILL))
+    end
+    -- the gauge, over your head while it isn't full
+    if self.jetFuel < maxFuel then
+        self.jetMeter = self.jetMeter or Meter("JET")
+        self.jetMeter:show(self.position.x, self.position.y - 46, self.jetFuel / maxFuel, self.jetFuel < maxFuel * 0.25)
+    elseif self.jetMeter then
+        self.jetMeter:hide()
     end
 end
 
@@ -614,6 +657,15 @@ function Player:damageTaken()
     local taken = 1 - (1 - Settings.get("digDamage")) * self.dig
     if self.vehicle then taken *= 1 - Settings.get("vehicleArmor") end
     return taken
+end
+
+-- riding a car or chopper (Settings "vehicleCrates"): any crate touching
+-- `vehicle` is picked up (vehicles call this from carry)
+function Player:collectCrates(vehicle)
+    if not self.onPickup or not Settings.on("vehicleCrates") then return end
+    for _, s in ipairs(vehicle:overlappingSprites()) do
+        if s.tag == "crate" then self.onPickup(s --[[@as Crate]]) end
+    end
 end
 
 -- climbing into a hijacked vehicle: says what it gives you

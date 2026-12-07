@@ -82,7 +82,6 @@ GUN_TYPE = {
         fire = "projectile",
         sound = "launcher",
         ammoType = "ABOMB",
-        manualAim = true, chargeable = true,
     },
     RPG = gun{
         label = "rpg",
@@ -94,7 +93,6 @@ GUN_TYPE = {
         fire = "projectile",
         sound = "launcher",
         ammoType = "RPG",
-        manualAim = true,
     },
     GRENADE = gun{
         label = "grenades",
@@ -106,7 +104,6 @@ GUN_TYPE = {
         fire = "projectile",
         sound = "launcher",
         ammoType = "GRENADE",
-        manualAim = true,
     },
     RAIL = gun{
         label = "rail",
@@ -118,7 +115,6 @@ GUN_TYPE = {
         fire = "rail",
         sound = "rail",
         ammoType = "RAIL",
-        manualAim = true, chargeable = true,
     },
     SPEAR = gun{
         label = "harpoon",
@@ -133,7 +129,6 @@ GUN_TYPE = {
         fire = "spear",
         sound = "spear",
         ammoType = "SPEAR",
-        manualAim = true,
     },
     MACHINE_GUN = gun{
         label = "machine gun",
@@ -192,6 +187,24 @@ VEHICLE_GATLING = gun{
     sound = "light",
     ammoType = "MACHINEGUN_BULLET",
     spray = 6,                -- degrees either way each round strays
+    vehicleOnly = true,
+}
+
+-- The minigun in a hotwired chopper's door (Settings "chopperMinigun"): the
+-- only gun while you fly it, infinite, spraying (Game:updateGun).
+CHOPPER_MINIGUN = gun{
+    label = "minigun",
+    imgTable = "images/guns/machinegun",
+    newLook = {imgTable = "images/guns/machinegun-new", muzzleInset = 9, shift = 6},
+    xOffsetFixed = 0, yOffsetFixed = -7, xOffset = 5, yOffset = 2,
+    ammo = 0,
+    infinite = true,
+    reloadTime = 1 / 60,
+    framesNormal = QUICK_FRAMES, framesFlipped = QUICK_FRAMES_FLIPPED,
+    fire = "single",
+    sound = "light",
+    ammoType = "MACHINEGUN_BULLET",
+    spray = 4,
     vehicleOnly = true,
 }
 

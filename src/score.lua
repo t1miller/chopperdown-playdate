@@ -6,7 +6,7 @@ Score.__index = Score
 
 Score.MAX_COMBO = 5
 -- points per kill before bonuses
-Score.BASE = {gunship = 100, scout = 150, paratrooper = 25, gunner = 150, jeep = 300, boss = 2000}
+Score.BASE = {gunship = 100, scout = 150, hind = 250, drone = 50, paratrooper = 25, gunner = 150, jeep = 300, boss = 2000}
 -- bonus points, shown as pop-ups ("+250 AIRBORNE")
 Score.BONUS = {
     FAST = 100,       -- downed within FAST_FRAMES of arriving

@@ -6,6 +6,9 @@
 -- Simulator arguments (after the .pdx):
 --   invincible   the bot never dies
 --   allguns      the bot always carries every weapon
+--   tour         a new map every minute, round all of them
+-- On a Playdate (no arguments: tools/autoplay-device.sh) the options come
+-- from autoplay_options.lua, written into the build.
 
 import 'CoreLibs/object'
 import 'CoreLibs/graphics'
@@ -48,8 +51,12 @@ import 'sfx'
 Sfx.muteAll()   -- never make noise while testing or watching
 import 'game'
 Music.muteAll()
+-- (a short report every 10 s over the USB cable, tools/serial.py: a line
+-- for every slow frame swamps the link and slows the game)
 
+import 'autoplay_options'
 local OPTIONS = {}
+for name, on in pairs(AUTOPLAY_OPTIONS or {}) do OPTIONS[name] = on end
 for _, arg in ipairs(playdate.argv or {}) do
     if not arg:match("%.pdx/?$") then   -- the first argument is the game itself
         OPTIONS[arg] = true
@@ -146,18 +153,55 @@ function Bot.step(game)
     end
 end
 
+-- --------------------------------------------------------- layer test
+-- (option "layers") every 20 s hides one layer of the picture, then the
+-- next, so the reports show what each costs to draw (fps with it gone)
+
+local LAYERS <const> = {"all", "no background", "no weather", "no band", "no hud", "no map tiles"}
+Bot.layer = 1
+
+local function eachSprite(fn)
+    for _, s in ipairs(playdate.graphics.sprite.getAllSprites()) do fn(s) end
+end
+
+function Bot.nextLayers(game)
+    Bot.layer = Bot.layer % #LAYERS + 1
+    local name = LAYERS[Bot.layer]
+    eachSprite(function(s)
+        local cls = s.class and s.class.className
+        local hide = (name == "no background" and cls == "Background")
+            or (name == "no weather" and game.sky.overlay == s)
+            or (name == "no band" and (s == game.band.cutawaySprite or s == game.band.fireSprite))
+            or (name == "no hud" and s == game.hud)
+            or (name == "no map tiles" and s == game.map)
+        if hide then s:setVisible(false) elseif s.layerHidden then s:setVisible(true) end
+        s.layerHidden = hide or nil
+    end)
+    if name == "no band" then
+        for _, n in ipairs(game.band.noteSprites) do n:setVisible(false) end
+    end
+    report("AP layers: %s", name)
+end
+
 -- ------------------------------------------------------------------ game
 
 playdate.display.setRefreshRate(30)
+playdate.setAutoLockDisabled(true)   -- (nobody presses a button: it'd lock and pause)
+-- the same garbage collection as the game (src/main.lua)
+playdate.setMinimumGCTime(Settings.get("gcTime"))
+playdate.setGCScaling(Settings.get("gcScaling"), Settings.get("gcScaling") + 0.25)
 math.randomseed(playdate.getSecondsSinceEpoch())
 
 local game = Game()
+if OPTIONS.start then game:loadLevel(OPTIONS.start) end   -- (start on one map)
 local frame, games, maxSprites, bestScore = 0, 1, 0, 0
 local wasPlaying = true
 
 local optionNames = {}
 for name in pairs(OPTIONS) do optionNames[#optionNames + 1] = name end
 report("started (options: %s)", #optionNames > 0 and table.concat(optionNames, ", ") or "none")
+
+if OPTIONS.deep then Debug.perfDeep = true end   -- which kinds of sprite cost what (adds a little)
 
 local function giveAllGuns()
     for name in pairs(GUN_TYPE) do
@@ -182,6 +226,17 @@ function playdate.update()
         if not manual() then Bot.step(game) end
         if OPTIONS.invincible and not PERKS.INVINCIBLE:isActive() then PERKS.INVINCIBLE:activate() end
         if OPTIONS.allguns and frame % 300 == 1 then giveAllGuns() end
+        if OPTIONS.layers and frame % (30 * 20) == 0 then Bot.nextLayers(game) end
+        if OPTIONS.tour and frame % (30 * 60) == 0 then
+            -- the next map, round them all
+            local levels = Director.LEVELS
+            local i = 1
+            for k, name in ipairs(levels) do if name == game.levelName then i = k end end
+            local name = levels[i % #levels + 1]
+            game:loadLevel(name)
+            game.sky:set(game.director:sky(Level.current.skies))
+            report("tour: %s", name)
+        end
         Bot.deadFrames = 0
     else
         if wasPlaying then
@@ -202,6 +257,13 @@ function playdate.update()
     local sprites = #playdate.graphics.sprite.getAllSprites()
     if sprites > maxSprites then maxSprites = sprites end
     if frame % 300 == 0 then
+        -- the last 10 s: real frames a second, slow frames, freezes, what costs
+        local t = now()
+        local fps = Bot.lastReportMS and 300 * 1000 / (t - Bot.lastReportMS) or 30
+        Bot.lastReportMS = t
+        -- (into autoplay.log on the device as well: the USB link drops lines)
+        report("AP %ds %s [%s] fps %.1f | %s%s", frame // 30, game.levelName, OPTIONS.layers and LAYERS[Bot.layer] or "-",
+            fps, Perf.takeWindow(), Perf.deviceStats())
         local gun = game.gun and game.gun.gun
         report("%3ds  game %d  helis %d  hp %d  gun %s  sprites %d (max %d)  mem %.0f KB  fps %d%s",
             frame // 30, games, game.helisDestroyed, game.player:getHealth(),

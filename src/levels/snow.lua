@@ -199,7 +199,7 @@ Levels.snow = {
     background = "snow",
     songs = {"mountain king", "skaters waltz", "jingle bells"},
     general = "bv206",                    -- the general drives a tracked snow carrier
-    skies = {"snow", "clear", "night"},
+    skies = {"snow", "clear"},
     physics = {ice = Levels.set({ICE})},
     setup = function(map)
         map:addDrifts({190, 330, 880, 1000})

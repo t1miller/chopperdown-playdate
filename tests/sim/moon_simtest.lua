@@ -125,7 +125,7 @@ SimTest.add("bands: the moon folk, every one, and their cave full", function()
     game.band:setMembers(11)
     SimTest.waitFrames(5)
     if SimTest.outDir and playdate.simulator then
-        playdate.simulator.writeToFile(game.band.cutawayImage:scaledImage(3), SimTest.outDir .. "/moon_07_cave.png")
+        playdate.simulator.writeToFile(game.band:caveSnapshot():scaledImage(3), SimTest.outDir .. "/moon_07_cave.png")
     end
     Bands.resetAll()
     Settings.reset()

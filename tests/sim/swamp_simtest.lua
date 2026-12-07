@@ -117,7 +117,10 @@ SimTest.add("swamp: the alligator lies like a log, then snaps when you wade clos
     local p = game.player
     p.health = p.maxHealth
     local gator = firstOf(Gator) --[[@as Gator]]
-    standAt(game, gator.x + 26, 190)
+    -- beside it, on the pool's side (it may lie near an end)
+    local pool = gator.pool
+    local side = gator.x + 26 < pool.x2 - 4 and 26 or -26
+    standAt(game, gator.x + side, 190)
     SimTest.waitUntil(function() return gator.state == "open" end, 30, "jaws open")
     SimTest.screenshot("swamp_07_gator")
     SimTest.waitUntil(function() return p.health < p.maxHealth end, 40, "snap")
@@ -165,7 +168,7 @@ SimTest.add("bands: the swamp jug band, every one, and their cave full", functio
     game.band:setMembers(11)
     SimTest.waitFrames(5)
     if SimTest.outDir and playdate.simulator then
-        playdate.simulator.writeToFile(game.band.cutawayImage:scaledImage(3), SimTest.outDir .. "/swamp_11_cave.png")
+        playdate.simulator.writeToFile(game.band:caveSnapshot():scaledImage(3), SimTest.outDir .. "/swamp_11_cave.png")
     end
     Bands.resetAll()
     Settings.reset()

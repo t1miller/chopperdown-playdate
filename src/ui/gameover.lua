@@ -33,7 +33,13 @@ function GameOverScreen:init(onPlay)
     }
     self:setIgnoresDrawOffset(true)
     self:setCenter(0, 0)
-    self:setSize(W, H)
+    -- drawn into an image when something on it changes (refresh), not on
+    -- every redraw: the game behind it keeps animating, and redrawing all
+    -- this text each time cost the Playdate 6-35 ms a frame. Opaque, so
+    -- the game behind it isn't drawn at all.
+    self.image = gfx.image.new(W, H, gfx.kColorBlack)
+    self:setImage(self.image)
+    self:setOpaque(true)
     self:moveTo(0, 0)
     self:setZIndex(Z.DIALOG)
 end
@@ -54,7 +60,7 @@ function GameOverScreen:show(r)
         self:add()
         playdate.inputHandlers.push(self.inputHandler)
     end
-    self:markDirty()
+    self:refresh()
 end
 
 function GameOverScreen:indexOf(list, value, key)
@@ -90,7 +96,7 @@ end
 function GameOverScreen:moveRow(d)
     if self.r.daily then return end
     self.row = (self.row - 1 + d) % 2 + 1
-    self:markDirty()
+    self:refresh()
 end
 
 function GameOverScreen:cycle(d)
@@ -100,7 +106,7 @@ function GameOverScreen:cycle(d)
     else
         self.weaponIndex = (self.weaponIndex - 1 + d) % #Progress.WEAPONS + 1
     end
-    self:markDirty()
+    self:refresh()
 end
 
 function GameOverScreen:play()
@@ -129,10 +135,16 @@ local function lockText(id, stats)
     end
 end
 
-function GameOverScreen:draw()
+function GameOverScreen:refresh()
+    self:render()
+    self:markDirty()
+end
+
+function GameOverScreen:render()
     local r = self.r
     if not r then return end
-    gfx.pushContext()
+    self.image:clear(gfx.kColorBlack)
+    gfx.pushContext(self.image)
 
     gfx.setColor(gfx.kColorBlack)
     gfx.fillRect(0, 0, W, H)

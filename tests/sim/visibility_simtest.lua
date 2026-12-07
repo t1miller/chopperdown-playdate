@@ -198,25 +198,15 @@ SimTest.add("popups: the general's shouts never cover each other; they go side b
     end
 end)
 
-SimTest.add("harpoon: the new gun, a rope that droops and goes taut, and a lock-on aimer", function()
+SimTest.add("harpoon: the new gun, and a rope that droops and goes taut", function()
     local game = setup()
     local heli = H.pinHelicopter(game)
     heli.health = 1000
-    Settings.set("tug", "off")   -- (it just drags them down)
     H.equip(game, "SPEAR")
     local gun = game.gun
     SimTest.expectEq(select(2, gun.imagetable[1]:getSize()), 17, "the new harpoon gun")
     SimTest.expectEq(gun.muzzleDistance, 59 / 2 - 8, "the muzzle's in from the head")
-    -- aim off to the side: the aimer runs out with no lock
-    H.crank(90, 0)
     SimTest.waitFrames(3)
-    SimTest.expect(gun.harpoonAim:isVisible(), "aimer shown")
-    SimTest.expect(gun.harpoonAim.target == nil, "nothing in the way")
-    -- aim at the helicopter: it locks on
-    H.crank(0, 0)
-    SimTest.waitFrames(3)
-    SimTest.expect(gun.harpoonAim.target == heli, "locked on to the helicopter")
-    SimTest.screenshot("155_harpoon_lock")
     heli:moveTo(heli.x, -40)   -- (higher: a longer flight to see the line pay out)
     SimTest.tap(H.B)
     SimTest.waitFrames(12)
@@ -227,22 +217,15 @@ SimTest.add("harpoon: the new gun, a rope that droops and goes taut, and a lock-
     SimTest.expect(spear ~= nil, "harpoon flying")
     SimTest.expectEq(spear:getImage():getSize(), 20, "the new harpoon")
     SimTest.expect(spear.rope.points ~= nil, "the new rope")
-    SimTest.expect(not gun.harpoonAim:isVisible(), "the aimer's away while the line's out")
     SimTest.screenshot("156_harpoon_flying")
     SimTest.waitUntil(function() return spear.hookedHelicopter ~= nil end, 60, "hooked")
     SimTest.waitFrames(4)
     SimTest.screenshot("157_harpoon_hooked")
-    -- docked: auto-aim, no aimer
-    Crank.override = {docked = true}
-    SimTest.waitFrames(2)
-    SimTest.expect(not gun.harpoonAim:isVisible(), "docked: no aimer")
     -- the classic look is still there
     Settings.set("harpoonLook", "classic")
-    Settings.set("harpoonAim", "dashes")
     H.equip(game, "MACHINE_GUN")
     H.equip(game, "SPEAR")
     SimTest.expectEq(select(2, game.gun.imagetable[1]:getSize()), 12, "classic sheet")
     SimTest.expectEq(game.gun.muzzleDistance, 59 / 2, "muzzle at the edge")
-    SimTest.expect(game.gun.harpoonAim == nil, "the dashed aim line instead")
     Settings.reset()
 end)

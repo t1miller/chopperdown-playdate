@@ -16,11 +16,7 @@ Settings.DEFS = {
     {key = "gatlingOverheat", label = "  overheats above", choices = {20, 30, 45, "never"}, default = 30,
         unit = " deg/f"},
 
-    {key = "rocketSteer", label = "Steer rockets", choices = {"off", "rpg", "all"}, default = "rpg"},
-    {key = "steerRate", label = "  turn rate", choices = {2, 4, 6, 10}, default = 4, unit = " deg/f"},
 
-    {key = "tug", label = "Harpoon tug-of-war", choices = {"off", "on"}, default = "on"},
-    {key = "tugStrength", label = "  heli strength", choices = {"weak", "normal", "strong"}, default = "normal"},
 
     {key = "dig", label = "Dig in (down+crank back)", choices = {"off", "on"}, default = "on"},
     {key = "digDepth", label = "  depth", choices = {4, 8, 12}, default = 8, unit = " px"},
@@ -36,12 +32,13 @@ Settings.DEFS = {
     {key = "crateSteerStrength", label = "  steer strength", choices = {0.05, 0.1, 0.2}, default = 0.1,
         unit = " px/deg"},
 
-    {key = "flashlight", label = "Night flashlight", choices = {"off", "damage", "dark"}, default = "damage"},
-    {key = "unlitDamage", label = "  unlit damage", choices = {0, 0.25, 0.5}, default = 0.25, percent = true},
-    {key = "flashlightCone", label = "  cone half-angle", choices = {12, 20, 30}, default = 20, unit = " deg"},
 
     {key = "hotwire", label = "Hotwire wrecks", choices = {"off", "boss", "any"}, default = "any"},
     {key = "hotwireSeconds", label = "  flight time", choices = {6, 10, 15}, default = 10, unit = " s"},
+    -- how many gunship wrecks can be hotwired (they throw off sparks); the
+    -- boss's always can, and every general's ride can be taken
+    {key = "hotwireChance", label = "  wrecks you can hotwire", choices = {0.25, 0.33, 0.5, 1}, default = 0.33,
+        percent = true},
 
     {section = "VISIBILITY (saved)"},
     -- the helicopter art is outlines only: fill the body in, edge it in white
@@ -51,11 +48,16 @@ Settings.DEFS = {
         default = "black+white"},
     {key = "bullets", label = "Bullets", choices = {"classic", "outlined", "big"}, default = "outlined"},
     {key = "enemyShots", label = "  enemy shots", choices = {"square", "round"}, default = "round"},
+    -- the helicopters' bullets: bigger, with a thick white rim, so they show
+    {key = "enemyShotSize", label = "  enemy shot size", choices = {3, 5, 7}, default = 5, unit = " px"},
 
     {section = "HELICOPTERS (saved)"},
     -- hovering gunships: how long they stay over you, and what they do then
     {key = "heliHover", label = "Hover time", choices = {1, 2, 3, 4}, default = 3, unit = "x"},
     {key = "heliLeave", label = "  then", choices = {"fly off", "swing over"}, default = "swing over"},
+    -- the helicopters' looks: the new designs drawn in code (helicopter/heliarts),
+    -- or the original helicopter art for all of them
+    {key = "heliLook", label = "Helicopter look", choices = {"new", "classic"}, default = "new"},
 
     {section = "VEHICLES (saved)"},
     -- riding a hijacked jeep, snow track, sub or helicopter
@@ -65,18 +67,44 @@ Settings.DEFS = {
     -- driving a hijacked car, B sprays a gatling (infinite, your only gun)
     {key = "carGatling", label = "Car gatling (B fires)", choices = {"on", "off"}, default = "on"},
     {key = "carGatlingRate", label = "  rounds a frame", choices = {1, 2, 3, 4}, default = 2},
+    -- flying a hotwired chopper: its door minigun is your only gun
+    {key = "chopperMinigun", label = "Chopper minigun (B fires)", choices = {"on", "off"}, default = "on"},
+    {key = "chopperMinigunRate", label = "  rounds a frame", choices = {1, 2, 3}, default = 2},
+    -- crates touching the car or chopper you're in are picked up
+    {key = "vehicleCrates", label = "Collect crates riding", choices = {"on", "off"}, default = "on"},
 
     {section = "MOVES (saved)"},
+    -- jetpack boots: hold A in the air to fly up, on a gauge of fuel that
+    -- fills back up over time (faster on the ground)
+    {key = "jetpack", label = "Jetpack boots (hold A)", choices = {"on", "off"}, default = "on"},
+    {key = "jetFuel", label = "  fuel", choices = {1, 2, 3, 5}, default = 2, unit = " s"},
+    {key = "jetRefill", label = "  refills in", choices = {2, 4, 6, 10}, default = 4, unit = " s"},
+    -- hold down and press left/right to crawl (dug in too, more slowly)
+    {key = "crawl", label = "Army crawl (down+left/right)", choices = {"on", "off"}, default = "on"},
+    {key = "crawlSpeed", label = "  crawl speed", choices = {30, 45, 60, 80}, default = 45, unit = " px/s"},
+    {key = "digCrawl", label = "  dug in: crawl at", choices = {0, 0.5, 0.75}, default = 0.5, percent = true},
     {key = "airDuck", label = "Duck in the air (down)", choices = {"off", "on", "fast fall"}, default = "on"},
 
     {section = "WEAPONS (saved)"},
+    -- smart: leads moving targets, sticks with one, prefers what's on screen
+    -- and in front of you; nearest: the closest enemy, straight at it
+    {key = "autoAim", label = "Auto-aim", choices = {"smart", "nearest"}, default = "smart"},
     -- new art for every gun but the harpoon, its shots and how they fly
     -- (tools/weapon_art.py); classic is the old art
     {key = "weaponLook", label = "Guns and shots", choices = {"new", "classic"}, default = "new"},
 
     {section = "HARPOON (saved)"},
     {key = "harpoonLook", label = "Harpoon gun and rope", choices = {"new", "classic"}, default = "new"},
-    {key = "harpoonAim", label = "Harpoon aimer", choices = {"lock-on", "dashes"}, default = "lock-on"},
+
+    {section = "PERFORMANCE (saved)"},
+    -- ms the garbage collector gets every frame: steady small sweeps instead
+    -- of a full collection that freezes the game for a third of a second
+    {key = "gcTime", label = "Garbage collect each frame", choices = {1, 2, 3, 5}, default = 2, unit = " ms"},
+    -- above this much memory in use the collector also gets the frame's
+    -- spare time (and all of it near the top), so it keeps up instead of
+    -- stopping the game for a full collection (seconds, on the device)
+    {key = "gcScaling", label = "  use spare time above", choices = {0.1, 0.2, 0.3, 0.5}, default = 0.2,
+        percent = true},
 
     {section = "MAPS (saved)"},
     -- the jungle's toucans: drawn in code (map/toucanart), or the original sheet
@@ -130,6 +158,8 @@ function Settings.set(key, value)
     assert(byKey[key], "unknown setting " .. tostring(key))
     values[key] = value
     Save.set("settings", table.shallowcopy(values))
+    if key == "gcTime" and playdate.setMinimumGCTime then playdate.setMinimumGCTime(value) end
+    if key == "gcScaling" and playdate.setGCScaling then playdate.setGCScaling(value, value + 0.25) end
 end
 
 -- back to the defaults (tests; "Reset save data" clears them too)

@@ -138,3 +138,143 @@ SimTest.add("crates: a perk crate activates the perk", function()
     crate.itemName = "X3_DAMAGE"
     SimTest.waitUntil(function() return PERKS.X3_DAMAGE:isActive() end, 240, "crate falling onto the player")
 end)
+
+SimTest.add("hind: the rocket gunship keeps its distance, lights its pods, then fires a salvo", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    for _, h in ipairs(game.helicopters) do h:destroy() end
+    game.helicopters = {}
+    game.spawnDelay = math.huge
+    local heli = game:spawnSpec({kind = "hind", pattern = "rockets"}) --[[@as Helicopter]]
+    SimTest.expect(heli.states.lit_left ~= nil, "its pods can light up")
+    SimTest.expectEq(heli.imagetable:getLength(), 24, "its own art: 12 frames, and 12 with the pods lit")
+    SimTest.waitUntil(function() return heli.phase == "hover" and not heli:isFlying() end, 200, "it takes up its spot")
+    SimTest.expect(math.abs(heli:centerX() - game.player.position.x) > 100, "off to one side")
+    SimTest.waitUntil(function() return heli.currentState == "lit_left" or heli.currentState == "lit_right" end, 120, "the warning")
+    SimTest.screenshot("hind_01_warning")
+    local function rockets()
+        local n = 0
+        for _, s in ipairs(playdate.graphics.sprite.getAllSprites()) do if H.isA(s, BossRocket) then n += 1 end end
+        return n
+    end
+    SimTest.waitUntil(function() return rockets() >= 3 end, 40, "a salvo of three")
+    SimTest.waitFrames(8)
+    SimTest.screenshot("hind_02_salvo")
+    if SimTest.outDir and playdate.simulator then
+        local t = heli.imagetable
+        local sheet = playdate.graphics.image.new(4 * 140, 2 * 80, playdate.graphics.kColorWhite)
+        playdate.graphics.pushContext(sheet)
+            for i, f in ipairs({1, 2, 5, 9, 12, 13, 14, 15}) do
+                t:getImage(f):draw(((i - 1) % 4) * 140, ((i - 1) // 4) * 80)
+            end
+        playdate.graphics.popContext()
+        playdate.simulator.writeToFile(sheet:scaledImage(2), SimTest.outDir .. "/hind_03_art.png")
+    end
+end)
+
+local function clearSky(game)
+    for _, h in ipairs(game.helicopters) do h:destroy() end
+    game.helicopters = {}
+    game.spawnDelay = math.huge
+end
+
+SimTest.add("looks: each kind and pattern gets its own design; classic brings back the old art", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    clearSky(game)
+    local want = {
+        {{kind = "gunship", pattern = "hover"}, "viper"},
+        {{kind = "scout", pattern = "hover"}, "hornet"},
+        {{kind = "gunship", pattern = "bomber"}, "lifter"},
+        {{kind = "gunship", pattern = "sniper"}, "recon"},
+        {{kind = "gunship", pattern = "strafe"}, "viper"},
+    }
+    for _, w in ipairs(want) do
+        local heli = game:spawnSpec(w[1]) --[[@as Helicopter]]
+        SimTest.expectEq(heli.design, w[2], w[1].kind .. " " .. w[1].pattern)
+        SimTest.expect(heli.pilot == nil, "the design draws its own crew")
+        heli:destroy()
+    end
+    game.helicopters = {}
+    Settings.set("heliLook", "classic")
+    local old = game:spawnSpec({kind = "gunship", pattern = "hover"}) --[[@as Helicopter]]
+    SimTest.expect(old.design == nil and old.pilot ~= nil, "classic: the original art and its pilot")
+    Settings.set("heliLook", "new")
+    old:destroy()
+    game.helicopters = {}
+    if SimTest.outDir and playdate.simulator then
+        local gfx = playdate.graphics
+        local sheet = gfx.image.new(5 * 140, 2 * 80, gfx.kColorWhite)
+        gfx.pushContext(sheet)
+            for i, d in ipairs(HeliArts.DESIGNS) do
+                local t = HeliArts.imagetable(d, 1)
+                t:getImage(1):draw((i - 1) * 140, 0)
+                t:getImage(9):draw((i - 1) * 140, 80)
+            end
+        gfx.popContext()
+        playdate.simulator.writeToFile(sheet:scaledImage(2), SimTest.outDir .. "/looks_01_designs.png")
+    end
+    local heli = game:spawnSpec({kind = "gunship", pattern = "hover"})
+    SimTest.waitUntil(function() return heli.phase == "hover" end, 150, "the viper hovers")
+    SimTest.waitFrames(20)
+    SimTest.screenshot("looks_02_viper")
+end)
+
+SimTest.add("drones: a swarm of three circles over you and they take turns diving", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    clearSky(game)
+    game:spawnSpec({kind = "drone", pattern = "swarm"})
+    SimTest.expectEq(#game.helicopters, 3, "three drones")
+    for _, d in ipairs(game.helicopters) do SimTest.expectEq(d.design, "drone", "drawn as drones") end
+    SimTest.waitUntil(function()
+        for _, d in ipairs(game.helicopters) do if d.phase ~= "hover" then return false end end
+        return true
+    end, 150, "all circling")
+    SimTest.screenshot("drones_01_ring")
+    local seen = {}
+    SimTest.waitUntil(function()
+        local diving = 0
+        for i, d in ipairs(game.helicopters) do
+            if d.phase == "dive" then diving += 1; seen[i] = true end
+        end
+        SimTest.expect(diving <= 1, "one at a time")
+        return seen[1] and seen[2] and seen[3]
+    end, 260, "each takes a turn")
+    -- one or two hits brings one down
+    local d = game.helicopters[1]
+    d:hit({ammo = AMMO_TYPE.MACHINEGUN_BULLET})
+    if d.phase ~= "crash" then d:hit({ammo = AMMO_TYPE.MACHINEGUN_BULLET}) end
+    SimTest.expect(d.phase == "crash" or d.exploded, "a drone is fragile")
+end)
+
+SimTest.add("recon: the scope glints while it lines up a shot", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    clearSky(game)
+    local heli = game:spawnSpec({kind = "gunship", pattern = "sniper"}) --[[@as Helicopter]]
+    SimTest.waitUntil(function() return heli.phase == "aim" end, 200, "aiming")
+    SimTest.waitUntil(function() return heli.glint and heli.glint:isVisible() end, 30, "a glint")
+    SimTest.screenshot("recon_01_glint")
+end)
+
+SimTest.add("lifter: the twin-rotor bomber can unload two paratroopers as it passes", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    clearSky(game)
+    game.director.wave = 4
+    local heli = game:spawnSpec({kind = "gunship", pattern = "bomber"}) --[[@as Helicopter]]
+    SimTest.expectEq(heli.design, "lifter", "a lifter")
+    heli.troopsLeft = 2
+    local before = #game.soldiers
+    SimTest.waitUntil(function() return #game.soldiers >= before + 2 end, 200, "two paratroopers")
+    SimTest.screenshot("lifter_01_drop")
+end)

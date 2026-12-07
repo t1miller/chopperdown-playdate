@@ -13,10 +13,8 @@ local now <const> = playdate.getCurrentTimeMilliseconds
 
 -- rotating a sprite is costly, so the angle is snapped to this many degrees
 -- and the sprite is only re-rotated when the snapped angle changes
-local ROTATION_STEP <const> = 2
-local AIM_LINE_LENGTH <const> = 130
+local ROTATION_STEP <const> = 4   -- (re-rotated only when the snapped angle changes: AnimatedSprite:setTurn)
 local LOB_AIM_DROP <const> = 30        -- lobs aim this far below the target's top
-local CHARGE_DEGREES <const> = 720     -- two full crank turns = full charge
 local MAX_EXTRA_DAMAGE <const> = 1     -- full charge doubles the damage
 -- gatling (machine gun with the crank out): the crank spins the barrels
 local GATLING_HEAT <const> = 1 / 60    -- heat per frame spun too fast (2 s to jam)
@@ -27,11 +25,7 @@ local GATLING_SPREAD <const> = 3       -- degrees of jitter
 
 -- The gun the player holds. It auto-aims at the nearest enemy and fires
 -- while B is held, as fast as the gun's reloadTime allows.
---
--- With the crank out, heavy weapons (gun.manualAim) aim where the crank
--- points instead, with a dotted aim line. Chargeable ones (gun.chargeable)
--- work differently: hold B to lock the aim, crank to charge, release B to
--- fire a stronger shot. With the crank docked everything auto-aims.
+-- (Game picks the target and leads it: Game:updateAim.)
 --
 -- Gatling (Settings "gatling", guns with gatling = true): with the crank
 -- out the crank spins the barrels; each Settings.gatlingDegreesPerShot of
@@ -57,15 +51,7 @@ function AnimatedGun:init(gun)
     self.shownAngle = nil
     self.flipped = false
     self.targetX, self.targetY = 0, 0
-    self.charging = false
-    self.charge = 0
     self.heat, self.jamLeft, self.spinShots, self.spin = 0, 0, 0, 0
-    self.aimLine = AimLine(Z.EFFECT)
-    self.aimLine:hide()
-    -- the harpoon's aimer locks on to what it would hit (Settings "harpoonAim")
-    if gun.fire == "spear" and Settings.get("harpoonAim") == "lock-on" then
-        self.harpoonAim = HarpoonAim()
-    end
 
     self:addState("fire", nil, nil, {frames = gun.framesNormal, loop = false, nextAnimation = "reloading"})
     self:addState("fire_flipped", nil, nil, {frames = gun.framesFlipped, loop = false, nextAnimation = "reloading_flipped"})
@@ -93,14 +79,6 @@ function AnimatedGun:track(playerX, playerY, targetX, targetY)
         playerX + hold.xOffsetFixed + hold.xOffset * cos(rad(self.angle)),
         playerY + hold.yOffsetFixed + hold.yOffset * sin(rad(self.angle))
     )
-end
-
-function AnimatedGun:manualAim()
-    return self.gun.manualAim and not Crank.docked
-end
-
-function AnimatedGun:chargeable()
-    return self.gun.chargeable and not Crank.docked
 end
 
 function AnimatedGun:gatling()
@@ -155,19 +133,13 @@ function AnimatedGun:updateGatling()
 end
 
 function AnimatedGun:update()
-    if self.charging then
-        self.angle = self.lockedAngle
-    elseif self:manualAim() then
-        self.angle = Crank.aimAngle()
+    local ammo = AMMO_TYPE[self.gun.ammoType]
+    if ammo.gravity then
+        -- lobbed shots: tilt up so the arc lands on the target's body
+        -- (a little below the aim point, which is its top edge)
+        self.angle = ballisticAngle(self.x, self.y, self.targetX, self.targetY + LOB_AIM_DROP, ammo.speed, ammo.gravity)
     else
-        local ammo = AMMO_TYPE[self.gun.ammoType]
-        if ammo.gravity then
-            -- lobbed shots: tilt up so the arc lands on the target's body
-            -- (a little below the aim point, which is its top edge)
-            self.angle = ballisticAngle(self.x, self.y, self.targetX, self.targetY + LOB_AIM_DROP, ammo.speed, ammo.gravity)
-        else
-            self.angle = angleTo(self.x, self.y, self.targetX, self.targetY)
-        end
+        self.angle = angleTo(self.x, self.y, self.targetX, self.targetY)
     end
 
     -- face left when aiming into the left half of the circle
@@ -180,27 +152,11 @@ function AnimatedGun:update()
     local snapped = floor(self.angle / ROTATION_STEP + 0.5) * ROTATION_STEP
     if snapped ~= self.shownAngle then
         self.shownAngle = snapped
-        self:setRotation(snapped)
-    end
-
-    if self:manualAim() then
-        local mx, my = self:muzzle()
-        local a = rad(self.angle)
-        if self.harpoonAim then
-            -- (put away while reloading: the line's out, right where it would be)
-            if self:canFire() then self.harpoonAim:aim(mx, my, self.angle) else self.harpoonAim:hide() end
-        else
-            self.aimLine:aim(mx, my, mx + AIM_LINE_LENGTH * cos(a), my + AIM_LINE_LENGTH * sin(a), self.charging)
-        end
-    else
-        self.aimLine:hide()
-        if self.harpoonAim then self.harpoonAim:hide() end
+        self:setTurn(snapped)
     end
 
     if self:gatling() then
         self:updateGatling()
-    elseif self:chargeable() or self.charging then
-        self:updateCharge()
     elseif self.triggerHeld and (self.gun.shotsPerFrame or self:canFire()) then
         -- (the car gatling: several rounds every frame, spraying, no reload)
         local spray = self.gun.spray or 0
@@ -208,29 +164,14 @@ function AnimatedGun:update()
             self:fire(nil, spray > 0 and (math.random() * 2 - 1) * spray or nil)
         end
     end
-    if self.pose ~= "ready" and not self.triggerHeld and not self.charging and self:canFire() then
+    if self.pose ~= "ready" and not self.triggerHeld and self:canFire() then
         self:showPose("ready")
     end
+
 
     -- idle poses are a single still frame; only the firing pose animates
     if self.pose == "fire" then
         self:updateAnimation()
-    end
-end
-
--- hold B: lock the aim and start charging; crank: charge; release: fire
-function AnimatedGun:updateCharge()
-    if self.triggerHeld then
-        if not self.charging and self:canFire() then
-            self.charging = true
-            self.charge = 0
-            self.lockedAngle = self.angle
-        elseif self.charging then
-            self.charge = math.min(1, self.charge + math.abs(Crank.change) / CHARGE_DEGREES)
-        end
-    elseif self.charging then
-        self.charging = false
-        self:fire(self.charge)
     end
 end
 
@@ -253,7 +194,7 @@ function AnimatedGun:setOutOfAmmoCallback(callback)
     self.onOutOfAmmo = callback
 end
 
--- charge: 0..1 from cranking (chargeable guns); scales the damage.
+-- charge: 0..1, extra damage (nothing charges shots now: always 0).
 -- jitter: degrees added to this shot's angle (the gatling's spray)
 function AnimatedGun:fire(charge, jitter)
     -- while the trigger is held, schedule from the previous shot so the
@@ -313,9 +254,6 @@ function AnimatedGun:getReloadProgress()
     if self:gatling() then
         return self.heat * 100   -- the gatling shows its heat instead
     end
-    if self.charging then
-        return math.max(self.charge * 100, 1)
-    end
     if self:canFire() then
         return 0
     end
@@ -323,7 +261,5 @@ function AnimatedGun:getReloadProgress()
 end
 
 function AnimatedGun:remove()
-    self.aimLine:remove()
-    if self.harpoonAim then self.harpoonAim:remove() end
     AnimatedGun.super.remove(self)
 end

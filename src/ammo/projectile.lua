@@ -18,11 +18,6 @@ local TARGETS <const> = {helicopter = true, soldier = true, jeep = true, gunner 
 --             runs out (grenade)
 -- Each explodes on hitting an enemy. (x, y) is the gun's muzzle.
 --
--- Steering (Settings "rocketSteer"): with the crank out, shots in flight
--- turn toward where the crank points, at most Settings.steerRate degrees a
--- frame. "rpg" steers rockets only; "all" steers grenades and a-bombs too
--- (they still fall under gravity).
---
 -- The new look (Settings "weaponLook", ammo.newLook): the art comes already
 -- turned to every heading (look.headings of them, look.flickers frames
 -- each), so it's never rotated in the game; a grenade has look.tumble
@@ -104,30 +99,9 @@ function Projectile:showLook()
     end
 end
 
--- how far to turn this frame toward the crank (0 when not steering)
-function Projectile:steerTurn()
-    local mode = Settings.get("rocketSteer")
-    if mode == "off" or Crank.docked or (mode == "rpg" and self.physics ~= "rocket") then return 0 end
-    local current = self.physics == "rocket" and self.heading or deg(atan(self.vy, self.vx))
-    local diff = (Crank.aimAngle() - current + 540) % 360 - 180
-    local rate = Settings.get("steerRate")
-    return clamp(diff, -rate, rate)
-end
-
 function Projectile:update()
     local ammo = self.ammo
     self.frame += 1
-
-    local turn = self:steerTurn()
-    if turn ~= 0 then
-        if self.physics == "rocket" then
-            self.heading = (self.heading + turn) % 360
-        else
-            local speed = math.sqrt(self.vx * self.vx + self.vy * self.vy)
-            local a = atan(self.vy, self.vx) + rad(turn)
-            self.vx, self.vy = speed * cos(a), speed * sin(a)
-        end
-    end
 
     if self.physics == "rocket" then
         self.speed = min(self.speed + ammo.accel, ammo.maxSpeed)

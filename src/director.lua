@@ -7,7 +7,7 @@ Director.__index = Director
 
 Director.KILLS_PER_WAVE = 5
 Director.BOSS_EVERY = 5           -- waves
-Director.SKIES = {"clear", "rain", "night"}
+Director.SKIES = {"clear", "rain"}
 Director.LEVELS = {"jungle", "snow", "reef", "embers", "swamp", "sky", "moon"}   -- in rotation order (Levels.<name>)
 Director.WAVES_PER_LEVEL = 2
 
@@ -46,6 +46,10 @@ function Director:nextHelicopter()
     if self:isBossWave() then
         return {kind = "boss", pattern = "boss"}
     end
+    -- from wave 4, now and then a Hind: the rocket gunship, with its own attack
+    if self.wave >= 4 and self.rng:chance(0.2) then return {kind = "hind", pattern = "rockets"} end
+    -- from wave 3, now and then a swarm of three drones
+    if self.wave >= 3 and self.rng:chance(0.15) then return {kind = "drone", pattern = "swarm"} end
     local kind = (self.wave >= 3 and self.rng:chance(0.4)) and "scout" or "gunship"
     return {kind = kind, pattern = self.rng:pick(self:patternsUnlocked())}
 end
@@ -69,7 +73,7 @@ function Director:onKill(kind)
     return false
 end
 
--- the sky for the current wave: clear, rain, night, clear, ... (a level
+-- the sky for the current wave: clear, rain, clear, ... (a level
 -- can have its own list of weathers)
 function Director:sky(skies)
     skies = skies or Director.SKIES

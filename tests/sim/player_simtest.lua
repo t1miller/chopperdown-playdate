@@ -105,3 +105,63 @@ SimTest.add("player: camera follows the player across the level", function()
     SimTest.expectEq(ox, -game.cameraX, "draw offset matches camera")
     SimTest.screenshot("02_scrolled")
 end)
+
+SimTest.add("player: army crawl, down and left/right creeps along, dug in too", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    H.pinHelicopter(game)
+    local p = game.player
+    local x0 = p.position.x
+    SimTest.hold(H.DOWN)
+    SimTest.hold(H.RIGHT)
+    SimTest.waitFrames(30)
+    SimTest.expect(p.crouching, "crouched")
+    local moved = p.position.x - x0
+    SimTest.expect(moved > 15 and moved < 60, ("crawled slowly: %.0f px in a second"):format(moved))
+    SimTest.screenshot("player_crawl")
+    SimTest.release(H.RIGHT)
+    -- dig in, then crawl: the foxhole comes too
+    H.crank(0, -40)
+    SimTest.waitUntil(function() return p.dig >= 1 end, 60, "dug in")
+    H.crank(0, 0)
+    local x1 = p.position.x
+    SimTest.hold(H.LEFT)
+    SimTest.waitFrames(30)
+    SimTest.expect(p.dig > 0, "still dug in")
+    SimTest.expect(x1 - p.position.x > 8, ("crawled dug in: %.0f px"):format(x1 - p.position.x))
+    SimTest.expect(math.abs(p.mound.x - p.position.x) < 2, "the mound comes along")
+    SimTest.release(H.LEFT)
+    SimTest.release(H.DOWN)
+end)
+
+SimTest.add("player: jetpack boots, hold A in the air to fly up on a gauge that refills", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    H.pinHelicopter(game)
+    Settings.set("jetpack", "on")
+    local p = game.player
+    local y0 = p.position.y
+    SimTest.hold(H.A)         -- jump, and keep holding: the boots take over
+    SimTest.just[H.A] = true
+    SimTest.waitFrames(45)
+    local top = p.position.y
+    SimTest.expect(y0 - top > 80, ("flew up: %.0f px"):format(y0 - top))
+    SimTest.expect(p.jetFuel < Settings.get("jetFuel") * 30, "burning fuel")
+    SimTest.expect(p.jetMeter and p.jetMeter:isVisible(), "the JET gauge shows")
+    SimTest.screenshot("player_jetpack")
+    -- keep holding till it's dry: it can't climb any more
+    SimTest.waitUntil(function() return p.jetFuel <= 0 end, 120, "out of fuel")
+    SimTest.release(H.A)
+    SimTest.waitUntil(function() return p.onGround end, 120, "back down")
+    local fuel = p.jetFuel
+    SimTest.waitFrames(30)
+    SimTest.expect(p.jetFuel > fuel, "refilling on the ground")
+    Settings.set("jetpack", "off")
+    local y1 = p.position.y
+    SimTest.hold(H.A)
+    SimTest.just[H.A] = true
+    SimTest.waitFrames(45)
+    SimTest.release(H.A)
+    SimTest.expect(y1 - p.position.y < 80, "off: just a jump")
+    Settings.reset()
+end)
