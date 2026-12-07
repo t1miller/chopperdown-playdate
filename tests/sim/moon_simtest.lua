@@ -86,7 +86,9 @@ SimTest.add("moon: landers leave when the level does, helicopters come back", fu
     SimTest.expect(heli.isLander, "a lander")
     game:loadLevel("jungle")
     SimTest.waitFrames(2)
-    SimTest.expect(heli.removed or not heli:isVisible() or firstOf(Helicopter) ~= heli, "the lander's gone")
+    local still = false
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do still = still or s == heli end
+    SimTest.expect(not still, "the lander's gone")
     local new = game:spawnHelicopter()
     SimTest.expect(not new.isLander, "a helicopter in the jungle")
 end)

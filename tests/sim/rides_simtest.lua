@@ -200,3 +200,38 @@ SimTest.add("battleship: the reef boss rides the surface, weak points below the 
     SimTest.screenshot("rides_11_battleship_sinking")
     SimTest.waitUntil(function() return boss.exploded end, 300, "sunk")
 end)
+
+SimTest.add("rides: in a hijacked car the gatling is your only gun, never runs dry, and sprays", function()
+    local game = onLevel("jungle")
+    Settings.set("carGatling", "on")
+    Settings.set("carGatlingRate", 2)
+    local before = game.gun.gun
+    local jeep = game:spawnJeep(1)
+    jeep.grenadeLeft = math.huge
+    landed(jeep)
+    local ride = hijack(game, jeep)
+    SimTest.waitFrames(2)
+    SimTest.expect(game.gun.gun.vehicleOnly, "the car's gatling")
+    SimTest.expectEq(game.gun.gun.label, "gatling", "labelled gatling")
+    -- up doesn't switch guns while you drive
+    SimTest.tap(H.UP)
+    SimTest.waitFrames(2)
+    SimTest.expect(game.gun.gun.vehicleOnly, "still the gatling")
+    local fired = 0
+    local onBullet = Bullet.init
+    Bullet.init = function(self, ...)
+        onBullet(self, ...)
+        if self.ammo and self.ammo.isPlayerShooting then fired += 1 end
+    end
+    SimTest.holdFor(H.B, 15)
+    Bullet.init = onBullet
+    SimTest.expect(fired >= 25, "a huge rate: " .. fired .. " rounds in 15 frames")
+    SimTest.screenshot("rides_12_car_gatling")
+    -- hop out: your own gun back
+    SimTest.tap(H.A)
+    SimTest.waitFrames(3)
+    SimTest.expect(game.player.vehicle ~= ride, "out of the car")
+    SimTest.expect(not game.gun.gun.vehicleOnly, "the gatling stays with the car")
+    SimTest.expectEq(game.gun.gun, before, "your own gun back")
+    Settings.reset()
+end)

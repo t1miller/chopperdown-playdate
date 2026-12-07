@@ -1,5 +1,6 @@
 import 'library/AnimatedSprite'
 import 'helicopter/art'
+import 'vehicles/playerheliart'
 import 'crank'
 import 'settings'
 import 'effects'
@@ -15,11 +16,10 @@ local FADE <const> = 0.006               -- progress lost per frame when you sto
 local REACH <const> = 40                 -- how close the player must be
 
 -- flying it
-local SCALE <const> = 0.6
 local ACCEL <const>, DRAG <const>, MAX_SPEED <const> = 0.6, 0.9, 5
 local TAKEOFF_FRAMES <const> = 30
 local MIN_Y <const>, MAX_Y <const> = 0, 140
-local DOOR_X <const>, DOOR_Y <const> = 0.5, 0.82   -- where the player stands, as a share of the size
+local DOOR_X <const>, DOOR_Y <const> = PlayerHeliArt.DOOR_X, PlayerHeliArt.DOOR_Y   -- where you sit
 
 Hotwire = {}
 
@@ -65,16 +65,17 @@ end
 
 -- A hotwired helicopter the player flies for Settings.hotwireSeconds: the
 -- d-pad flies it, your gun fires from the door as usual, A bails out.
--- When the fuel runs out you drop out and it flies off.
-class("PlayerHeli").extends(AnimatedSprite)
+-- When the fuel runs out you drop out and it flies off. Drawn as your own
+-- rescue chopper (vehicles/playerheliart), tilting as it flies.
+class("PlayerHeli").extends(gfx.sprite)
 
 function PlayerHeli:init(x, groundY, player)
-    PlayerHeli.super.init(self, HeliArt.imagetable(SCALE))
+    PlayerHeli.super.init(self)
+    self.frames = PlayerHeliArt.frames()
+    self.turn, self.tilt = 1, 2
+    self:setImage(self.frames[2][1])
     self.tag = "playerheli"
     self.clearsOnLevelChange = true
-    self:addState("fly_left", 1, 4, {loop = true})
-    self:addState("fly_right", 1, 4, {loop = true, flip = gfx.kImageFlippedX})
-    self:changeState("fly_right", true)
     self:setCenter(0, 0)
     self:setZIndex(Z.HELICOPTER)
     self.vx, self.vy = 0, 0
@@ -84,6 +85,7 @@ function PlayerHeli:init(x, groundY, player)
     self.fuel = self.fuelFrames
     self.facingLeft = false
     self:moveTo(x - self.width / 2, groundY - self.height)
+    self:add()
     self.fuelMeter = Meter("FUEL")
     self.player = player
     player:climbOut()
@@ -93,9 +95,20 @@ function PlayerHeli:init(x, groundY, player)
 end
 
 function PlayerHeli:face(left)
-    if left ~= self.facingLeft then
-        self.facingLeft = left
-        self:changeState(left and "fly_left" or "fly_right", true)
+    self.facingLeft = left
+end
+
+-- spins the rotors, tilts with the speed (nose into the way it's going)
+function PlayerHeli:updateAnimation()
+    self.turn = self.turn % 4 + 1
+    local forward = self.facingLeft and -self.vx or self.vx
+    self.tilt = forward > 1.5 and 1 or (forward < -1.5 and 3 or 2)
+    self:setImage(self.frames[self.tilt][self.turn], self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped)
+    -- downwash kicking up dust when it's low
+    if self.turn == 1 and Map.current then
+        local cx = self.x + self.width / 2
+        local ground = Map.current:groundY(cx)
+        if ground - (self.y + self.height) < 50 then Effects.smoke(cx + math.random(-30, 30), ground - 3, 3, 4) end
     end
 end
 
@@ -129,11 +142,13 @@ function PlayerHeli:carry(player)
     player.position.y = self.y + self.height * DOOR_Y
     player.vx, player.vy = 0, 0
     player.onGround = false   -- airborne kills count
+    player:setCrouching(true)  -- sitting in the door
     player:moveTo(player.position.x, player.position.y)
 end
 
 function PlayerHeli:bailOut(player)
     player.vehicle = nil
+    player:setCrouching(false)
     player.vx, player.vy = self.vx * 20, 0
     player.onGround = false
     self.fuelMeter:remove()

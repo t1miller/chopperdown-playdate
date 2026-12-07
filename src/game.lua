@@ -1,3 +1,4 @@
+import 'perf'
 import 'player/player'
 import 'map/map'
 import 'levels/levels'
@@ -476,11 +477,14 @@ function Game:update()
     if not self.playing then return end
 
     self:updateGun()
+    Perf.lap("gun")
 
     local player = self.player
     player:step()
+    Perf.lap("player")
     local px, py = player.position.x, player.position.y
     self:updateHelicopters(px, py)
+    Perf.lap("helicopters")
     self:updateSoldiers(px, py)
     self:updateJeeps(px, py)
 
@@ -489,21 +493,33 @@ function Game:update()
         self.aimX, self.aimY = target:aimPoint()
     end
     self.gun:track(px, py, self.aimX or px, self.aimY or 0)
+    Perf.lap("enemies+aim")
 
     -- the ground under the player: searchlights aim there (steady while jumping)
     if player.onGround or not self.groundY then self.groundY = py end
     self.sky:update(self.helicopters, px, self.groundY, self.gun.x, self.gun.y)
+    Perf.lap("sky")
     self:updateCamera(px)
+    Perf.lap("camera")
     self.band:update(self.director.wave)
+    Perf.lap("band")
     self.hud:show{
         health = player:getHealth(), maxHealth = player.maxHealth,
         gun = self.gun.gun, reload = self.gun:getReloadProgress(),
         wave = self.director.wave, score = self.score.total, combo = self.score.combo,
     }
+    Perf.lap("hud")
 
     if player:isDead() then
         self:gameOver()
     end
+end
+
+-- driving a hijacked car with Settings "carGatling" on: the car's gatling
+-- is the only gun
+function Game:drivingCar()
+    local v = self.player.vehicle
+    return v ~= nil and v.tag == "ridejeep" and Settings.on("carGatling")
 end
 
 function Game:updateGun()
@@ -511,17 +527,29 @@ function Game:updateGun()
         self.outOfAmmo = false
         self.inventory:removeCurrentGun()
     end
+    if self:drivingCar() then
+        if not self.gun.gun.vehicleOnly then
+            self.gun:remove()
+            local gatling = table.shallowcopy(VEHICLE_GATLING)
+            gatling.shotsPerFrame = Settings.get("carGatlingRate")
+            self.gun = AnimatedGun(gatling)
+            Popup(self.player.position.x, self.player.position.y - 60, {"GATLING!"})
+        end
+        self.gun:setTriggerHeld(isPressed(playdate.kButtonB))
+        return
+    end
     if justPressed(playdate.kButtonUp) then
         self.inventory:nextGun()
     end
-    if self.inventory:getCurrentGun() ~= self.gun.gun then
-        self:equipCurrentGun()
+    if self.gun.gun.vehicleOnly or self.inventory:getCurrentGun() ~= self.gun.gun then
+        self:equipCurrentGun()   -- (out of the car: your own gun back)
     end
     self.gun:setTriggerHeld(isPressed(playdate.kButtonB))
 end
 
 function Game:gameOver()
     self.playing = false
+    Perf.save()   -- (perflog.json: tools/perflog.sh)
     if self.player.vehicle then self.player.vehicle:eject() end
     for _, heli in ipairs(self.helicopters) do heli:destroy() end
     self.helicopters = {}
@@ -592,13 +620,24 @@ function Game.frame(game)
         game.debugPanel:draw()
         return
     end
+    Perf.beginFrame()
     game:update()
     Debug.updateOverlay()
-    spriteUpdate()
+    spriteUpdate()            -- every sprite's update, then drawing what changed
+    Perf.lap("sprites+draw")
     frameTimerUpdate()
     timerUpdate()
+    Perf.lap("timers")
+    Perf.endFrame({level = game.levelName, wave = game.director and game.director.wave})
     if DEBUG or Debug.showFPS then
         -- below the stats line when that's showing too
         playdate.drawFPS(DISPLAY_WIDTH - 18, Debug.showStats and 16 or 0)
+    end
+    if Debug.perfGraph then
+        Perf.drawGraph()
+        Perf.graphShown = true
+    elseif Perf.graphShown then
+        Perf.clearGraph()
+        Perf.graphShown = false
     end
 end

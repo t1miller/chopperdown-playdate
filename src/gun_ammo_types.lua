@@ -175,6 +175,26 @@ GUN_TYPE = {
     },
 }
 
+-- The gatling bolted to a hijacked car (Game:updateGun, Settings
+-- "carGatling"): the only gun while you drive, never runs dry, and sprays
+-- rounds out at a huge rate, several a frame. Not one of the guns you find
+-- (it's not in GUN_TYPE), so it never turns up in crates.
+VEHICLE_GATLING = gun{
+    label = "gatling",
+    imgTable = "images/guns/machinegun",
+    newLook = {imgTable = "images/guns/machinegun-new", muzzleInset = 9, shift = 6},
+    xOffsetFixed = 0, yOffsetFixed = -7, xOffset = 5, yOffset = 2,
+    ammo = 0,
+    infinite = true,
+    reloadTime = 1 / 60,
+    framesNormal = QUICK_FRAMES, framesFlipped = QUICK_FRAMES_FLIPPED,
+    fire = "single",
+    sound = "light",
+    ammoType = "MACHINEGUN_BULLET",
+    spray = 6,                -- degrees either way each round strays
+    vehicleOnly = true,
+}
+
 -- Ammo definitions are shared, read-only data: never modify them at runtime.
 -- Shots spawn at the gun's muzzle; projectiles are placed just ahead of it
 -- using their own image size.

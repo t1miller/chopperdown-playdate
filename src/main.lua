@@ -20,3 +20,8 @@ local game = Game()
 function playdate.update()
     Game.frame(game)
 end
+
+-- the system menu opening: a good moment to save the performance log
+function playdate.gameWillPause()
+    Perf.save()
+end

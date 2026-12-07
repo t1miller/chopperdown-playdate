@@ -7,9 +7,25 @@ local TITLE_FONT <const> = gfx.font.new("fonts/Roobert-11-Bold")
 local FONT <const> = gfx.font.new("fonts/Roobert-9-Mono-Condensed")
 local W <const>, H <const> = DISPLAY_WIDTH, DISPLAY_HEIGHT
 local ROW_H <const> = 14
-local LIST_TOP <const> = 26
-local VISIBLE_ROWS <const> = 13
+local TABS_Y <const> = 24
+local LIST_TOP <const> = 42
+local VISIBLE_ROWS <const> = 12
 local VALUE_X <const> = 230
+
+-- The tabs, and which tab each of the saved settings' sections goes in
+-- (Settings.DEFS headers; one not listed here goes in GAME).
+local TABS <const> = {"GAME", "SPAWN", "WORLD", "BAND", "RIDES", "GUNS", "CRANK", "PERF"}
+local SECTION_TAB <const> = {
+    ["CRANK SETTINGS (saved)"] = "CRANK",
+    ["VISIBILITY (saved)"] = "WORLD",
+    ["HELICOPTERS (saved)"] = "SPAWN",
+    ["VEHICLES (saved)"] = "RIDES",
+    ["MOVES (saved)"] = "GAME",
+    ["WEAPONS (saved)"] = "GUNS",
+    ["HARPOON (saved)"] = "GUNS",
+    ["MAPS (saved)"] = "WORLD",
+    ["CREATURES' BAND (saved)"] = "BAND",
+}
 
 local SPAWNS <const> = {"hover", "strafe", "bomber", "sniper", "scout", "boss", "paratrooper", "jeep"}
 local SKIES <const> = {"auto", "clear", "rain", "snow", "ash", "fog", "night"}
@@ -27,9 +43,11 @@ local function crateItems()
     return items
 end
 
--- The debug panel: a list over the paused game. Up/down picks a row,
--- left/right changes it, A toggles or runs it, B closes. Opened from the
--- "debug" system menu item; Game.frame pauses the game while it's open.
+-- The debug panel: tabs of lists over the paused game. Up/down picks a row,
+-- left/right changes it, A toggles or runs it, B closes. Up from a tab's
+-- first row reaches the tab bar, where left/right (or A) switch tabs and
+-- down goes back into the list. Opened from the "debug" system menu item;
+-- Game.frame pauses the game while it's open.
 --
 -- Row kinds: toggle (a Debug flag), choice (left/right through a list;
 -- applied right away with onChange, or run with A via action), action (A),
@@ -39,10 +57,11 @@ class("DebugPanel").extends()
 function DebugPanel:init()
     DebugPanel.super.init(self)
     self.open = false
-    self.selected = 1
+    self.selected = 1   -- a row of the current tab (0: the tab bar)
     self.top = 1
     self.message = ""
-    self.rows = {
+    local rows = {
+        {tab = "GAME"},
         {label = "Restart game", action = function() Debug.game:newGame() end, close = true},
         {section = "PLAYER"},
         {label = "God mode", toggle = "godMode"},
@@ -56,15 +75,37 @@ function DebugPanel:init()
         {label = "Crate rate", choices = Debug.CRATE_RATES, index = 4, onChange = function(v) Debug.crateRate = v end},
         {label = "Drop crate", choices = crateItems(), index = 1, action = function(v) Debug.dropCrate(v) end, done = "crate dropped"},
         {label = "Kill all enemies", action = Debug.killAll, done = "all enemies down"},
+        {tab = "WORLD"},
+        {section = "LEVEL AND SKY"},
+        {label = "Level", choices = Director.LEVELS, index = 1, action = function(v) Debug.setLevel(v) end, done = "level loaded"},
+        {label = "Sky", choices = SKIES, index = 1, onChange = function(v) Debug.setSky(v) end},
         {section = "DISPLAY"},
         {label = "Show FPS", toggle = "showFPS"},
         {label = "Show hitboxes", toggle = "showHitboxes"},
         {label = "Show stats", toggle = "showStats"},
-        {label = "Level", choices = Director.LEVELS, index = 1, action = function(v) Debug.setLevel(v) end, done = "level loaded"},
-        {label = "Sky", choices = SKIES, index = 1, onChange = function(v) Debug.setSky(v) end},
+        {tab = "BAND"},
+        {section = "THE BAND"},
         {label = "Creatures in cave", number = true, min = 0, get = function() return Debug.game.band.members end,
             onChange = function(n) Debug.setBand(n) end},
         {label = "Summon next creature", action = Debug.summonCreature, done = "on its way", close = true},
+        {tab = "PERF"},
+        {section = "PERFORMANCE LOGGER (perf.lua)"},
+        {label = "Log frame times", toggle = "perfLogging"},
+        {label = "Frame graph", toggle = "perfGraph"},
+        {label = "Slow frames so far", action = function() end, done = "", info = function()
+            local s = Perf.summary()
+            return ("%d of %d (%.1f%%)"):format(s.slowFrames, s.frames, s.slowPercent)
+        end},
+        {label = "Slowest part (avg)", action = function() end, done = "", info = function()
+            local p = Perf.summary().parts[1]
+            return p and ("%s %.1fms"):format(p.name, p.avg) or "-"
+        end},
+        {label = "Worst frame", action = function() end, done = "", info = function()
+            return ("%.1fms"):format(Perf.summary().worstMS)
+        end},
+        {label = "Save perf log", action = function() Perf.save() end, done = "saved perflog.json"},
+        {label = "Clear perf log", action = function() Perf.reset() end, done = "perf log cleared"},
+        {tab = "GAME"},
         {section = "TIME, CRANK AND SAVE"},
         {label = "Game speed", choices = SPEEDS, index = 2, onChange = function(v) Debug.setSpeed(v) end},
         {label = "Freeze enemies", toggle = "freezeEnemies"},
@@ -73,8 +114,33 @@ function DebugPanel:init()
         {label = "Reset save data", action = Debug.resetSave, confirm = true, done = "save data reset"},
     }
     for _, def in ipairs(Settings.DEFS) do
-        self.rows[#self.rows + 1] = def.section and {section = def.section} or {label = def.label, setting = def}
+        if def.section then
+            rows[#rows + 1] = {tab = SECTION_TAB[def.section] or "GAME"}
+            rows[#rows + 1] = {section = def.section}
+        else
+            rows[#rows + 1] = {label = def.label, setting = def}
+        end
     end
+    -- sort them into tabs ({tab = ...} entries switch which tab rows go in;
+    -- "Spawning and waves" sits in SPAWN)
+    self.tabs = {}
+    local byName = {}
+    for i, name in ipairs(TABS) do
+        self.tabs[i] = {name = name, rows = {}}
+        byName[name] = self.tabs[i]
+    end
+    local tab = byName.GAME
+    for _, r in ipairs(rows) do
+        if r.tab then
+            tab = byName[r.tab]
+        else
+            if r.section == "SPAWNING AND WAVES" then tab = byName.SPAWN end
+            tab.rows[#tab.rows + 1] = r
+        end
+    end
+    self.tab = 1
+    self.rows = self.tabs[1].rows
+    self.allRows = rows
     self.inputHandler = {
         upButtonDown = function() self:move(-1) end,
         downButtonDown = function() self:move(1) end,
@@ -106,33 +172,70 @@ function DebugPanel:close()
     gfx.sprite.addDirtyRect(-ox, 0, W, H)
 end
 
+-- the tab bar, as a row (selected = 0)
+local TAB_ROW <const> = {label = "tabs", tabBar = true}
+
 function DebugPanel:row()
+    if self.selected == 0 then return TAB_ROW end
     return self.rows[self.selected]
 end
 
--- finds a row by label (tests drive the panel this way)
+function DebugPanel:tabName()
+    return self.tabs[self.tab].name
+end
+
+-- shows tab i (by number or name), at its first row
+function DebugPanel:showTab(i, selected)
+    if type(i) == "string" then
+        for k, t in ipairs(self.tabs) do
+            if t.name == i then i = k end
+        end
+    end
+    self.tab = i
+    self.rows = self.tabs[i].rows
+    self.top = 1
+    self.selected = selected or 0
+    self.confirming = nil
+end
+
+-- finds a row by label, on any tab (tests drive the panel this way)
 function DebugPanel:select(label)
-    for i, r in ipairs(self.rows) do
-        if r.label == label then self.selected = i return r end
+    for t, tab in ipairs(self.tabs) do
+        for i, r in ipairs(tab.rows) do
+            if r.label == label then
+                self:showTab(t, i)
+                self:scrollTo(i)
+                return r
+            end
+        end
     end
     error("no debug row " .. label)
 end
 
-function DebugPanel:move(d)
-    local i = self.selected
-    repeat
-        i = (i - 1 + d) % #self.rows + 1
-    until not self.rows[i].section
-    self.selected = i
-    self.confirming = nil
+function DebugPanel:scrollTo(i)
     if i < self.top then self.top = i end
     if i >= self.top + VISIBLE_ROWS then self.top = i - VISIBLE_ROWS + 1 end
-    if i <= 3 then self.top = 1 end   -- keep Restart game and the first header in view
+    if i <= 2 then self.top = 1 end   -- keep the first header in view
+end
+
+-- up/down: through the tab's rows (skipping headers), the tab bar above
+-- the first
+function DebugPanel:move(d)
+    local n = #self.rows
+    local i = self.selected
+    repeat
+        i = (i + d) % (n + 1)   -- 0 is the tab bar
+    until i == 0 or not self.rows[i].section
+    self.selected = i
+    self.confirming = nil
+    if i == 0 then self.top = 1 else self:scrollTo(i) end
 end
 
 function DebugPanel:change(d)
     local r = self:row()
-    if r.toggle then
+    if r.tabBar then
+        self:showTab((self.tab - 1 + d) % #self.tabs + 1)
+    elseif r.toggle then
         Debug[r.toggle] = not Debug[r.toggle]
     elseif r.setting then
         local def = r.setting
@@ -151,7 +254,9 @@ end
 
 function DebugPanel:activate()
     local r = self:row()
-    if r.toggle or r.setting then
+    if r.tabBar then
+        self:change(1)
+    elseif r.toggle or r.setting then
         self:change(1)
     elseif r.action then
         if r.confirm and self.confirming ~= r then
@@ -167,6 +272,7 @@ function DebugPanel:activate()
 end
 
 local function valueText(r)
+    if r.info then return r.info() end
     if r.toggle then return Debug[r.toggle] and "[ON ]" or "[off]" end
     if r.number then return "< " .. r.get() .. " >" end
     if r.setting then return "< " .. Settings.format(r.setting, Settings.get(r.setting.key)) .. " >" end
@@ -188,9 +294,26 @@ function DebugPanel:draw()
     gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
 
     gfx.setFont(TITLE_FONT)
-    gfx.drawText("DEBUG", 10, 6)
+    gfx.drawText("DEBUG", 10, 4)
     gfx.setFont(FONT)
-    gfx.drawTextAligned("A run  <> change  B close", W - 10, 8, kTextAlignment.right)
+    local help = self.selected == 0 and "<> tab  v into it  B close" or "A run  <> change  ^ tabs  B close"
+    gfx.drawTextAligned(help, W - 10, 6, kTextAlignment.right)
+
+    -- the tab bar: the current tab boxed (filled while the bar's selected)
+    local tw = (W - 16) // #self.tabs
+    for i, t in ipairs(self.tabs) do
+        local x = 8 + (i - 1) * tw
+        if i == self.tab then
+            if self.selected == 0 then
+                gfx.fillRect(x, TABS_Y, tw - 2, ROW_H)
+                gfx.setImageDrawMode(gfx.kDrawModeFillBlack)
+            else
+                gfx.drawRect(x, TABS_Y, tw - 2, ROW_H)
+            end
+        end
+        gfx.drawTextAligned(t.name, x + tw // 2 - 1, TABS_Y + 1, kTextAlignment.center)
+        gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
+    end
     gfx.drawLine(8, LIST_TOP - 3, W - 8, LIST_TOP - 3)
 
     for i = self.top, math.min(self.top + VISIBLE_ROWS - 1, #self.rows) do
