@@ -1,0 +1,60 @@
+# Publishes a release when a "Release vX.Y.Z" pull request (from
+# cut-release.yml) merges into main: tags the merge vX.Y.Z and creates the
+# GitHub Release with the changelog entry and ChopperDown-vX.Y.Z.pdx.zip.
+# Runs whenever src/pdxinfo changes on main; does nothing if its version is
+# already tagged or has no CHANGELOG.md entry (not a release).
+name: Publish release
+
+on:
+  push:
+    branches: [main]
+    paths: [src/pdxinfo]
+  workflow_dispatch:
+
+concurrency: publish-release
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read the version from src/pdxinfo
+        id: version
+        run: |
+          version=$(sed -n 's/^version=//p' src/pdxinfo)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already released"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          elif ! grep -q "^## v$version " CHANGELOG.md 2>/dev/null; then
+            # src/pdxinfo changed outside a release pull request
+            echo "no CHANGELOG.md entry for v$version: not a release"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.released != 'true'
+        uses: ./.github/actions/setup-playdate
+      - name: Build
+        if: steps.version.outputs.released != 'true'
+        run: tools/build_release.sh
+      - name: Create the release
+        if: steps.version.outputs.released != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            awk -v v="## v$VERSION " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
+            echo
+            echo "## Install"
+            echo "Download \`ChopperDown-v$VERSION.pdx.zip\` below, upload it at [play.date/account/sideload](https://play.date/account/sideload/), then download it on the Playdate from Settings > Games."
+            echo
+            echo "It updates an existing install and keeps its saves. To play in the Simulator, unzip it and open \`ChopperDown.pdx\`, or build from source (\`git checkout v$VERSION && pdc src ChopperDown.pdx\`)."
+          } > notes.md
+          gh release create "v$VERSION" "build/release/ChopperDown-v$VERSION.pdx.zip" \
+              --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
