@@ -32,21 +32,28 @@ case "$BUMP" in
     patch) NEXT="$MAJOR.$MINOR.$((PATCH + 1))" ;;
 esac
 
-if [ -n "$LAST_TAG" ]; then
-    # GitHub's merge commits read "Merge pull request #N from owner/branch",
-    # then a blank line and the pull request's title
-    ENTRIES=$(git log --merges --first-parent --format='%s%x1f%b%x1e' "$LAST_TAG..HEAD" |
-        awk 'BEGIN { RS = "\x1e"; FS = "\x1f" }
-             match($1, /Merge pull request #[0-9]+/) {
-                 n = substr($1, RSTART + 20, RLENGTH - 20)
-                 title = $2; sub(/^[\n ]+/, "", title); sub(/\n.*/, "", title)
-                 if (title == "") title = "(no title)"
-                 printf "- %s (#%s)\n", title, n
-             }')
-    [ -n "$ENTRIES" ] || ENTRIES="- No pull requests merged since the last release."
-else
-    ENTRIES="- First release from GitHub; everything since version $CURRENT."
-fi
+# the pull requests merged since the last release (before the first tag,
+# all of them), newest first, leaving out earlier release pull requests.
+# Merge commits read "Merge pull request #N from owner/branch", then a blank
+# line and the pull request's title; squash merges read "Title (#N)".
+RANGE=HEAD
+[ -z "$LAST_TAG" ] || RANGE="$LAST_TAG..HEAD"
+ENTRIES=$(git log --first-parent --format='%s%x1f%b%x1e' "$RANGE" |
+    awk 'BEGIN { RS = "\x1e"; FS = "\x1f" }
+         { subject = $1; sub(/^[\n ]+/, "", subject); title = ""; n = "" }
+         match(subject, /^Merge pull request #[0-9]+/) {
+             n = substr(subject, 21, RLENGTH - 20)
+             title = $2; sub(/^[\n ]+/, "", title); sub(/\n.*/, "", title)
+             if (title == "") title = "(no title)"
+         }
+         n == "" && match(subject, / \(#[0-9]+\)$/) {
+             n = substr(subject, RSTART + 3, RLENGTH - 4)
+             title = substr(subject, 1, RSTART - 1)
+         }
+         n != "" && title !~ /^Release v[0-9]/ { printf "- %s (#%s)\n", title, n }')
+[ -n "$ENTRIES" ] || ENTRIES="- No pull requests merged since the last release."
+[ -n "$LAST_TAG" ] || ENTRIES="- First release from GitHub; everything since version $CURRENT:
+$ENTRIES"
 
 BUILD=$(sed -n 's/^buildNumber=//p' src/pdxinfo)
 BUILD=$((${BUILD:-0} + 1))
