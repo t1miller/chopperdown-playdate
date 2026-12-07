@@ -1,3 +1,4 @@
 .vscode
 
-*.pdxperflog.json
+*.pdx
+perflog.json
