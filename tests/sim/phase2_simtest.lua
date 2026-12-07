@@ -93,34 +93,55 @@ end)
 
 -- ------------------------------------------------------------------- boss
 
-SimTest.add("boss: pods first, then the exposed rotor; the hull is armoured", function()
-    local game = setup()
+local function bossFight(game)
+    local p = game.player   -- (mid-level, so it's all on screen)
+    p.position.x = 600
+    p:moveTo(p.position.x, p.position.y)
+    SimTest.waitUntil(function() return p.onGround end, 60, "on the ground")
     game.director.wave = 10
     for _, heli in ipairs(game.helicopters) do heli:destroy() end
     game.helicopters = {}
     game.spawnDelay = 0
     SimTest.waitUntil(function() return game.helicopter and game.helicopter.kind == "boss" end, 30, "the boss")
     local boss = game.helicopter --[[@as Boss]]
-    SimTest.expectEq(H.countClass(BossBar), 1, "boss health bar")
     SimTest.waitUntil(function() return boss.phase == "fight" end, 200, "the boss to arrive")
+    return boss
+end
+
+SimTest.add("boss: turret and pods first, then the core behind its hatch; the hull is armoured", function()
+    local game = setup()
+    local boss = bossFight(game)
+    SimTest.expectEq(H.countClass(BossBar), 1, "boss health bar")
     SimTest.screenshot("52_boss")
+    local turret, front, rear, core = boss.parts[1], boss.parts[2], boss.parts[3], boss.parts[4]
+    SimTest.expectEq(core.name, "core", "the core last")
+    for _, p in ipairs(boss.parts) do
+        local _, top = p:getBounds()
+        SimTest.expect(top >= boss.y + 66, p.name .. " hangs under the hull, where shots from below reach it")
+    end
+    SimTest.expect(core.shielded, "core shut away at first")
+    boss:hitPart(core, {ammo = {damage = 50}})
+    SimTest.expectEq(core.health, core.maxHealth, "the shut hatch takes no damage")
+    SimTest.expect(boss:currentTarget() ~= core, "auto-aim goes for a turret or pod")
 
-    local front, rear, rotor = boss.parts[1], boss.parts[2], boss.parts[3]
-    SimTest.expect(rotor.shielded, "rotor shielded at first")
-    boss:hitPart(rotor, {ammo = {damage = 50}})
-    SimTest.expectEq(rotor.health, 300, "shielded rotor takes no damage")
-    SimTest.expect(boss:currentTarget() == front, "auto-aim goes for a pod")
+    -- each part warns before it fires
+    SimTest.waitUntil(function() return turret.warn > 0 or front.warn > 0 or rear.warn > 0 end, 200, "a warning flash")
+    SimTest.screenshot("52_boss_warning")
+    SimTest.waitUntil(function() return H.countClass(BossRocket) > 0 end, 300, "rockets from a pod")
+    SimTest.screenshot("52_boss_rockets")
 
+    boss:hitPart(turret, {ammo = {damage = 999}})
     boss:hitPart(front, {ammo = {damage = 999}})
-    SimTest.expect(not front:isAlive(), "front pod destroyed")
-    SimTest.expect(rotor.shielded, "rotor still shielded with one pod left")
+    SimTest.expect(core.shielded, "core still shut with a pod left")
     boss:hitPart(rear, {ammo = {damage = 999}})
-    SimTest.expect(not rotor.shielded, "rotor exposed once both pods are gone")
-    SimTest.expect(boss:currentTarget() == rotor, "auto-aim goes for the rotor")
-    SimTest.waitUntil(function() return H.countClass(Bomb) > 0 end, 120, "the rotor phase bombing")
+    SimTest.expect(not core.shielded and boss.enraged, "the hatch blows open")
+    SimTest.expect(boss:currentTarget() == core, "auto-aim goes for the core")
+    SimTest.waitUntil(function() return H.countClass(Bomb) > 0 end, 120, "the core phase bombing")
+    SimTest.waitUntil(function() return boss.y > 30 end, 120, "it comes lower")
+    SimTest.screenshot("53_boss_core")
 
     local scoreBefore = game.score.total
-    boss:hitPart(rotor, {ammo = {damage = 999}})
+    boss:hitPart(core, {ammo = {damage = 999}})
     SimTest.expectEq(boss.phase, "crash", "boss going down")
     SimTest.expect(game.score.total >= scoreBefore + 2000, "boss worth 2000+")
     SimTest.expectEq(game.director.wave, 11, "next wave after the boss")
@@ -132,21 +153,32 @@ end)
 
 SimTest.add("boss: shots at the hull bounce off; weak points take real shots", function()
     local game = setup()
-    game.director.wave = 10
-    for _, heli in ipairs(game.helicopters) do heli:destroy() end
-    game.helicopters = {}
-    game.spawnDelay = 0
-    SimTest.waitUntil(function() return game.helicopter and game.helicopter.kind == "boss" end, 30, "the boss")
-    local boss = game.helicopter --[[@as Boss]]
-    SimTest.waitUntil(function() return boss.phase == "fight" end, 200, "arrival")
-    local hull = Bullet(boss.x + boss.width / 2, boss.y + 70, 270, AMMO_TYPE.MACHINEGUN_BULLET)
+    local boss = bossFight(game)
+    Bullet(boss.x + 175, boss.y + 60, 270, AMMO_TYPE.MACHINEGUN_BULLET)
     SimTest.waitFrames(6)
     for _, p in ipairs(boss.parts) do
         SimTest.expectEq(p.health, p.maxHealth, p.name .. " untouched by a hull hit")
     end
     SimTest.hold(H.B)
-    SimTest.waitUntil(function() return boss.parts[1].health < 150 or boss.parts[2].health < 150 end, 240, "machine gun hitting a pod")
+    SimTest.waitUntil(function()
+        for _, p in ipairs(boss.parts) do
+            if p.health < p.maxHealth then return true end
+        end
+        return false
+    end, 240, "machine gun hitting a weak point")
     SimTest.release(H.B)
+end)
+
+SimTest.add("boss: you can shoot it down for real, core and all", function()
+    local game = setup()
+    local boss = bossFight(game)
+    Debug.godMode, Debug.infiniteAmmo = true, true
+    H.equip(game, "UZI")
+    SimTest.hold(H.B)
+    SimTest.waitUntil(function() return boss.enraged end, 900, "the turret and pods shot off")
+    SimTest.waitUntil(function() return boss.phase == "crash" end, 900, "the core shot out")
+    SimTest.release(H.B)
+    Debug.godMode, Debug.infiniteAmmo = false, false
 end)
 
 -- ---------------------------------------------------------------- wrecks
@@ -193,10 +225,10 @@ SimTest.add("terrain: rocket and a-bomb blasts flatten plants and bridge rails, 
     local game = setup()
     local map = Map.current
     local BLANK = 0   -- empty: the background shows through
-    -- a bridge rail tile (row 8, column 15 of the map) and the ground below
-    local railX, railY = 290, 150
+    -- a bridge rail tile (row 9, column 15 of the map) and the ground below
+    local railX, railY = 290, 170
     local groundX, groundY = 200, 230
-    SimTest.expectEq(map:tileAt(railX, railY), 6, "bridge rail tile to start with")
+    SimTest.expectEq(map:tileAt(railX, railY), Levels.jungle.tileIds.RAIL, "bridge rail tile to start with")
     local ground = map:tileAt(groundX, groundY)
 
     -- an RPG rocket going off at the rail
@@ -215,7 +247,7 @@ SimTest.add("terrain: rocket and a-bomb blasts flatten plants and bridge rails, 
     SimTest.expect(game.player.onGround, "still on solid ground")
 
     -- grenades don't flatten scenery (only rockets and the a-bomb)
-    local plantX, plantY = 30, 100
+    local plantX, plantY = 30, 150   -- (the monstera on the mound at the start)
     local plant = map:tileAt(plantX, plantY)
     Projectile(plantX, plantY, 0, AMMO_TYPE.GRENADE):explode()
     SimTest.expectEq(map:tileAt(plantX, plantY), plant, "grenade leaves the plant")

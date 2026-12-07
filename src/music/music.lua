@@ -1,11 +1,17 @@
 -- Plays the creatures' band: one sequencer track per instrument, built from
--- Song. Parts are switched on as creatures join; the one walking in plays
--- loud, the ones already in the cave are muffled until the finale.
+-- the song they're playing (Music.SONGS). Parts are switched on as
+-- creatures join; the one on its way in plays loud, the ones already in
+-- the cave are muffled until the finale.
 --
 -- Separate from sound effects: the "sound" menu option picks off, music
 -- only, or music and effects. Tests mute everything (Music.muteAll).
 
 import 'music/song'
+import 'music/sumer'
+import 'music/hiddenpast'
+import 'music/agincourt'
+import 'music/tunes'
+import 'music/tunes/all'
 
 local snd <const> = playdate.sound
 
@@ -28,18 +34,36 @@ local VOICES <const> = {
 
 Music = {}
 
+-- the songs the band knows, by their Settings "bandSong" name. Each has the
+-- same eleven parts (Song.PARTS), so the band can play any of them.
+Music.SONGS = {
+    {key = "hava nagila", title = "Hava Nagila", song = Song},
+    {key = "sumer", title = Sumer.TITLE, song = Sumer},
+    {key = "hidden past", title = HiddenPast.TITLE, credit = HiddenPast.CREDIT, song = HiddenPast},
+    {key = "agincourt", title = Agincourt.TITLE, song = Agincourt},
+}
+-- ...and the songs for each map (music/tunes)
+for _, tune in ipairs(Tunes.LIST) do
+    Music.SONGS[#Music.SONGS + 1] = {key = tune.key, title = tune.TITLE, credit = tune.CREDIT, song = tune}
+end
+local byKey = {}
+for _, s in ipairs(Music.SONGS) do byKey[s.key] = s end
+Music.byKey = byKey
+
 local enabled = true
 local muted = false
-local sequence, tracks, instruments, volumes   -- built on first use
+local sequences = {}                          -- song key -> {sequence, tracks, instruments}, built on first use
+local sequence, tracks, instruments           -- the current song's
+local volumes = {}
 local synths = {}                             -- every voice (for Music.probe)
 -- what the band is doing, kept even when silent (tests read it)
-Music.state = {playing = false, members = 0, featured = nil, loops = nil}
+Music.state = {playing = false, members = 0, featured = nil, loops = nil, song = Music.SONGS[1].key}
 
-local function build()
-    sequence = snd.sequence.new()
-    sequence:setTempo(Song.STEPS_PER_SECOND)
-    tracks, instruments, volumes = {}, {}, {}
-    for i, part in ipairs(Song.build()) do
+-- one instrument per part (each song has its own: the Playdate won't
+-- share an instrument between two sequences)
+local function buildInstruments()
+    local list = {}
+    for i, part in ipairs(Song.PARTS) do
         local v = VOICES[part.instrument]
         local synth = snd.synth.new(v[1])
         synth:setADSR(v[2], v[3], v[4], v[5])
@@ -50,14 +74,35 @@ local function build()
             inst:addVoice(voice)
             synths[#synths + 1] = voice
         end
-        local track = snd.track.new()
-        track:setInstrument(inst)
-        -- (shifted one step: works whether steps count from 0 or 1)
-        for _, n in ipairs(part.notes) do track:addNote(n[1] + 1, n[2], n[3], n[4]) end
-        sequence:addTrack(track)
-        tracks[i], instruments[i] = track, inst
-        volumes[i] = v[6]
+        list[i], volumes[i] = inst, v[6]
     end
+    return list
+end
+
+-- makes the current song's sequence the one that plays (building it once)
+local function build()
+    local key = Music.state.song
+    if not sequences[key] then
+        local song = byKey[key].song
+        local seq = snd.sequence.new()
+        seq:setTempo(song.STEPS_PER_SECOND)
+        local list, insts = {}, buildInstruments()
+        for i, part in ipairs(song.build()) do
+            local track = snd.track.new()
+            track:setInstrument(insts[i])
+            -- (shifted one step: works whether steps count from 0 or 1)
+            for _, n in ipairs(part.notes) do track:addNote(n[1] + 1, n[2], n[3], n[4]) end
+            seq:addTrack(track)
+            list[i] = track
+        end
+        sequences[key] = {sequence = seq, tracks = list, instruments = insts, length = song.LENGTH}
+    end
+    local built = sequences[key]
+    sequence, tracks, instruments = built.sequence, built.tracks, built.instruments
+end
+
+local function songLength()
+    return sequences[Music.state.song].length
 end
 
 local probing
@@ -72,7 +117,7 @@ local function apply()
         end
         return
     end
-    if not sequence then build() end
+    if not sequence or sequence ~= (sequences[s.song] or {}).sequence then build() end
     for i, track in ipairs(tracks) do
         track:setMuted(i > s.members)
         local loud = s.featured == nil or s.featured == i
@@ -80,7 +125,7 @@ local function apply()
     end
     if not sequence:isPlaying() then
         sequence:goToStep(1)
-        sequence:setLoops(1, Song.LENGTH + 1, s.loops or 0)
+        sequence:setLoops(1, songLength() + 1, s.loops or 0)
         sequence:play()
     end
 end
@@ -115,6 +160,29 @@ function Music.stop()
     apply()
 end
 
+-- Switches the band to another song (a key in Music.SONGS). If they're
+-- playing, the new song starts from the top.
+function Music.setSong(key)
+    assert(byKey[key], "unknown song " .. tostring(key))
+    local s = Music.state
+    if s.song == key then return end
+    if sequence and sequence:isPlaying() then
+        sequence:stop()
+        sequence:allNotesOff()
+    end
+    s.song = key
+    apply()
+end
+
+function Music.title(key)
+    return byKey[key or Music.state.song].title
+end
+
+-- who wrote it, for songs that need a credit (nil for traditional ones)
+function Music.credit(key)
+    return byKey[key or Music.state.song].credit
+end
+
 function Music.isPlaying()
     return Music.state.playing
 end
@@ -125,7 +193,7 @@ end
 probing = false
 
 function Music.startSilentProbe()
-    if not sequence then build() end
+    build()
     probing = true
     for i, track in ipairs(tracks) do
         track:setMuted(false)
@@ -133,7 +201,7 @@ function Music.startSilentProbe()
     end
     sequence:stop()
     sequence:goToStep(1)
-    sequence:setLoops(1, Song.LENGTH + 1, 0)
+    sequence:setLoops(1, songLength() + 1, 0)
     sequence:play()
 end
 

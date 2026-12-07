@@ -48,12 +48,15 @@ PERKS = {
 -- Run-wide settings from the chosen modifier (Game sets these per run).
 RunModifier = {damage = 1}
 
--- Everything the player's shots get multiplied by: the 3x damage perk and
--- the glass-cannon modifier.
+-- Everything the player's shots get multiplied by: the 3x damage perk,
+-- the glass-cannon modifier, and riding a hijacked vehicle.
 function playerDamageScale()
     local scale = RunModifier.damage or 1
     if PERKS.X3_DAMAGE:isActive() then
         scale *= PERKS.X3_DAMAGE.value
+    end
+    if Player and Player.current and Player.current.vehicle then
+        scale *= Settings.get("vehicleGun")
     end
     return scale
 end

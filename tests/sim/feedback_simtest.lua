@@ -165,7 +165,9 @@ SimTest.add("muzzle: rockets start just ahead of the barrel tip", function()
         if H.isA(s, Projectile) then rocket = s end
     end
     SimTest.expect(rocket ~= nil, "a rocket was fired")
-    local half = AMMO_TYPE.RPG.imgTable[1]:getSize() / 2
+    -- (the new look's rocket starts with its nozzle at the tip)
+    local look = ammoLook(AMMO_TYPE.RPG)
+    local half = look and look.ahead or AMMO_TYPE.RPG.imgTable[1]:getSize() / 2
     local d = dist(rocket.x, rocket.y, mx, my)
     SimTest.expect(math.abs(d - half) <= 8, ("rocket center %.1f px past the tip, expected ~%.1f"):format(d, half))
 end)

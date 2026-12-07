@@ -7,8 +7,7 @@ local gfx <const> = playdate.graphics
 local abs <const>, rand <const> = math.abs, math.random
 local isPressed <const>, justPressed <const> = playdate.buttonIsPressed, playdate.buttonJustPressed
 
-local W <const>, H <const>, BODY_TOP <const>, STEP_UP <const> = Jeep.WIDTH, Jeep.HEIGHT, Jeep.BODY_TOP, Jeep.STEP_UP
-local GRAVITY <const> = 0.5
+local STEP_UP <const> = Jeep.STEP_UP
 local THROTTLE <const> = 0.25         -- px/frame of speed per degree/frame of cranking
 local ACCEL <const> = 0.15            -- how quickly the speed follows the crank
 local BOARD_DEGREES <const> = 30      -- crank this much while touching it to get in
@@ -16,11 +15,10 @@ local PARKED_FRAMES <const> = 20 * 30 -- an empty jeep stays this long
 local FUEL_FRAMES <const> = 30 * 30   -- then it runs dry under you
 local RAM_SPEED <const> = 2.5         -- faster than this, it runs enemies over
 local RAM_DAMAGE <const> = 40
-local SEAT_X <const>, SEAT_Y <const> = -3, -5   -- player's feet, from the jeep's ground point
 local HOP_OUT_VY <const> = -260
 
--- What's left of the general's jeep (Settings "jeepRide"). Walk up to it
--- and crank to climb in. Crank forward (clockwise) to drive the way it
+-- What's left of the general's jeep, snow carrier or sub (Settings
+-- "jeepRide"). Walk up to it and crank to climb in. Crank forward (clockwise) to drive the way it
 -- faces, backward to reverse; how fast you crank is the throttle. Left and
 -- right turn it around, A hops out. Runs enemies over, and runs out of
 -- fuel after a while.
@@ -30,8 +28,11 @@ function RideJeep.enabled()
     return Settings.on("jeepRide")
 end
 
-function RideJeep:init(x, y, facingLeft)
+-- modelName: which of Jeep.MODELS it was ("jeep" by default)
+function RideJeep:init(x, y, facingLeft, modelName)
     RideJeep.super.init(self)
+    self.model = Jeep.MODELS[modelName or "jeep"]
+    local m = self.model
     self.tag = "ridejeep"
     self.clearsOnLevelChange = true
     self.facingLeft = facingLeft
@@ -43,9 +44,9 @@ function RideJeep:init(x, y, facingLeft)
     self.lifeLeft = PARKED_FRAMES
     self.fuel = FUEL_FRAMES
     self.hinted = false
-    self:setImage(Jeep.EMPTY_IMAGES[1], facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped)
+    self:setImage(m.empty[1], facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped)
     self:setCenter(0.5, 1)
-    self:setCollideRect(4, H - BODY_TOP, W - 8, BODY_TOP)
+    self:setCollideRect(4, m.h - m.bodyTop, m.w - 8, m.bodyTop)
     self:setZIndex(Z.PLAYER - 1)
     self:moveTo(x, y)
     self:add()
@@ -65,7 +66,7 @@ function RideJeep:update()
 
     -- parked: settle on the ground, smoke, wait for the player
     self:fall()
-    if self.frame % 11 == 0 then Effects.smoke(self.x + rand(-8, 8), self.y - BODY_TOP, 2, 4) end
+    if self.frame % 11 == 0 then Jeep.puff(self --[[@as any]], self.x + rand(-8, 8), self.y - self.model.bodyTop, 2, 4) end
     self.lifeLeft -= 1
     if self.lifeLeft <= 0 then self:destroy() return end
     if self.lifeLeft < 60 then self:setVisible(self.lifeLeft % 6 >= 3) end
@@ -74,7 +75,7 @@ function RideJeep:update()
     if player and not player.vehicle and not Crank.docked then
         if not self.hinted then
             self.hinted = true
-            Popup(self.x, self.y - H - 10, {"CRANK TO DRIVE"})
+            Popup(self.x, self.y - self.model.h - 10, {"CRANK TO DRIVE"})
         end
         self.boarding += abs(Crank.change)
         if self.boarding >= BOARD_DEGREES then self:board(player) end
@@ -88,14 +89,14 @@ function RideJeep:board(player)
     self.boarding = 0
     self:setVisible(true)
     player:climbOut()
-    player.vehicle = self
+    player:boarded(self)
     player.vx, player.vy = 0, 0
     player:setZIndex(Z.PLAYER - 2)   -- sits down behind the bodywork
 end
 
 -- gravity and the ground; returns true when on the ground
 function RideJeep:fall()
-    self.vy += GRAVITY
+    self.vy += self.model.gravity
     local _, _, collisions, count = self:moveWithCollisions(self.x, self.y + self.vy)
     local onGround = false
     for i = 1, count do
@@ -105,7 +106,7 @@ function RideJeep:fall()
             onGround = c.normal.y < 0 or onGround
         end
     end
-    if self.y > DISPLAY_HEIGHT + H then self:destroy() end
+    if self.y > DISPLAY_HEIGHT + self.model.h then self:destroy() end
     return onGround
 end
 
@@ -113,7 +114,7 @@ end
 -- the player in the seat.
 function RideJeep:carry(player)
     if justPressed(playdate.kButtonA) or self.fuel <= 0 or self.state == "gone" then
-        if self.fuel <= 0 then Popup(self.x, self.y - H - 10, {"OUT OF GAS"}) end
+        if self.fuel <= 0 then Popup(self.x, self.y - self.model.h - 10, {"OUT OF GAS"}) end
         self:hopOut(player)
         return
     end
@@ -147,7 +148,8 @@ function RideJeep:carry(player)
             self.speed = 0
         end
     end
-    local minX, maxX = W / 2, WORLD_MAX_X - W / 2
+    local m = self.model
+    local minX, maxX = m.w / 2, WORLD_MAX_X - m.w / 2
     if self.x < minX or self.x > maxX then self:moveTo(clamp(self.x, minX, maxX), self.y) end
     self:fall()
     if self.state == "gone" then
@@ -158,15 +160,15 @@ function RideJeep:carry(player)
     -- wheels turn with the speed; exhaust when you gun it
     self.wheel += abs(self.speed) / 4
     local flip = self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped
-    self:setImage(Jeep.EMPTY_IMAGES[math.floor(self.wheel) % 2 + 1], flip)
+    self:setImage(m.empty[math.floor(self.wheel) % 2 + 1], flip)
     if abs(target) > 2 and self.frame % 4 == 0 then
-        Effects.smoke(self.x - heading * W / 2, self.y - 6, 1, 4)
+        Jeep.puff(self --[[@as any]], self.x - heading * m.w / 2, self.y - 6, 1, 4)
     end
-    self.fuelMeter:show(self.x, self.y - H - 26, self.fuel / FUEL_FRAMES, self.fuel < 5 * 30)
+    self.fuelMeter:show(self.x, self.y - m.h - 26, self.fuel / FUEL_FRAMES, self.fuel < 5 * 30)
 
     -- the player rides in the seat
     player.facingLeft = self.facingLeft
-    player.position.x, player.position.y = self.x + SEAT_X * dir, self.y + SEAT_Y
+    player.position.x, player.position.y = self.x + m.seat.x * dir, self.y + m.seat.y
     player.vx, player.vy = 0, 0
     player.onGround = true
     player:setCrouching(true)        -- the crouch frame reads as sitting
@@ -189,7 +191,7 @@ function RideJeep:hopOut(player)
     player:setCrouching(false)
     player.vy, player.vx = HOP_OUT_VY, 0
     player.onGround = false
-    player.position.y = self.y - BODY_TOP - 2
+    player.position.y = self.y - self.model.bodyTop - 2
     self.fuelMeter:hide()
     if self.state ~= "gone" then
         self.state = "parked"

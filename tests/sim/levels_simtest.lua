@@ -1,5 +1,5 @@
 ---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
--- Levels: the jungle overhaul (background, canopy, river and sharks)
+-- Levels: the jungle overhaul (background, waterfall and palms)
 -- and level rotation.
 
 local gfx <const> = playdate.graphics
@@ -12,12 +12,12 @@ local function setup()
     return game
 end
 
-SimTest.add("jungle: see-through sky with a parallax background and hanging vines", function()
+SimTest.add("jungle: see-through sky with a parallax background, open to the top", function()
     local game = setup()
     SimTest.expectEq(Level.current.name, "jungle", "jungle level")
     SimTest.expectEq(Map.current:tileAt(100, 50), 0, "the sky tile is empty (see-through)")
     SimTest.expectEq(H.countClass(Background), 1, "background")
-    SimTest.expectEq(H.countClass(Canopy), 1, "canopy vines")
+    SimTest.expect(rawget(_G, "Canopy") == nil, "no canopy: no leaves or vines across the top")
     H.pinHelicopter(game)
     SimTest.screenshot("120_jungle")
     -- parallax: walking right moves the background less than the camera
@@ -33,32 +33,45 @@ SimTest.add("jungle: see-through sky with a parallax background and hanging vine
     SimTest.expect(bgMoved > 0 and bgMoved < camMoved * 0.6, ("background scrolled slower: %d vs %d"):format(bgMoved, camMoved))
 end)
 
-SimTest.add("jungle: sharks circle in the river under the bridge and leap", function()
+SimTest.add("jungle: mountains behind, and a waterfall pouring off a cliff by the cave", function()
     local game = setup()
-    local map = Map.current
-    SimTest.expect(map.water ~= nil, "a river")
-    SimTest.expectEq(#map.sharks, 2, "two sharks")
-    local shark = map.sharks[1]
-    local x = shark.x
-    SimTest.waitFrames(10)
-    SimTest.expect(shark.x ~= x, "the fin moves")
-    SimTest.expect(map.water:contains(shark.x, shark.y), "stays in the water")
-    shark:leap()
-    SimTest.waitFrames(12)
-    SimTest.expect(shark:isLeaping() and shark.y < map.water.surfaceY, "out of the water mid-leap")
-    -- look under the bridge
-    game.player.position.x = 330
-    SimTest.waitFrames(2)
-    SimTest.screenshot("121_shark_leap")
-    SimTest.waitUntil(function() return not shark:isLeaping() end, 40, "back in the water")
-    SimTest.expect(H.countClass(Splash) > 0, "splash")
+    SimTest.expectEq(H.countClass(Waterfall), 1, "a waterfall")
+    local fall
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if H.isA(s, Waterfall) then fall = s end
+    end
+    local fx, top, bottom = Background.waterfall("jungle")
+    local caveX = Background.cave("jungle")
+    local outline = Background.caveOutline()
+    SimTest.expect(fx < caveX + outline[1][1] and fx > caveX + outline[1][1] - 80, "just left of the cave mountain")
+    SimTest.expect(bottom - top > 60, "a tall drop")
+    SimTest.expectEq(fall.x, (fx - 4 - Background.scroll()) % 640 > DISPLAY_WIDTH
+        and (fx - 4 - Background.scroll()) % 640 - 640 or (fx - 4 - Background.scroll()) % 640, "scrolls with the background")
+    local first = fall:getImage()
+    SimTest.waitFrames(4)
+    SimTest.expect(fall:getImage() ~= first, "the water's falling")
+    SimTest.expect(fall:getZIndex() > Z.BACKGROUND and fall:getZIndex() < Z.BIGFOOT, "in front of the scenery, behind the creatures")
+    -- palm trees along the level, behind the ground
+    local palms = 0
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if s:getZIndex() == Z.PALMS then palms += 1 end
+    end
+    SimTest.expect(palms >= 3, "palm trees: " .. palms)
+    -- no water under the bridge
+    SimTest.expect(Map.current.water == nil, "no river under the bridge")
+    game.sky:set("clear")
+    local heli = H.pinHelicopter(game)
+    heli:moveTo(heli.x, -150)   -- (out of the way of the view)
+    SimTest.waitFrames(4)
+    SimTest.screenshot("121_jungle_mountains")
 end)
 
 SimTest.add("levels: blasts leave see-through holes in the scenery", function()
     local game = setup()
     local map = Map.current
-    map:blast(290, 150, 20)
-    SimTest.expectEq(map:tileAt(290, 150), 0, "rail gone, background behind it")
+    SimTest.expectEq(map:tileAt(290, 170), Levels.jungle.tileIds.RAIL, "a rope rail on the bridge")
+    map:blast(290, 170, 20)
+    SimTest.expectEq(map:tileAt(290, 170), 0, "rail gone, background behind it")
 end)
 
 SimTest.add("rng: the Playdate (32-bit numbers) gives the same sequence as desktop Lua", function()
@@ -102,8 +115,7 @@ SimTest.add("levels: swapping the level mid-game cleans up the old one", functio
     for _ = 1, 3 do game:loadLevel("jungle") end
     SimTest.waitFrames(2)
     SimTest.expectEq(H.countClass(Background), 1, "one background")
-    SimTest.expectEq(H.countClass(Canopy), 1, "one canopy")
-    SimTest.expectEq(H.countClass(Shark), 2, "two sharks")
+    SimTest.expectEq(H.countClass(Shark), 0, "no sharks")
     SimTest.expect(#gfx.sprite.getAllSprites() <= before + 2, ("no sprite leak: %d -> %d"):format(before, #gfx.sprite.getAllSprites()))
     SimTest.expect(#playdate.timer.allTimers() <= timers, ("no timer leak: %d -> %d"):format(timers, #playdate.timer.allTimers()))
     SimTest.expect(game.player.onGround or game.player.position.x == PLAYER_START_X, "player back at the start")
@@ -138,6 +150,51 @@ local function slideAfterRun(game, x, frames)
     SimTest.waitFrames(45)
     return p.position.x - x0
 end
+
+SimTest.add("jungle: eight screens long, camp to outpost, and you can run the whole way", function()
+    local game = setup()
+    local map = Map.current
+    SimTest.expectEq(map.columns, 168, "168 tiles across")
+    SimTest.expectEq(WORLD_MAX_X, 3360, "3360 px of world")
+    SimTest.expectEq(CAMERA_MAX_X, 3360 - DISPLAY_WIDTH, "the camera goes to the far end")
+    SimTest.expect(map:tileAt(20, 190) == Levels.jungle.tileIds.MOSS
+        or map:tileAt(20, 190) ~= 0, "mossy ground of its own")
+    SimTest.expect(map.pool ~= nil and map.cascade ~= nil, "a pool with a waterfall")
+    Debug.freezeEnemies = true
+    -- each zone, for a look
+    local p = game.player
+    for _, shot in ipairs({{60, "125_jungle_camp"}, {330, "126_jungle_bridge"}, {1500, "127_jungle_ruins"},
+            {2060, "128_jungle_waterfall"}, {2540, "129_jungle_log"}, {3150, "129_jungle_outpost"}}) do
+        teleport(p, shot[1], 40)
+        SimTest.waitUntil(function() return p.onGround end, 90, "landed at " .. shot[1])
+        SimTest.waitFrames(6)
+        SimTest.screenshot(shot[2])
+    end
+    -- the cave's still in view at the far end (the backdrop scrolls slower)
+    local caveX = Background.cave("jungle")
+    local onScreen = caveX - Background.scroll()
+    SimTest.expect(onScreen > -60 and onScreen < DISPLAY_WIDTH + 60, "the cave's in view at the far end: " .. onScreen)
+    -- run it: from the start, right, jumping now and then, to the outpost
+    teleport(p, PLAYER_START_X, 200)
+    SimTest.waitUntil(function() return p.onGround end, 90, "back at the start")
+    SimTest.hold(H.RIGHT)
+    local frames, stuckAt, stuck = 0, p.position.x, 0
+    while p.position.x < 3200 and frames < 1800 do
+        if frames % 24 == 0 then
+            SimTest.holdFor(H.A, 10)   -- a full jump
+            frames += 10
+        else
+            SimTest.waitFrames(1)
+            frames += 1
+        end
+        if math.abs(p.position.x - stuckAt) < 1 then stuck += 1 else stuck, stuckAt = 0, p.position.x end
+        SimTest.expect(stuck < 120, "never stuck: stopped at x=" .. math.floor(p.position.x))
+    end
+    SimTest.releaseAll()
+    Debug.freezeEnemies = false
+    SimTest.expect(p.position.x >= 3200, ("ran to the outpost: x=%d after %d frames"):format(math.floor(p.position.x), frames))
+    SimTest.expectEq(game.cameraX, CAMERA_MAX_X, "the camera at the far end")
+end)
 
 SimTest.add("snow: the level loads with its own ground, pines, snowmen and mountains", function()
     local game = onLevel("snow")
@@ -187,7 +244,7 @@ end)
 SimTest.add("reef: underwater with a sunken ship, sharks and bubbles", function()
     local game = onLevel("reef")
     SimTest.expectEq(Level.current.name, "reef", "reef level")
-    SimTest.expectEq(Level.current.jeeps, false, "no jeeps underwater")
+    SimTest.expectEq(Level.current.general, "nr1", "the general comes in a sub")
     local shark = Map.current.reefSharks[1]
     shark.waitLeft = 1
     SimTest.waitFrames(70)
@@ -231,13 +288,41 @@ SimTest.add("reef: swimming is floaty: slow sinking, A strokes upward, capped at
     SimTest.screenshot("127_reef_surface")
 end)
 
-SimTest.add("levels: wave 3 moves to the snowfield, wave 5 to the reef, wave 7 back to the jungle", function()
+SimTest.add("levels: wave 3 the snowfield, 5 the reef, 7 Ember Crags, 9 the Bayou, 11 Cloud Isles, 13 the moon, 15 the jungle", function()
     local game = setup()
-    for _, step in ipairs({{3, "snow"}, {5, "reef"}, {7, "jungle"}}) do
+    for _, step in ipairs({{3, "snow"}, {5, "reef"}, {7, "embers"}, {9, "swamp"}, {11, "sky"}, {13, "moon"}, {15, "jungle"}}) do
         game.director.wave = step[1]
         game:startWave()
         SimTest.waitFrames(5)
         SimTest.expectEq(Level.current.name, step[2], "wave " .. step[1])
-        SimTest.expect(game.sky.kind ~= "rain" or step[2] == "jungle", "weather suits the level")
+        SimTest.expect(game.sky.kind ~= "rain" or step[2] == "jungle" or step[2] == "swamp" or step[2] == "sky", "weather suits the level")
     end
+end)
+
+SimTest.add("jungle: toucans drawn in code, every frame, beside the original sheet", function()
+    local game = setup()
+    local new, classic = ToucanArt.imagetable(), Assets.imagetable("images/map/toucan")
+    SimTest.expectEq(new:getLength(), 24, "the same 24 frames as the sheet")
+    local w, h = new:getImage(1):getSize()
+    SimTest.expect(w == 64 and h == 47, "the same size")
+    SimTest.expect(Settings.get("toucanLook") == "new", "new by default")
+    local found = false
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if s.tag == "toucan" then found = found or s:getImage() ~= nil end
+    end
+    SimTest.expect(found, "toucans in the jungle")
+    if SimTest.outDir and playdate.simulator then
+        local sheet = gfx.image.new(6 * 66, 8 * 49, gfx.kColorWhite)
+        gfx.pushContext(sheet)
+            for i = 1, 24 do
+                local col, row = (i - 1) % 6, (i - 1) // 6
+                new:getImage(i):draw(col * 66, row * 49)
+                classic:getImage(i):draw(col * 66, (row + 4) * 49)
+            end
+        gfx.popContext()
+        playdate.simulator.writeToFile(sheet:scaledImage(2), SimTest.outDir .. "/jungle_toucans.png")
+    end
+    H.pinHelicopter(game)
+    SimTest.waitFrames(20)
+    SimTest.screenshot("jungle_toucans_in_game")
 end)

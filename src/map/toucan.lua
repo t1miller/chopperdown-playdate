@@ -1,5 +1,8 @@
 import 'library/AnimatedSprite'
+import 'map/toucanart'
+import 'settings'
 
+local gfx <const> = playdate.graphics
 local rand <const> = math.random
 
 local IDLE_ANIMATIONS <const> = {"squawk", "look_up", "look_down"}
@@ -9,7 +12,9 @@ local IDLE_INTERVAL_MS <const> = 4000
 class("Toucan").extends(AnimatedSprite)
 
 function Toucan:init(x, y, flySpeed)
-    Toucan.super.init(self, Assets.imagetable("images/map/toucan"))
+    -- drawn in code (map/toucanart), or the original sheet (Settings "toucanLook")
+    local sheet = Settings.get("toucanLook") == "classic" and Assets.imagetable("images/map/toucan") or ToucanArt.imagetable()
+    Toucan.super.init(self, sheet)
 
     self.tag = "toucan"
     self.flySpeed = flySpeed
@@ -26,7 +31,8 @@ end
 function Toucan:update()
     if self.flySpeed ~= 0 then
         self:moveBy(self.flySpeed, 0)
-        if self.x > WORLD_MAX_X then   -- they start off the left edge
+        -- (they start off the left edge of the screen)
+        if self.x > WORLD_MAX_X or self.x > -gfx.getDrawOffset() + DISPLAY_WIDTH + 60 then
             self:remove()
             return
         end

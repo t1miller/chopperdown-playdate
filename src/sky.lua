@@ -88,8 +88,10 @@ local FLAKES <const> = 40
 -- big soft flakes drifting down, swaying
 class("SnowOverlay").extends(gfx.sprite)
 
-function SnowOverlay:init()
+-- ash: grey flecks and specks falling slower, for Ember Crags
+function SnowOverlay:init(ash)
     SnowOverlay.super.init(self)
+    self.ash = ash
     self.flakes = {}
     for i = 1, FLAKES do
         self.flakes[i] = {x = rand(0, DISPLAY_WIDTH), y = rand(-10, DISPLAY_HEIGHT), speed = 0.6 + rand() * 1.0,
@@ -107,7 +109,7 @@ end
 function SnowOverlay:update()
     self.frame += 1
     for _, f in ipairs(self.flakes) do
-        f.y += f.speed
+        f.y += self.ash and f.speed * 0.6 or f.speed
         f.x += math.sin(self.frame / 25 + f.phase) * 0.5 - 0.15
         if f.y > self.height then f.y, f.x = rand(-10, 0), rand(0, DISPLAY_WIDTH + 30) end
         if f.x < -4 then f.x = DISPLAY_WIDTH end
@@ -122,7 +124,10 @@ function SnowOverlay:draw()
     gfx.setColor(gfx.kColorXOR)
     for _, f in ipairs(self.flakes) do
         local x, y = floor(f.x), floor(f.y)
-        if f.size == 2 then
+        if self.ash then
+            gfx.fillRect(x, y, f.size, 1)              -- a fleck of ash, tumbling
+            if f.size == 2 then gfx.fillRect(x + 1 - (floor(f.y / 9) % 2) * 2, y + 1, 1, 1) end
+        elseif f.size == 2 then
             gfx.fillRect(x - 2, y, 5, 1)
             gfx.fillRect(x, y - 2, 1, 2)
             gfx.fillRect(x, y + 1, 1, 2)
@@ -177,6 +182,55 @@ end
 -- Darkness over the jungle with a searchlight cone from each helicopter's
 -- lamp to the ground under the player. The overlay sits just above the
 -- map, so sprites stay visible on top.
+-- ------------------------------------------------------------ fog
+
+-- The Bayou's fog: a white haze over everything but a clear patch round
+-- you, so helicopters loom out of it. One image, drawn once, slid along to
+-- keep the clear patch on the player.
+local FOG_W <const>, FOG_H <const> = DISPLAY_WIDTH * 2, DISPLAY_HEIGHT * 2
+local FOG_CLEAR_W <const>, FOG_CLEAR_H <const> = 200, 150
+
+local fogImage = nil
+local function makeFog()
+    local img = gfx.image.new(FOG_W, FOG_H, gfx.kColorClear)
+    local cx, cy = FOG_W // 2, FOG_H // 2
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorWhite)
+        ditherBlack(0.6, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect(0, 0, FOG_W, FOG_H)
+        -- the clear patch, thinning to it through a ring of lighter haze
+        gfx.setColor(gfx.kColorClear)
+        gfx.fillEllipseInRect(cx - FOG_CLEAR_W * 0.75, cy - FOG_CLEAR_H * 0.75, FOG_CLEAR_W * 1.5, FOG_CLEAR_H * 1.5)
+        gfx.setColor(gfx.kColorWhite)
+        ditherBlack(0.3, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillEllipseInRect(cx - FOG_CLEAR_W * 0.75, cy - FOG_CLEAR_H * 0.75, FOG_CLEAR_W * 1.5, FOG_CLEAR_H * 1.5)
+        gfx.setColor(gfx.kColorClear)
+        gfx.fillEllipseInRect(cx - FOG_CLEAR_W / 2, cy - FOG_CLEAR_H / 2, FOG_CLEAR_W, FOG_CLEAR_H)
+    gfx.popContext()
+    return img
+end
+
+class("FogOverlay").extends(gfx.sprite)
+
+function FogOverlay:init()
+    fogImage = fogImage or makeFog()
+    FogOverlay.super.init(self, fogImage)
+    self:setIgnoresDrawOffset(true)
+    self:setZIndex(Z.WEATHER)
+    self:setClipRect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT - Hud.HEIGHT)
+    self:add()
+    self:update()
+end
+
+function FogOverlay:update()
+    local p = Player.current
+    local ox, oy = gfx.getDrawOffset()
+    local x = p and p.position.x + ox or DISPLAY_WIDTH / 2
+    local y = p and p.position.y - 20 + oy or DISPLAY_HEIGHT / 2
+    x, y = math.floor(x / 2) * 2, math.floor(y / 2) * 2   -- (even: the dither stays put)
+    if x ~= self.x or y ~= self.y then self:moveTo(x, y) end
+end
+
 class("NightOverlay").extends(gfx.sprite)
 
 function NightOverlay:init()
@@ -248,6 +302,10 @@ function Sky:set(kind)
         self.overlay = RainOverlay()
     elseif kind == "snow" then
         self.overlay = SnowOverlay()
+    elseif kind == "ash" then
+        self.overlay = SnowOverlay(true)
+    elseif kind == "fog" then
+        self.overlay = FogOverlay()
     elseif kind == "night" then
         self.overlay = NightOverlay()
     end

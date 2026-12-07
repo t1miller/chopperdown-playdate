@@ -87,7 +87,9 @@ function H.spawnOnly(game, kind, pattern)
     game.helicopters = {}
     game.spawnDelay = math.huge
     local p = game.player.position
-    local heli = Helicopter{kind = kind, pattern = pattern, level = 0, playerX = p.x, playerY = p.y}
+    local level = Level.current or {}
+    local heli = Helicopter{kind = kind, pattern = pattern, level = 0, playerX = p.x, playerY = p.y,
+        boat = level.boats, lander = level.landers}   -- (the level's craft)
     heli.onDowned = function(h, cause) game:onHelicopterDowned(h, cause) end
     table.insert(game.helicopters, heli)
     game.helicopter = heli

@@ -73,11 +73,13 @@ Song.BAR_NAMES, Song.BAR_NOTES = {}, BARS
 for i, entry in ipairs(FORM) do Song.BAR_NAMES[i] = entry[1] end
 Song.LENGTH = #FORM * BAR
 
--- the melody as {step, note, length}, rests left out
-function Song.melody()
+-- The melody as {step, note, length}, rests left out. form: a list of
+-- {barName, chordFirstHalf, chordSecondHalf}; bars: barName -> {note, steps, ...}
+-- (other songs in the same shape use this too).
+function Song.melodyOf(form, bars)
     local notes = {}
-    for i, entry in ipairs(FORM) do
-        local bar = BARS[entry[1]]
+    for i, entry in ipairs(form) do
+        local bar = bars[entry[1]]
         local step = (i - 1) * BAR
         for j = 1, #bar, 2 do
             if bar[j] then notes[#notes + 1] = {step = step, note = bar[j], length = bar[j + 1]} end
@@ -87,21 +89,30 @@ function Song.melody()
     return notes
 end
 
--- the chord sounding at a step
-function Song.chordAt(step)
-    local entry = FORM[step // BAR + 1]
+function Song.melody()
+    return Song.melodyOf(FORM, BARS)
+end
+
+-- the chord sounding at a step of a form
+local function chordIn(form, step)
+    local entry = form[step // BAR + 1]
     return (step % BAR) < BAR / 2 and entry[2] or entry[3]
+end
+
+function Song.chordAt(step)
+    return chordIn(FORM, step)
 end
 
 local function pitch(pc, octave) return 12 * (octave + 1) + pc end
 
 -- ------------------------------------------------------------ the parts
 
--- Each builder returns {step, note, length, velocity} events.
+-- Each builder takes (melody, form) and returns {step, note, length,
+-- velocity} events.
 local BUILD = {}
 
-local function each(fn)   -- calls fn(barStart, chordFirstHalf, chordSecondHalf) per bar
-    for i, entry in ipairs(FORM) do fn((i - 1) * BAR, entry[2], entry[3]) end
+local function each(form, fn)   -- calls fn(barStart, chordFirstHalf, chordSecondHalf) per bar
+    for i, entry in ipairs(form) do fn((i - 1) * BAR, entry[2], entry[3]) end
 end
 
 -- Bigfoot's panflute: only the first note of each bar, long and breathy,
@@ -119,9 +130,9 @@ BUILD.panflute = function(melody)
 end
 
 -- bagpipe drone: root and fifth, low, held all bar
-BUILD.bagpipe = function()
+BUILD.bagpipe = function(_, form)
     local out = {}
-    each(function(s, c1)
+    each(form, function(s, c1)
         local root = c1[1]
         out[#out + 1] = {s, pitch(root, 2), BAR, 0.8}
         out[#out + 1] = {s, pitch(root, 2) + 7, BAR, 0.6}
@@ -130,9 +141,9 @@ BUILD.bagpipe = function()
 end
 
 -- tabor drum: boom on 1 and 3, tak on 2, the "and" of 3, and 4
-BUILD.tabor = function()
+BUILD.tabor = function(_, form)
     local out = {}
-    each(function(s)
+    each(form, function(s)
         out[#out + 1] = {s, 40, 6, 1}
         out[#out + 1] = {s + QUARTER, 55, 3, 0.6}
         out[#out + 1] = {s + 2 * QUARTER, 40, 6, 1}
@@ -143,9 +154,9 @@ BUILD.tabor = function()
 end
 
 -- hurdy-gurdy: a buzzing chord root that follows the harmony
-BUILD.hurdygurdy = function()
+BUILD.hurdygurdy = function(_, form)
     local out = {}
-    each(function(s, c1, c2)
+    each(form, function(s, c1, c2)
         out[#out + 1] = {s, pitch(c1[1], 3), BAR / 2 - 2, 0.7}
         out[#out + 1] = {s + BAR / 2, pitch(c2[1], 3), BAR / 2 - 2, 0.7}
     end)
@@ -153,9 +164,9 @@ BUILD.hurdygurdy = function()
 end
 
 -- lute: a strummed chord on beats 2 and 4 (the off-beat "pah")
-BUILD.lute = function()
+BUILD.lute = function(_, form)
     local out = {}
-    each(function(s, c1, c2)
+    each(form, function(s, c1, c2)
         for _, beat in ipairs({{QUARTER, c1}, {3 * QUARTER, c2}}) do
             for k, pc in ipairs(beat[2]) do
                 if k <= 3 then out[#out + 1] = {s + beat[1] + (k - 1), pitch(pc, 4), EIGHTH, 0.7} end
@@ -166,9 +177,9 @@ BUILD.lute = function()
 end
 
 -- crumhorn: oom-pah bass, root on 1, fifth on 3
-BUILD.crumhorn = function()
+BUILD.crumhorn = function(_, form)
     local out = {}
-    each(function(s, c1, c2)
+    each(form, function(s, c1, c2)
         out[#out + 1] = {s, pitch(c1[1], 2), QUARTER - 4, 0.8}
         out[#out + 1] = {s + 2 * QUARTER, pitch(c2[1], 2) + 7, QUARTER - 4, 0.7}
     end)
@@ -177,9 +188,9 @@ end
 
 -- harp: rolling eighth-note arpeggios
 local ARP <const> = {1, 2, 3, 4, 3, 2, 3, 2}
-BUILD.harp = function()
+BUILD.harp = function(_, form)
     local out = {}
-    each(function(s, c1, c2)
+    each(form, function(s, c1, c2)
         for k = 0, 7 do
             local chord = k < 4 and c1 or c2
             local root = pitch(chord[1], 4)
@@ -197,19 +208,19 @@ BUILD.harp = function()
 end
 
 -- tambourine: jingles on the off-beats
-BUILD.tambourine = function()
+BUILD.tambourine = function(_, form)
     local out = {}
-    each(function(s)
+    each(form, function(s)
         for k = 0, 3 do out[#out + 1] = {s + k * QUARTER + EIGHTH, 96, 3, 0.7} end
     end)
     return out
 end
 
 -- shawm: a harmony line under the melody, from the chord
-BUILD.shawm = function(melody)
+BUILD.shawm = function(melody, form)
     local out = {}
     for _, n in ipairs(melody) do
-        local chord = Song.chordAt(n.step)
+        local chord = chordIn(form, n.step)
         local harmony
         for p = n.note - 3, n.note - 9, -1 do
             for _, pc in ipairs(chord) do
@@ -238,12 +249,18 @@ BUILD.recorder = function(melody)
     return out
 end
 
--- every part's notes, in band order: {{instrument=..., notes={...}}, ...}
-function Song.build()
-    local melody = Song.melody()
+-- Every part's notes, in band order: {{instrument=..., notes={...}}, ...}.
+-- Another song in 4/4 can use these parts too, with its own melody and
+-- form; `overrides` (instrument -> builder) replaces any of them.
+function Song.arrange(melody, form, overrides)
     local parts = {}
     for i, part in ipairs(Song.PARTS) do
-        parts[i] = {instrument = part.instrument, notes = BUILD[part.instrument](melody)}
+        local build = overrides and overrides[part.instrument] or BUILD[part.instrument]
+        parts[i] = {instrument = part.instrument, notes = build(melody, form)}
     end
     return parts
+end
+
+function Song.build()
+    return Song.arrange(Song.melody(), FORM)
 end

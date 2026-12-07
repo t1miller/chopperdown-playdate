@@ -2,6 +2,7 @@ import 'library/AnimatedSprite'
 import 'effects'
 import 'crank'
 import 'settings'
+import 'ammo/trail'
 
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const>, deg <const> = math.cos, math.sin, math.rad, math.deg
@@ -21,10 +22,18 @@ local TARGETS <const> = {helicopter = true, soldier = true, jeep = true, gunner 
 -- turn toward where the crank points, at most Settings.steerRate degrees a
 -- frame. "rpg" steers rockets only; "all" steers grenades and a-bombs too
 -- (they still fall under gravity).
+--
+-- The new look (Settings "weaponLook", ammo.newLook): the art comes already
+-- turned to every heading (look.headings of them, look.flickers frames
+-- each), so it's never rotated in the game; a grenade has look.tumble
+-- turned frames instead, then the same lit up. Trails are pooled puffs
+-- (ammo/trail.lua).
 class("Projectile").extends(AnimatedSprite)
 
 function Projectile:init(x, y, angle, ammo)
-    Projectile.super.init(self, ammo.imgTable)   -- AnimatedSprite adds itself
+    local look = ammoLook(ammo)
+    self.look = look
+    Projectile.super.init(self, look and look.imgTable or ammo.imgTable)   -- AnimatedSprite adds itself
 
     self.ammo = ammo
     self.physics = ammo.physics
@@ -36,6 +45,17 @@ function Projectile:init(x, y, angle, ammo)
     local speed = ammo.startSpeed or ammo.speed
     self.speed = speed
     self.vx, self.vy = speed * cos(rad(angle)), speed * sin(rad(angle))
+
+    if look then
+        local size = look.imgTable[1]:getSize()
+        self.spin = 0
+        self.shownFrame = nil
+        self:setZIndex(Z.PROJECTILE)
+        self:showLook()
+        self:moveTo(x + look.ahead * cos(rad(angle)), y + look.ahead * sin(rad(angle)))
+        self:setCollideRect((size - look.collide) / 2, (size - look.collide) / 2, look.collide, look.collide)
+        return
+    end
 
     local width, height = ammo.imgTable[1]:getSize()
     self:addState("run", 1, 6, {frames = ammo.frames, loop = true})
@@ -55,6 +75,32 @@ function Projectile:faceHeading()
     if a ~= self.shownAngle then
         self.shownAngle = a
         self:setRotation(a)
+    end
+end
+
+-- the new look's frame: turned to the heading (wobbling, for the a-bomb),
+-- or tumbling; only set when it changes
+function Projectile:showLook()
+    local look = self.look
+    if not look then return end
+    local frame
+    if look.tumble then
+        local ammo = self.ammo
+        local i = floor(self.spin / (360 / look.tumble)) % look.tumble
+        -- flashing as the fuse burns down, faster near the end
+        local fuse = ammo.fuseFrames
+        local lit = fuse and self.frame > fuse * 0.4
+            and (self.frame // (self.frame > fuse - 24 and 2 or 5)) % 2 == 0
+        frame = i + 1 + (lit and look.tumble or 0)
+    else
+        local heading = deg(atan(self.vy, self.vx))
+        if look.wobble then heading += sin(self.frame * 0.35) * look.wobble end
+        local i = floor(heading / (360 / look.headings) + 0.5) % look.headings
+        frame = i * look.flickers + (self.frame // (look.flickerEvery or 1)) % look.flickers + 1
+    end
+    if frame ~= self.shownFrame then
+        self.shownFrame = frame
+        self:setImage(look.imgTable[frame])
     end
 end
 
@@ -121,6 +167,20 @@ function Projectile:update()
         return
     end
 
+    local look = self.look
+    if look then
+        if look.trail and self.frame % look.trailEvery == 0 then
+            local h = atan(self.vy, self.vx)
+            Trail.puff(self.x - look.back * cos(h), self.y - look.back * sin(h), look.trail)
+        end
+        if look.tumble then
+            -- end over end, as fast as it's going (forwards, the way it's heading)
+            local speed = math.sqrt(self.vx * self.vx + self.vy * self.vy)
+            self.spin += (self.vx < 0 and -speed or speed) * 6
+        end
+        self:showLook()
+        return
+    end
     if ammo.trail and self.frame % 2 == 0 then
         -- smoke puffs from the tail
         local back = ammo.imgTable[1]:getSize() / 2

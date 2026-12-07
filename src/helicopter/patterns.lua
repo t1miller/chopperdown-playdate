@@ -1,4 +1,5 @@
 import 'helicopter/bomb'
+import 'settings'
 
 -- Attack patterns. Each is {start(heli), update(heli)}: start runs once
 -- when the helicopter spawns, update every frame (except while crashing or
@@ -13,6 +14,8 @@ local abs <const>, rand <const> = math.abs, math.random
 local FOLLOW_MAX_DISTANCE_X <const> = 150  -- hover re-centers over the player beyond this
 local CRATE_SNIPE_RANGE <const> = 260      -- hover shoots at landed crates this close
 local CRATE_SNIPE_FRAMES <const> = 45
+local SWING_X <const> = 110                -- "swing over": hovers again this far the other side of the player
+local SWING_FRAMES <const> = 40
 
 Patterns = {}
 
@@ -21,18 +24,35 @@ local function rightSide()
 end
 
 -- ------------------------------------------------------------------ hover
--- Today's behaviour: swoop in, hover over the player shooting, swoop out
--- the far side, come back from there. Now and then it shoots at a crate
--- lying on the ground instead.
+-- Swoop in, hover over the player shooting, then (Settings "heliLeave")
+-- swoop out the far side and come back from there, or swing over to the
+-- other side of the player and keep at it. Settings "heliHover" makes the
+-- hover last longer. Now and then it shoots at a crate lying on the ground
+-- instead.
 
-local function hoverArrive(heli)
+-- swinging: true when it only crossed over (no new paratrooper)
+local function hoverArrive(heli, swinging)
     heli.phase = "hover"
-    heli.hoverLeft = heli.hoverFrames
+    heli.hoverLeft = heli.hoverFrames * Settings.get("heliHover")
     heli.gun:startShooting()
     -- sometimes drops a paratrooper (Game decides if it's allowed)
-    if heli.onDropTrooper and rand() < 0.5 then
+    if not swinging and heli.onDropTrooper and rand() < 0.5 then
         heli.onDropTrooper(heli)
     end
+end
+
+-- across to the other side of the player, still on screen and shooting
+local function swingOver(heli)
+    heli.gunTarget = nil
+    local half = heli.width / 2
+    local side = heli:centerX() >= heli.playerX and -1 or 1
+    local x = clamp(heli.playerX + side * SWING_X - half, 0, WORLD_MAX_X - heli.width)
+    heli.phase = "swing"
+    heli.facingLeft = side < 0
+    heli:showPose("fly")
+    heli:flyTo(heli.x, heli.y, x, heli.y, easing.inOutQuad, heli:passFrames(SWING_FRAMES), function()
+        hoverArrive(heli, true)
+    end)
 end
 
 local function hoverEnter(heli, fromRight)
@@ -67,7 +87,9 @@ Patterns.hover = {
         end
 
         if heli:isFlying() then return end
-        if heli.hoverLeft <= 0 then
+        if heli.hoverLeft <= 0 and Settings.get("heliLeave") == "swing over" then
+            swingOver(heli)
+        elseif heli.hoverLeft <= 0 then
             heli.gunTarget = nil
             local leftward = heli.facingLeft
             heli:exit(function() hoverEnter(heli, not leftward) end)

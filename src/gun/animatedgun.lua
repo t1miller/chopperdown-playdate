@@ -36,15 +36,20 @@ local GATLING_SPREAD <const> = 3       -- degrees of jitter
 -- Gatling (Settings "gatling", guns with gatling = true): with the crank
 -- out the crank spins the barrels; each Settings.gatlingDegreesPerShot of
 -- turning fires a round. Spinning faster than gatlingOverheat heats it up
--- until it jams. The reload bar shows the heat.
+-- until it jams. The reload bar shows the heat. With the crank still, B
+-- fires it as usual.
 class("AnimatedGun").extends(AnimatedSprite)
 
 function AnimatedGun:init(gun)
-    AnimatedGun.super.init(self, Assets.imagetable(gun.imgTable))
+    local sheet, muzzleInset, look = gunLook(gun)
+    AnimatedGun.super.init(self, Assets.imagetable(sheet))
 
     self.gun = gun   -- inventory entry: a GUN_TYPE copy with its own ammo count
+    self.hold = look or gun   -- where it's held (xOffset etc.): the look's own, or the gun's
+    self.kick = look and look.kick   -- a jolt of the screen when it fires
     -- the barrel points along the aim angle, ending at the image's edge
-    self.muzzleDistance = self.imagetable[1]:getSize() / 2
+    -- (or muzzleInset in from it)
+    self.muzzleDistance = self.imagetable[1]:getSize() / 2 - muzzleInset
     self.reloadMS = gun.reloadTime * 1000
     self.lastShotMS = nil
     self.triggerHeld = false
@@ -57,6 +62,10 @@ function AnimatedGun:init(gun)
     self.heat, self.jamLeft, self.spinShots, self.spin = 0, 0, 0, 0
     self.aimLine = AimLine(Z.EFFECT)
     self.aimLine:hide()
+    -- the harpoon's aimer locks on to what it would hit (Settings "harpoonAim")
+    if gun.fire == "spear" and Settings.get("harpoonAim") == "lock-on" then
+        self.harpoonAim = HarpoonAim()
+    end
 
     self:addState("fire", nil, nil, {frames = gun.framesNormal, loop = false, nextAnimation = "reloading"})
     self:addState("fire_flipped", nil, nil, {frames = gun.framesFlipped, loop = false, nextAnimation = "reloading_flipped"})
@@ -64,7 +73,8 @@ function AnimatedGun:init(gun)
     self:addState("ready_flipped", gun.framesIdleReloadedFlipped, gun.framesIdleReloadedFlipped)
     self:addState("reloading", gun.framesIdleNotReloaded, gun.framesIdleNotReloaded)
     self:addState("reloading_flipped", gun.framesIdleNotReloadedFlipped, gun.framesIdleNotReloadedFlipped)
-    self:setZIndex(Z.GUN)
+    -- the new guns are drawn in front of the player (the old art hid behind)
+    self:setZIndex(look and look.setting == "weaponLook" and Z.GUN + 1 or Z.GUN)
     self:showPose("ready")
 end
 
@@ -78,10 +88,10 @@ end
 -- at (the nearest helicopter).
 function AnimatedGun:track(playerX, playerY, targetX, targetY)
     self.targetX, self.targetY = targetX, targetY
-    local gun = self.gun
+    local hold = self.hold
     self:moveTo(
-        playerX + gun.xOffsetFixed + gun.xOffset * cos(rad(self.angle)),
-        playerY + gun.yOffsetFixed + gun.yOffset * sin(rad(self.angle))
+        playerX + hold.xOffsetFixed + hold.xOffset * cos(rad(self.angle)),
+        playerY + hold.yOffsetFixed + hold.yOffset * sin(rad(self.angle))
     )
 end
 
@@ -124,6 +134,12 @@ function AnimatedGun:updateGatling()
         Effects.smoke(self:muzzle())   -- running hot
     end
 
+    -- the crank still: B fires it as usual (so leaving the crank out never
+    -- leaves you with a dead gun)
+    if turned == 0 and self.spinShots < 1 then
+        if self.triggerHeld and self:canFire() then self:fire() end
+        return
+    end
     if Settings.get("gatling") == "crank+B" and not self.triggerHeld then
         self.spinShots = 0
         return
@@ -170,9 +186,15 @@ function AnimatedGun:update()
     if self:manualAim() then
         local mx, my = self:muzzle()
         local a = rad(self.angle)
-        self.aimLine:aim(mx, my, mx + AIM_LINE_LENGTH * cos(a), my + AIM_LINE_LENGTH * sin(a), self.charging)
+        if self.harpoonAim then
+            -- (put away while reloading: the line's out, right where it would be)
+            if self:canFire() then self.harpoonAim:aim(mx, my, self.angle) else self.harpoonAim:hide() end
+        else
+            self.aimLine:aim(mx, my, mx + AIM_LINE_LENGTH * cos(a), my + AIM_LINE_LENGTH * sin(a), self.charging)
+        end
     else
         self.aimLine:hide()
+        if self.harpoonAim then self.harpoonAim:hide() end
     end
 
     if self:gatling() then
@@ -243,6 +265,7 @@ function AnimatedGun:fire(charge, jitter)
     local mx, my = self:muzzle()
     self:spawnShot(mx, my, self.angle + (jitter or 0), charge or 0)
     Sfx.gun(self.gun.sound)
+    if self.kick then Effects.shake(self.kick + 2, self.kick) end
 
     local gun = self.gun
     if not gun.infinite and not PERKS.INFINITE_AMMO:isActive() and not Debug.infiniteAmmo then
@@ -261,10 +284,11 @@ function AnimatedGun:spawnShot(x, y, angle, charge)
     if kind == "single" then
         Bullet(x, y, angle, ammo)
     elseif kind == "dual" then
-        -- two barrels side by side
-        local sx, sy = -sin(rad(angle)) * 2, cos(rad(angle)) * 2
-        Bullet(x + sx, y + sy, angle, ammo)
-        Bullet(x - sx, y - sy, angle, ammo)
+        -- two barrels side by side, taking turns (one bullet a shot hitting
+        -- twice as hard: half the sprites of firing both at once)
+        self.barrel = -(self.barrel or 1)
+        local side = self.barrel * 2
+        Bullet(x - sin(rad(angle)) * side, y + cos(rad(angle)) * side, angle, ammo)
     elseif kind == "spread" then
         for i = 1, ammo.pelletsPerShot do
             Bullet(x, y, angle - 25 + i * 4, ammo)
@@ -296,5 +320,6 @@ end
 
 function AnimatedGun:remove()
     self.aimLine:remove()
+    if self.harpoonAim then self.harpoonAim:remove() end
     AnimatedGun.super.remove(self)
 end

@@ -20,10 +20,38 @@ local IMPACT_FRAMES <const> = 5
 -- A quick puff where a bullet hits something.
 class("Impact").extends(gfx.sprite)
 
+-- its frames, drawn once (the uzi makes a lot of these)
+local impactFrames = nil
+local function impactImages()
+    if impactFrames then return impactFrames end
+    impactFrames = {}
+    for f = 0, IMPACT_FRAMES do
+        local img = gfx.image.new(13, 13, gfx.kColorClear)
+        gfx.pushContext(img)
+            gfx.setColor(gfx.kColorBlack)
+            if f <= 1 then
+                -- bright star: white core, black rays
+                gfx.drawLine(6, 1, 6, 11)
+                gfx.drawLine(1, 6, 11, 6)
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillCircleAtPoint(6, 6, 2)
+            elseif f <= 3 then
+                gfx.drawCircleAtPoint(6, 6, 1 + f)
+            else
+                ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
+                gfx.drawCircleAtPoint(6, 6, 2 + f)
+            end
+        gfx.popContext()
+        impactFrames[f] = img
+    end
+    return impactFrames
+end
+
 function Impact:init(x, y)
     Impact.super.init(self)
     self.frame = 0
-    self:setSize(13, 13)
+    self.images = impactImages()
+    self:setImage(self.images[0])
     self:setZIndex(Z.EFFECT)
     self:moveTo(x, y)
     self:add()
@@ -34,24 +62,7 @@ function Impact:update()
     if self.frame > IMPACT_FRAMES then
         self:remove()
     else
-        self:markDirty()
-    end
-end
-
-function Impact:draw()
-    local f = self.frame
-    gfx.setColor(gfx.kColorBlack)
-    if f <= 1 then
-        -- bright star: white core, black rays
-        gfx.drawLine(6, 1, 6, 11)
-        gfx.drawLine(1, 6, 11, 6)
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillCircleAtPoint(6, 6, 2)
-    elseif f <= 3 then
-        gfx.drawCircleAtPoint(6, 6, 1 + f)
-    else
-        ditherBlack(0.5, gfx.image.kDitherTypeBayer4x4)
-        gfx.drawCircleAtPoint(6, 6, 2 + f)
+        self:setImage(self.images[self.frame])
     end
 end
 
@@ -71,11 +82,11 @@ function Blast:init(x, y, size)
     self.half = size * 3            -- the sprite is a box around the center
     self.sparks, self.smoke = {}, {}
 
-    for i = 1, min(6 + size // 2, 24) do
+    for i = 1, min(6 + size // 3, 14) do   -- (capped: each is drawn every frame)
         local a, speed = rand() * 2 * pi, 1.5 + rand() * size / 6
         self.sparks[i] = {x = 0, y = 0, vx = cos(a) * speed, vy = sin(a) * speed - 1.5, life = rand(10, 22)}
     end
-    for i = 1, min(3 + size // 6, 9) do
+    for i = 1, min(2 + size // 8, 5) do
         self.smoke[i] = {
             x = (rand() - 0.5) * size, y = (rand() - 0.5) * size * 0.6,
             vx = (rand() - 0.5) * 0.6, vy = -0.4 - rand() * 0.6,
@@ -83,9 +94,13 @@ function Blast:init(x, y, size)
         }
     end
 
-    self:setSize(self.half * 2, self.half * 2)
+    -- drawn into its own image once a frame (the shake and the debris make
+    -- the screen behind it redraw in pieces: each would draw it again)
+    self.image = gfx.image.new(self.half * 2, self.half * 2, gfx.kColorClear)
+    self:setImage(self.image)
     self:setZIndex(Z.EFFECT)
     self:moveTo(x, y)
+    self:redraw()
     self:add()
 end
 
@@ -123,13 +138,21 @@ function Blast:update()
         end
     end
     if alive then
-        self:markDirty()
+        self:redraw()
     else
         self:remove()
     end
 end
 
-function Blast:draw()
+function Blast:redraw()
+    self.image:clear(gfx.kColorClear)
+    gfx.pushContext(self.image)
+        self:render()
+    gfx.popContext()
+    self:markDirty()
+end
+
+function Blast:render()
     local f, cx, cy, size = self.frame, self.half, self.half, self.size
 
     -- smoke behind everything: grey puffs that thin out as they rise
@@ -218,12 +241,17 @@ end
 local POPUP_FONT <const> = gfx.font.new("fonts/Roobert-11-Bold")
 local POPUP_FRAMES <const> = 45
 
--- Score text that floats up from a kill ("+250 AIRBORNE"). Several lines
--- stack; each is black on a white box so it reads against anything.
+local POPUP_GAP <const> = 3   -- between popups side by side
+
+-- Score text that floats up from a kill ("+250 AIRBORNE"), or something
+-- shouted (the general). Several lines stack; each is black on a white box
+-- so it reads against anything. A popup never covers one already showing:
+-- it moves beside it (see Popup:findSpot).
 class("Popup").extends(gfx.sprite)
 
 function Popup:init(x, y, lines)
     Popup.super.init(self)
+    self.isPopup = true
     self.lines = lines
     self.frame = 0
     local w = 0
@@ -231,10 +259,60 @@ function Popup:init(x, y, lines)
         w = max(w, POPUP_FONT:getTextWidth(line))
     end
     self.lineH = POPUP_FONT:getHeight()
-    self:setSize(w + 6, #lines * self.lineH + 2)
+    -- drawn once (it's redrawn every frame as it floats up)
+    local img = gfx.image.new(w + 6, #lines * self.lineH + 2, gfx.kColorClear)
+    gfx.pushContext(img)
+        gfx.setColor(gfx.kColorWhite)
+        gfx.fillRoundRect(0, 0, w + 6, #lines * self.lineH + 2, 3)
+        gfx.setFont(POPUP_FONT)
+        for i, line in ipairs(lines) do
+            gfx.drawTextAligned(line, (w + 6) / 2, 1 + (i - 1) * self.lineH, kTextAlignment.center)
+        end
+    gfx.popContext()
+    self:setImage(img)
     self:setZIndex(Z.POPUP)
-    self:moveTo(x, y)
+    self:moveTo(self:findSpot(x, y))
     self:add()
+end
+
+-- the popup already showing that a box this size at (x, y) would cover
+local function popupAt(x, y, w, h, others)
+    for _, p in ipairs(others) do
+        if math.abs(p.x - x) < (p.width + w) / 2 + POPUP_GAP and math.abs(p.y - y) < (p.height + h) / 2 + 1 then
+            return p
+        end
+    end
+end
+
+-- (x, y), or the nearest place beside the popups there: stepping right past
+-- them, or left if that runs off the screen. They all float up at the same
+-- speed, so once apart they stay apart. Failing both, it goes above them.
+function Popup:findSpot(x, y)
+    local others = {}
+    for _, sprite in ipairs(gfx.sprite.getAllSprites()) do
+        local s = sprite --[[@as any]]
+        if s.isPopup and s ~= self then others[#others + 1] = s end
+    end
+    local w, h = self.width, self.height
+    if not popupAt(x, y, w, h, others) then return x, y end
+    local left = -gfx.getDrawOffset()
+    local right = left + DISPLAY_WIDTH
+    for _, dir in ipairs({1, -1}) do
+        local cx = x
+        for _ = 1, #others + 1 do   -- (each step passes one more)
+            local p = popupAt(cx, y, w, h, others)
+            if not p then
+                if cx - w / 2 >= left and cx + w / 2 <= right then return cx, y end
+                break
+            end
+            cx = p.x + dir * ((p.width + w) / 2 + POPUP_GAP)
+        end
+    end
+    local top = y
+    for _, p in ipairs(others) do
+        if math.abs(p.x - x) < (p.width + w) / 2 then top = min(top, p.y - (p.height + h) / 2 - 1) end
+    end
+    return x, top
 end
 
 function Popup:update()
@@ -246,14 +324,6 @@ function Popup:update()
     end
 end
 
-function Popup:draw()
-    gfx.setColor(gfx.kColorWhite)
-    gfx.fillRoundRect(0, 0, self.width, self.height, 3)
-    gfx.setFont(POPUP_FONT)
-    for i, line in ipairs(self.lines) do
-        gfx.drawTextAligned(line, self.width / 2, 1 + (i - 1) * self.lineH, kTextAlignment.center)
-    end
-end
 
 -- ---------------------------------------------------------------- banner
 
@@ -283,8 +353,14 @@ function Banner:init(text, subtitle)
     Banner.super.init(self)
     self.text, self.subtitle = text, subtitle
     self.frame = 0
+    -- drawn once: outlined text is slow to draw, and it's on screen a while
+    local img = gfx.image.new(DISPLAY_WIDTH, 56, gfx.kColorClear)
+    gfx.pushContext(img)
+        outlinedText(text, DISPLAY_WIDTH / 2, subtitle and 6 or 12, BANNER_FONT)
+        if subtitle then outlinedText(subtitle, DISPLAY_WIDTH / 2, 34, POPUP_FONT) end
+    gfx.popContext()
+    self:setImage(img)
     self:setIgnoresDrawOffset(true)
-    self:setSize(DISPLAY_WIDTH, 56)
     self:setCenter(0, 0)
     self:moveTo(0, 60)
     self:setZIndex(Z.POPUP)
@@ -305,12 +381,6 @@ function Banner:update()
     if self.frame > BANNER_FRAMES then self:remove() end
 end
 
-function Banner:draw()
-    outlinedText(self.text, DISPLAY_WIDTH / 2, self.subtitle and 6 or 12, BANNER_FONT)
-    if self.subtitle then
-        outlinedText(self.subtitle, DISPLAY_WIDTH / 2, 34, POPUP_FONT)
-    end
-end
 
 -- -------------------------------------------------------------- aim line
 

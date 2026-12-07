@@ -72,7 +72,7 @@ SimTest.add("patterns: sniper keeps its distance and warns with an aim line befo
     SimTest.waitFrames(1)
     local heavy = false
     for _, b in ipairs(enemyBullets()) do
-        if b.width == 5 then heavy = true end
+        if b:getCollideRect().width == 5 then heavy = true end   -- (the core; it may have a rim)
     end
     SimTest.expect(heavy, "a heavy round was fired")
     SimTest.expect(not heli.aimLine:isVisible(), "aim line hidden after the shot")
@@ -202,7 +202,10 @@ end)
 
 SimTest.add("crates: landed crates blink and disappear after 8 seconds", function()
     local game = setup()
-    H.spawnOnly(game, "gunship", "hover").gun:stopShooting()
+    -- a helicopter that can't shoot (now and then they shoot landed crates)
+    local gun = H.spawnOnly(game, "gunship", "hover").gun
+    gun:stopShooting()
+    gun.startShooting = function() end
     local crate = Crate(game.player.position.x + 200, "SHOTGUN")
     SimTest.waitUntil(function() return crate.landed end, 240, "landing")
     SimTest.waitFrames(8 * 30 - 50)

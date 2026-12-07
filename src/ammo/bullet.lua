@@ -1,8 +1,92 @@
 import 'effects'
 import 'perk_types'
+import 'settings'
 
 local gfx <const> = playdate.graphics
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
+
+-- the player's shots are gone once they're this far off screen (the uzi
+-- fires 40 a second: left to cross the whole map, hundreds piled up)
+local OFFSCREEN_MARGIN <const> = 60
+
+-- one image per look, shared by every bullet (cheaper than drawing each)
+local images = {}
+local function bulletImage(w, h, rim, round, color)
+    local key = w .. "x" .. h .. "r" .. rim .. (round and "o" or "s") .. tostring(color)
+    local img = images[key]
+    if img then return img end
+    img = gfx.image.new(w, h, gfx.kColorClear)
+    gfx.pushContext(img)
+        if round then
+            if rim > 0 then
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillEllipseInRect(0, 0, w, h)
+            end
+            gfx.setColor(color)
+            gfx.fillEllipseInRect(rim, rim, w - rim * 2, h - rim * 2)
+        else
+            if rim > 0 then
+                gfx.setColor(gfx.kColorWhite)
+                gfx.fillRect(0, 0, w, h)
+            end
+            gfx.setColor(color)
+            gfx.fillRect(rim, rim, w - rim * 2, h - rim * 2)
+        end
+    gfx.popContext()
+    images[key] = img
+    return img
+end
+
+-- The new look's tracers (Settings "weaponLook", ammo.tracer): a streak
+-- pointing the way the bullet flies, its head the square core and its tail
+-- thinning out behind. Drawn once per heading (TRACER_HEADINGS of them) and
+-- look, then shared.
+local TRACER_HEADINGS <const> = 32
+local tracers = {}
+local function tracerImage(tracer, angle, rim, grow)
+    local index = math.floor(angle / (360 / TRACER_HEADINGS) + 0.5) % TRACER_HEADINGS
+    local cache = tracers[tracer]
+    if not cache then
+        cache = {}
+        tracers[tracer] = cache
+    end
+    local key = index + (rim + grow * 2) * TRACER_HEADINGS
+    local t = cache[key]
+    if t then return t end
+    local a = rad(index * 360 / TRACER_HEADINGS)
+    local core = (tracer.core or 3) + grow
+    local half = core // 2
+    -- the tail's end, from the head
+    local ex, ey = -tracer.length * cos(a), -tracer.length * sin(a)
+    local pad = half + rim + 1
+    local left, top = math.floor(math.min(0, ex)) - pad, math.floor(math.min(0, ey)) - pad
+    local w = math.ceil(math.max(0, ex)) + pad - left + 1
+    local h = math.ceil(math.max(0, ey)) + pad - top + 1
+    local hx, hy = -left, -top   -- the head
+    local tx, ty = hx + ex, hy + ey
+    local mx, my = hx + ex * 0.5, hy + ey * 0.5
+    local img = gfx.image.new(w, h, gfx.kColorClear)
+    gfx.pushContext(img)
+        if rim > 0 then
+            gfx.setColor(gfx.kColorWhite)
+            gfx.setLineWidth((core >= 3 and 2 or 1) + rim * 2)
+            gfx.drawLine(tx, ty, hx, hy)
+            gfx.fillRect(hx - half - rim, hy - half - rim, core + rim * 2, core + rim * 2)
+        end
+        gfx.setColor(gfx.kColorBlack)
+        gfx.setLineWidth(core >= 3 and 2 or 1)
+        gfx.drawLine(mx, my, hx, hy)
+        gfx.setLineWidth(1)
+        ditherBlack(0.5)   -- the far half of the tail, fading
+        gfx.drawLine(tx, ty, mx, my)
+        gfx.setColor(gfx.kColorBlack)
+        gfx.fillRect(hx - half, hy - half, core, core)
+    gfx.popContext()
+    -- (the head's middle: the middle of its pixel)
+    t = {image = img, cx = (hx + 0.5) / w, cy = (hy + 0.5) / h, hx = hx + 0.5, hy = hy + 0.5}
+    cache[key] = t
+    return t
+end
 
 -- A small square that flies in a straight line. Used by both the player's
 -- guns and the helicopter's minigun (ammo.isPlayerShooting tells them apart).
@@ -19,9 +103,25 @@ function Bullet:init(x, y, angle, ammo, onRemoved)
     self.dx = ammo.speed * cos(rad(angle))
     self.dy = ammo.speed * sin(rad(angle))
 
+    -- Settings "bullets": classic is a bare 3x3 square; outlined adds a
+    -- white rim so it reads on dark scenery; big also grows the core.
+    -- Settings "enemyShots": enemy bullets round, so they're told apart.
     local w, h = ammo.width or 3, ammo.height or 3
-    self:setSize(w, h)
-    self:setCollideRect(0, 0, w, h)
+    local look = Settings.get("bullets")
+    self.rim = look == "classic" and 0 or 1
+    self.round = not ammo.isPlayerShooting and Settings.get("enemyShots") == "round"
+    local grow = look == "big" and 1 or 0
+    if ammo.tracer and Settings.get("weaponLook") == "new" then
+        -- a tracer; the same square at its head is what hits
+        local t = tracerImage(ammo.tracer, angle, self.rim, grow)
+        self:setImage(t.image)
+        self:setCenter(t.cx, t.cy)
+        self:setCollideRect(t.hx - (w + grow) / 2, t.hy - (h + grow) / 2, w + grow, h + grow)
+    else
+        self:setImage(bulletImage(w + grow + self.rim * 2, h + grow + self.rim * 2, self.rim, self.round,
+            ammo.color or gfx.kColorBlack))
+        self:setCollideRect(self.rim, self.rim, w + grow, h + grow)   -- the core is what hits
+    end
     self:setZIndex(Z.PROJECTILE)
     self:moveTo(x, y)
     self:add()
@@ -55,7 +155,8 @@ function Bullet:update()
         if tag == "wall" then
             self:destroy(true)
             return
-        elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart" or tag == "jeep" or tag == "gunner") then
+        elseif playerShot and (tag == "helicopter" or tag == "soldier" or tag == "bosspart" or tag == "jeep" or tag == "gunner"
+            or tag == "prop") then   -- (props: things in the level you can shoot, like the Bayou's swamp gas)
             if other:hit(self) then
                 self:destroy(true)
                 return
@@ -76,12 +177,12 @@ function Bullet:update()
 
     if isOutOfWorld(self.x, self.y) then
         self:destroy(false)
+    elseif playerShot then
+        local camX = -gfx.getDrawOffset()
+        if self.x < camX - OFFSCREEN_MARGIN or self.x > camX + DISPLAY_WIDTH + OFFSCREEN_MARGIN then
+            self:destroy(false)
+        end
     end
-end
-
-function Bullet:draw()
-    gfx.setColor(self.ammo.color or gfx.kColorBlack)
-    gfx.fillRect(0, 0, self.width, self.height)
 end
 
 function Bullet:collisionResponse()

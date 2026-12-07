@@ -2,6 +2,7 @@ import 'effects'
 import 'ammo/bullet'
 import 'helicopter/bomb'
 import 'player/blood'
+import 'enemies/generalrides'
 
 local gfx <const> = playdate.graphics
 local abs <const>, rand <const> = math.abs, math.random
@@ -128,6 +129,73 @@ end
 local IMAGES <const> = {jeepImage(1), jeepImage(2)}
 local EMPTY_IMAGES <const> = {jeepImage(1, true), jeepImage(2, true)}
 
+local TORPEDO_RANGE <const> = 260
+
+-- What the general drives, by level (Level.general): the jeep, a Bv206
+-- snow carrier, or an NR-1 sub crawling the sea floor on its wheels.
+--   w, h, bodyTop: image size and the hitbox's height (from the ground)
+--   gunnerBack, gunnerUp: where the gunner stands, from the ground point
+--     (gunner = false: none)
+--   weapon: "grenade" (lobbed by the general), "torpedo" or "flame"
+--   seat: the player's feet when riding the wreck, from the ground point
+local GR <const> = GeneralRides
+local MODELS <const> = {
+    jeep = {
+        w = W, h = H, bodyTop = BODY_TOP, images = IMAGES, empty = EMPTY_IMAGES,
+        cigar = {x = CIGAR_X, y = CIGAR_Y}, gunnerBack = 14, gunnerUp = BODY_TOP - 2,
+        speed = SPEED, chargeSpeed = CHARGE_SPEED, gravity = GRAVITY, weapon = "grenade",
+        shouts = SHOUTS, charge = "CHAAARGE!", seat = {x = -3, y = -5},
+    },
+    bv206 = {
+        w = GR.BV_W, h = GR.BV_H, bodyTop = 26,
+        images = {GR.bv206(1), GR.bv206(2)}, empty = {GR.bv206(1, true), GR.bv206(2, true)},
+        cigar = GR.BV_CIGAR, gunnerBack = 20, gunnerUp = 24,
+        speed = 2.9, chargeSpeed = 6.5, gravity = GRAVITY, weapon = "grenade",
+        shouts = {"CHAAARGE!", "FULL TRACKS AHEAD!", "HA HA HA!", "NO MERCY!", "MUSH! MUSH!", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = -19, y = -14},
+    },
+    halftrack = {
+        w = GR.HT_W, h = GR.HT_H, bodyTop = 14,
+        images = {GR.halftrack(1), GR.halftrack(2)}, empty = {GR.halftrack(1, true), GR.halftrack(2, true)},
+        cigar = GR.HT_CIGAR, gunnerBack = 26, gunnerUp = 14,
+        speed = 2.7, chargeSpeed = 6, gravity = GRAVITY, weapon = "flame",
+        shouts = {"BURN IT ALL!", "LIGHT 'EM UP!", "HA HA HA!", "NO MERCY!", "TOO HOT FOR YOU?", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = -12, y = -14},
+    },
+    airboat = {
+        w = GR.AB_W, h = GR.AB_H, bodyTop = 28,
+        images = {GR.airboat(1), GR.airboat(2)}, empty = {GR.airboat(1, true), GR.airboat(2, true)},
+        cigar = GR.AB_CIGAR, gunnerBack = 30, gunnerUp = 26,
+        speed = 3.1, chargeSpeed = 6.8, gravity = GRAVITY, weapon = "grenade",
+        shouts = {"CHAAARGE!", "FULL THROTTLE!", "HA HA HA!", "NO MERCY!", "SEE YA, GATOR BAIT!", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = 6, y = -14},
+    },
+    gyro = {
+        w = GR.GY_W, h = GR.GY_H, bodyTop = 20,
+        images = {GR.gyro(1), GR.gyro(2)}, empty = {GR.gyro(1, true), GR.gyro(2, true)},
+        cigar = GR.GY_CIGAR, gunnerBack = 18, gunnerUp = 22,
+        speed = 3.0, chargeSpeed = 6.5, gravity = 0.3, weapon = "grenade",
+        shouts = {"CHAAARGE!", "UP, UP AND AWAY!", "HA HA HA!", "NO MERCY!", "BOMBS AWAY!", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = 6, y = -14},
+    },
+    buggy = {
+        w = GR.MB_W, h = GR.MB_H, bodyTop = 20,
+        images = {GR.buggy(1), GR.buggy(2)}, empty = {GR.buggy(1, true), GR.buggy(2, true)},
+        cigar = GR.MB_CIGAR, gunnerBack = 24, gunnerUp = 20,
+        speed = 2.8, chargeSpeed = 6, gravity = 0.15, weapon = "grenade",
+        shouts = {"CHAAARGE!", "ONE SMALL STEP!", "HA HA HA!", "NO MERCY!", "HOUSTON, NO PROBLEM!", "FIRE IN THE HOLE!"},
+        charge = "CHAAARGE!", seat = {x = 2, y = -14},
+    },
+    nr1 = {
+        w = GR.SUB_W, h = GR.SUB_H, bodyTop = 21,
+        images = {GR.nr1(1), GR.nr1(2)}, empty = {GR.nr1(1, true), GR.nr1(2, true)},
+        cigar = GR.SUB_CIGAR, gunner = false, gunnerBack = 0, gunnerUp = 0,
+        speed = 2.4, chargeSpeed = 5.5, gravity = 0.25, weapon = "torpedo", underwater = true,
+        shouts = {"DIVE! DIVE!", "FIRE ONE!", "UP PERISCOPE!", "HA HA HA!", "NO MERCY!"},
+        charge = "RAMMING SPEED!", seat = {x = -10, y = -14},
+    },
+}
+
 -- ------------------------------------------------------------- gunner
 
 local GUNNER_W <const>, GUNNER_H <const> = 14, 14
@@ -167,8 +235,13 @@ function JeepGunner:init(jeep)
     self.shotsLeft = 0
     self:setCenter(0.5, 1)
     self:setCollideRect(0, 0, GUNNER_W, GUNNER_H)
-    self:setZIndex(Z.PLAYER - 1)
+    self:setZIndex(Z.PLAYER - 2)   -- (behind the bodywork)
     self:add()
+    if jeep.model.gunner == false then   -- this ride has no gunner
+        self.alive = false
+        self:clearCollideRect()
+        self:setVisible(false)
+    end
 end
 
 function JeepGunner:isAlive()
@@ -182,7 +255,7 @@ end
 -- stands in the back of the jeep; fires bursts at (tx, ty)
 function JeepGunner:follow(jeep, tx, ty, scale)
     local back = jeep.facingLeft and 1 or -1
-    self:moveTo(jeep.x + back * 14, jeep.y - BODY_TOP + 2)
+    self:moveTo(jeep.x + back * jeep.model.gunnerBack, jeep.y - jeep.model.gunnerUp)
     self:setImage(GUNNER_IMAGE, jeep.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped)
     if not self.alive or not tx then return end
     self.burstLeft -= scale
@@ -223,12 +296,17 @@ end
 -- shots can destroy it.
 class("Jeep").extends(gfx.sprite)
 
-Jeep.EMPTY_IMAGES = EMPTY_IMAGES   -- the rideable wreck (vehicles/ridejeep.lua)
-Jeep.WIDTH, Jeep.HEIGHT, Jeep.BODY_TOP, Jeep.STEP_UP = W, H, BODY_TOP, STEP_UP
+Jeep.MODELS = MODELS     -- (the rideable wrecks use them too: vehicles/ridejeep.lua)
+Jeep.STEP_UP = STEP_UP
 
--- x: where to drop in; heads toward the player (playerX)
-function Jeep:init(x, y, playerX)
+-- x: where to drop in; heads toward the player (playerX). modelName: what
+-- the general drives (a key of MODELS; "jeep" by default)
+function Jeep:init(x, y, playerX, modelName)
     Jeep.super.init(self)
+    self.modelName = modelName or "jeep"
+    self.model = MODELS[self.modelName]
+    assert(self.model, "unknown general's ride: " .. tostring(modelName))
+    local m = self.model
     self.tag = "jeep"
     self.kind = "jeep"
     ---@type fun(jeep: Jeep)? set by Game: scores the kill
@@ -247,9 +325,9 @@ function Jeep:init(x, y, playerX)
     self.grenadeLeft = rand(GRENADE_MIN, GRENADE_MAX)
     self.onGround = false
     self.state = "drive"        -- "drive", "retreat", "dead"
-    self:setImage(IMAGES[1], self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped)
+    self:setImage(m.images[1], self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped)
     self:setCenter(0.5, 1)                   -- position = where the wheels touch the ground
-    self:setCollideRect(4, H - BODY_TOP, W - 8, BODY_TOP)   -- the body; not the general's head
+    self:setCollideRect(4, m.h - m.bodyTop, m.w - 8, m.bodyTop)   -- the body; not the general's head
     self:setZIndex(Z.PLAYER - 1)
     self:moveTo(x, y)
     self:add()
@@ -268,9 +346,22 @@ function Jeep:setTarget(x, y)
     self.targetX, self.targetY = x, y
 end
 
+-- smoke, or bubbles underwater
+function Jeep:puff(x, y, r, growth)
+    if self.model.underwater then
+        Effects.bubble(x, y, 1)
+    else
+        Effects.smoke(x, y, r, growth)
+    end
+end
+
 -- any wall overlapping the jeep's body if it were standing at (x, y)?
+-- (the hitbox's height, but at most a jeep's: a tall cab still fits under
+-- what a jeep does)
 function Jeep:blockedAt(x, y)
-    for _, s in ipairs(gfx.sprite.querySpritesInRect(x - W / 2 + 5, y - BODY_TOP, W - 10, BODY_TOP - 1)) do
+    local m = self.model
+    local top = math.min(m.bodyTop, BODY_TOP)
+    for _, s in ipairs(gfx.sprite.querySpritesInRect(x - m.w / 2 + 5, y - top, m.w - 10, top - 1)) do
         if s.tag == "wall" then return true end
     end
     return false
@@ -279,7 +370,7 @@ end
 -- is there solid ground just past the front bumper, or close enough below
 -- to drive down onto? ("ground", "drop" or nil for a void like the pit)
 function Jeep:groundAhead(dir)
-    local x = self.x + dir * (W / 2 + 2)
+    local x = self.x + dir * (self.model.w / 2 + 2)
     for _, s in ipairs(gfx.sprite.querySpritesAtPoint(x, self.y + 3)) do
         if s.tag == "wall" then return "ground" end
     end
@@ -316,8 +407,8 @@ end
 
 function Jeep:speedNow()
     if self.mode == "rev" then return 0 end
-    if self.mode == "charge" then return CHARGE_SPEED end
-    return SPEED
+    if self.mode == "charge" then return self.model.chargeSpeed end
+    return self.model.speed
 end
 
 -- revs then charges when the player is ahead on the same level
@@ -327,7 +418,7 @@ function Jeep:updateCharge(dir, scale)
         self.modeLeft -= scale
         if self.mode == "rev" and self.frame % 3 == 0 then
             -- exhaust from the back while it revs
-            Effects.smoke(self.x - dir * (W / 2), self.y - 6, 2, 6)
+            self:puff(self.x - dir * (self.model.w / 2), self.y - 6, 2, 6)
         end
         if self.modeLeft <= 0 then
             if self.mode == "rev" then
@@ -343,23 +434,61 @@ function Jeep:updateCharge(dir, scale)
         local ahead = dir * (tx - self.x)
         if ahead > 30 and ahead < CHARGE_RANGE then
             self.mode, self.modeLeft = "rev", REV_FRAMES
-            Popup(self.x, self.y - H - 10, {"CHAAARGE!"})
+            Popup(self.x, self.y - self.model.h - 10, {self.model.charge})
         end
     end
 end
 
--- the general lobs a grenade that lands on the player
+-- the sub fires a torpedo at the player when they're ahead of it
+function Jeep:fireTorpedo(tx, ty)
+    local dir = self.facingLeft and -1 or 1
+    local ahead = dir * (tx - self.x)
+    if ahead < 30 or ahead > TORPEDO_RANGE or abs(ty - self.y) > 100 then
+        self.grenadeLeft = 20   -- not lined up: look again shortly
+        return
+    end
+    self.grenadeLeft = rand(GRENADE_MIN, GRENADE_MAX)
+    Torpedo(self.x + dir * (self.model.w / 2 - 4), self.y - 12, dir)
+end
+
+-- the half-track's nozzle, where its flames come out
+function Jeep:nozzle()
+    local dir = self.facingLeft and -1 or 1
+    return self.x + dir * (self.model.w / 2 - 2), self.y - self.model.h + 10
+end
+
+-- the half-track hoses the player with flame when they're close ahead
+function Jeep:fireFlame(tx, ty)
+    local dir = self.facingLeft and -1 or 1
+    local ahead = dir * (tx - self.x)
+    if ahead < 20 or ahead > GR.FLAME_RANGE or abs(ty - self.y) > 50 then
+        self.grenadeLeft = 15   -- not lined up: look again shortly
+        return
+    end
+    self.grenadeLeft = rand(GRENADE_MIN, GRENADE_MAX)
+    local nx, ny = self:nozzle()
+    FlameBurst(nx, ny, dir, self)
+end
+
+-- the general lobs a grenade that lands on the player (or fires a torpedo)
 function Jeep:updateGrenades(scale)
     self.grenadeLeft -= scale
     local tx, ty = self.targetX, self.targetY
     if self.grenadeLeft > 0 or not tx or not self.onGround then return end
+    if self.model.weapon == "torpedo" then
+        self:fireTorpedo(tx, ty)
+        return
+    elseif self.model.weapon == "flame" then
+        self:fireFlame(tx, ty)
+        return
+    end
     local dx = tx - self.x
     if abs(dx) > GRENADE_RANGE or abs(ty - self.y) > 60 then
         self.grenadeLeft = 20   -- out of reach: look again shortly
         return
     end
     self.grenadeLeft = rand(GRENADE_MIN, GRENADE_MAX)
-    local hx, hy = self.x, self.y - H + 8                  -- the general's hand
+    local hx, hy = self.x, self.y - self.model.h + 8       -- the general's hand
     local drop = ty - hy                                   -- how far below the hand they are
     local g = Bomb.GRAVITY
     local t = (-GRENADE_VY + math.sqrt(GRENADE_VY * GRENADE_VY + 2 * g * math.max(drop, 0))) / g
@@ -383,7 +512,7 @@ function Jeep:update()
     local dir = self.facingLeft and -1 or 1
     self:updateCharge(dir, scale)
     local speed = self:speedNow() * scale
-    self.vy += GRAVITY * scale
+    self.vy += self.model.gravity * scale
     local x0 = self.x
     local wasOnGround = self.onGround
     self.onGround = false
@@ -399,9 +528,10 @@ function Jeep:update()
             end
         end
     end
-    if self.y > DISPLAY_HEIGHT + H then self:destroy() return end
+    local m = self.model
+    if self.y > DISPLAY_HEIGHT + m.h then self:destroy() return end
     -- never leave the world, even mid-hop
-    local minX, maxX = W / 2, WORLD_MAX_X - W / 2
+    local minX, maxX = m.w / 2, WORLD_MAX_X - m.w / 2
     if self.x < minX or self.x > maxX then
         self:moveTo(clamp(self.x, minX, maxX), self.y)
     end
@@ -418,7 +548,7 @@ function Jeep:update()
         end
     end
     if self.onGround and not wasOnGround and self.mode == "charge" then
-        Effects.smoke(self.x, self.y - 2, 2, 6)       -- thump on landing
+        self:puff(self.x, self.y - 2, 2, 6)           -- thump on landing
     end
 
     -- ramming the player with the front of the jeep: not if they're up in
@@ -430,7 +560,7 @@ function Jeep:update()
             if s.tag == "player" then
                 local player = s --[[@as Player]]
                 local inFront = dir * (player.position.x - self.x) > 0
-                if inFront and player.position.y > self.y - BODY_TOP + 4 then
+                if inFront and player.position.y > self.y - math.min(m.bodyTop, BODY_TOP + 4) + 4 then
                     player:hit({ammo = {damage = self.mode == "charge" and RAM_DAMAGE * 2 or RAM_DAMAGE}})
                     self.ramCooldown = RAM_COOLDOWN
                 end
@@ -446,23 +576,24 @@ function Jeep:update()
     -- wheels turn (faster when charging), the cigar smokes, the general yells
     local flip = self.facingLeft and gfx.kImageFlippedX or gfx.kImageUnflipped
     local wheelRate = self.mode == "charge" and 1 or 3
-    self:setImage(IMAGES[(self.frame // wheelRate) % 2 + 1], flip)
-    if self.frame % SMOKE_EVERY == 0 then
+    self:setImage(m.images[(self.frame // wheelRate) % 2 + 1], flip)
+    if self.frame % (m.underwater and SMOKE_EVERY * 3 or SMOKE_EVERY) == 0 then
         local cx, cy = self:cigarTip()
-        Effects.smoke(cx, cy - 1, 1, 4)
+        self:puff(cx, cy - 1, 1, 4)
     end
     self.shoutLeft -= 1
     if self.shoutLeft <= 0 then
         self.shoutLeft = SHOUT_EVERY
-        if rand() < 0.5 then Popup(self.x, self.y - H - 10, {SHOUTS[rand(#SHOUTS)]}) end
+        if rand() < 0.5 then Popup(self.x, self.y - m.h - 10, {m.shouts[rand(#m.shouts)]}) end
     end
 end
 
 -- world position of the cigar's lit end
 function Jeep:cigarTip()
-    local left, top = self.x - W / 2, self.y - H
-    local x = self.facingLeft and (W - 1 - CIGAR_X) or CIGAR_X
-    return left + x, top + CIGAR_Y
+    local m = self.model
+    local left, top = self.x - m.w / 2, self.y - m.h
+    local x = self.facingLeft and (m.w - 1 - m.cigar.x) or m.cigar.x
+    return left + x, top + m.cigar.y
 end
 
 -- Called by the player's shots.

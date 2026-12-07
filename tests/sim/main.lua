@@ -37,8 +37,15 @@ import 'simtests/jeep_simtest'
 import 'simtests/round5_simtest'
 import 'simtests/levels_simtest'
 import 'simtests/band_simtest'
+import 'simtests/visibility_simtest'
 import 'simtests/round_simtest'
 import 'simtests/crank_simtest'
+import 'simtests/weaponlook_simtest'
+import 'simtests/rides_simtest'
+import 'simtests/embers_simtest'
+import 'simtests/swamp_simtest'
+import 'simtests/sky_simtest'
+import 'simtests/moon_simtest'
 
 playdate.display.setRefreshRate(30)
 math.randomseed(1234)   -- repeatable runs

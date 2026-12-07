@@ -4,8 +4,16 @@ import 'levels/levels'
 import 'levels/jungle'
 import 'levels/snow'
 import 'levels/reef'
+import 'levels/embers'
+import 'levels/swamp'
+import 'levels/sky'
+import 'levels/moon'
 import 'map/crate'
 import 'map/band'
+import 'map/dragonband'
+import 'map/swampband'
+import 'map/skyband'
+import 'map/moonband'
 import 'helicopter/helicopter'
 import 'inventory'
 import 'gun/animatedgun'
@@ -19,6 +27,7 @@ import 'sky'
 import 'crank'
 import 'enemies/paratrooper'
 import 'enemies/boss'
+import 'enemies/battleship'
 import 'enemies/jeep'
 import 'settings'
 import 'vehicles/ridejeep'
@@ -138,7 +147,7 @@ function Game:newGame(seed)
 
     self.levelName = self.director:level()
     self.map = Map(Levels[self.levelName])
-    self.band = Band()   -- (its sprites went with removeAll; progress is saved)
+    self.band = Band(self.director.wave)   -- (its sprites went with removeAll; progress is saved)
     self.sky = Sky()
     self.hud = Hud()
     self.inventory = Inventory()
@@ -189,13 +198,19 @@ function Game:spawnSpec(spec)
     local p = self.player.position
     local heli
     if spec.kind == "boss" then
-        heli = Boss{playerX = p.x, playerY = p.y}
+        -- on the water, a battleship
+        local design = Level.current and Level.current.boats and BossDesigns.battleship or nil
+        heli = Boss{playerX = p.x, playerY = p.y, design = design}
     else
+        local boat = Level.current and Level.current.boats or false
+        local lander = Level.current and Level.current.landers or false
         heli = Helicopter{
             kind = spec.kind, pattern = spec.pattern,
             level = self.director.kills, playerX = p.x, playerY = p.y,
+            boat = boat,       -- on the water, patrol boats come instead
+            lander = lander,   -- on the moon, landers
         }
-        if spec.kind == "gunship" then
+        if spec.kind == "gunship" and not boat and not lander then   -- (no parachutes without air)
             heli.onDropTrooper = function(h) self:dropTrooper(h) end
         end
     end
@@ -232,7 +247,8 @@ end
 
 -- ------------------------------------------------------------------ jeeps
 
--- Drops the general's jeep onto the ground a little way from the player.
+-- Drops the general's jeep (or the level's ride: Level.general) onto the
+-- ground a little way from the player.
 -- The pit under the bridge splits the ground in two, so it lands on the
 -- player's side of it (it can't cross, and neither can bullets).
 function Game:spawnJeep(side)
@@ -245,12 +261,12 @@ function Game:spawnJeep(side)
         end
     end
     local x = clamp(p.x + side * 200, lo, hi)
-    local jeep = Jeep(x, 120, p.x)
+    local jeep = Jeep(x, 120, p.x, Level.current.general)
     jeep.onKilled = function(j)
         local _, lines = self.score:kill("jeep", {})
         Popup(j.x, j.y - 40, lines)
         -- what's left of it can be driven (Settings "jeepRide")
-        if RideJeep.enabled() then RideJeep(j.x, j.y, j.facingLeft) end
+        if RideJeep.enabled() then RideJeep(j.x, j.y, j.facingLeft, j.modelName) end
     end
     jeep.onGunnerKilled = function(g)
         local _, lines = self.score:kill("gunner", {})
@@ -372,6 +388,17 @@ function Game:loadLevel(name)
             if prop.destroy then prop:destroy() else s:remove() end
         end
     end
+    -- helicopters stay, but boats don't fly (and helicopters give way to
+    -- boats on the water): they go, and the next ones fit the level
+    local level = Levels[name]
+    local craft = level.boats and "boat" or (level.landers and "lander" or "helicopter")
+    for i = #self.helicopters, 1, -1 do
+        local heli = self.helicopters[i]
+        if heli.kind ~= "boss" and heli.craft ~= craft then
+            heli:destroy()
+            table.remove(self.helicopters, i)
+        end
+    end
     self.levelName = name
     self.map = Map(Levels[name])
     local p = self.player
@@ -397,12 +424,14 @@ end
 function Game:dropOneCrate(x)
     local roll = rand()
     local bridge = Level.current.bridge
+    local px = self.player.position.x
     if roll < 0.25 then
-        for _ = 1, 5 do
-            x = rand(TILE_SIZE * 2, WORLD_MAX_X - TILE_SIZE * 3)
-            if abs(x - self.player.position.x) > 200 then break end
-        end
-    elseif roll < 0.45 and bridge then
+        -- somewhere else within a dash (the jungle's too long for anywhere)
+        local side = rand(2) == 1 and 1 or -1
+        x = px + side * rand(200, 420)
+        if x < TILE_SIZE * 2 or x > WORLD_MAX_X - TILE_SIZE * 3 then x = px - side * rand(200, 420) end
+        x = clamp(x, TILE_SIZE * 2, WORLD_MAX_X - TILE_SIZE * 3)
+    elseif roll < 0.45 and bridge and abs((bridge[1] + bridge[2]) / 2 - px) < 500 then
         x = rand(bridge[1], bridge[2])
     end
     Crate(x)
@@ -465,7 +494,7 @@ function Game:update()
     if player.onGround or not self.groundY then self.groundY = py end
     self.sky:update(self.helicopters, px, self.groundY, self.gun.x, self.gun.y)
     self:updateCamera(px)
-    self.band:update()
+    self.band:update(self.director.wave)
     self.hud:show{
         health = player:getHealth(), maxHealth = player.maxHealth,
         gun = self.gun.gun, reload = self.gun:getReloadProgress(),

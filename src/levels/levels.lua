@@ -7,6 +7,11 @@
 --   pits, bridge         x ranges with no ground / a high platform for crates
 --   background           which parallax background to draw
 --   physics              optional: {friction, iceTiles, swim, gravity} for the player
+--   general              optional: what the general drives (a key of Jeep.MODELS; default "jeep")
+--   boats                optional: patrol boats on the surface instead of helicopters
+--   landers              optional: lunar landers instead of helicopters (no air)
+--   songs                optional: the band's songs on this map, taking turns (keys of Music.SONGS)
+--   band                 optional: the band that gathers in this map's cave (a key of Bands.LIST)
 --   setup(map)           adds the level's critters and hazards
 --   skies                optional list of weathers (default clear, rain, night)
 

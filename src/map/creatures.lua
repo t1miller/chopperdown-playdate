@@ -9,7 +9,7 @@ local gfx <const> = playdate.graphics
 
 Creatures = {}
 Creatures.W, Creatures.H = 28, 32
-local WIDE <const> = {centaur = 34}   -- wider canvases
+local SIZES = {centaur = {34, 32}}   -- other canvases, {w, h} (feet on the bottom row)
 
 -- ---------------------------------------------------------------- helpers
 
@@ -266,7 +266,9 @@ end
 local cache = {}
 
 function Creatures.size(name)
-    return WIDE[name] or Creatures.W, Creatures.H
+    local size = SIZES[name]
+    if size then return size[1], size[2] end
+    return Creatures.W, Creatures.H
 end
 
 -- pose 1/2: walking; 3/4: standing and playing
@@ -278,12 +280,27 @@ function Creatures.image(name, pose)
     local stride = pose == 1 and 1 or (pose == 2 and -1 or 0)
     local bob = pose == 4 and 1 or 0
     gfx.pushContext(img)
-        DRAW[name](stride, bob)
+        DRAW[name](stride, bob, w, h)
     gfx.popContext()
     cache[key] = img
     return img
 end
 
+-- The drawing helpers, for the other bands' files (map/dragonband...).
+-- Drawings put the feet on the canvas's bottom row (legs reach y 31 on
+-- the standard 32 px canvas).
+Creatures.draw = {shade = shade, blob = blob, box = box, poly = poly, line = line, legs = legs, eye = eye}
+
 Creatures.NAMES = {}
+
+-- Adds a creature: draw(stride, bob, w, h) draws it on a w x h canvas
+-- (default 28 x 32), facing right.
+function Creatures.add(name, draw, w, h)
+    DRAW[name] = draw
+    if w or h then SIZES[name] = {w or Creatures.W, h or Creatures.H} end
+    Creatures.NAMES[#Creatures.NAMES + 1] = name
+    table.sort(Creatures.NAMES)
+end
+
 for name in pairs(DRAW) do Creatures.NAMES[#Creatures.NAMES + 1] = name end
 table.sort(Creatures.NAMES)

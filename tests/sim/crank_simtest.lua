@@ -63,7 +63,7 @@ end)
 
 -- ------------------------------------------------------------------ gatling
 
-SimTest.add("crank gatling: cranking fires the machine gun, stopping stops it", function()
+SimTest.add("crank gatling: cranking fires the machine gun, stopping stops it; B still works", function()
     local game = setup()
     H.pinHelicopter(game)
     local shots = countShots(game)
@@ -79,7 +79,7 @@ SimTest.add("crank gatling: cranking fires the machine gun, stopping stops it", 
     SimTest.hold(H.B)
     SimTest.waitFrames(20)
     SimTest.release(H.B)
-    SimTest.expectEq(shots.n, n, "B doesn't fire it while the crank is out (crank mode)")
+    SimTest.expect(shots.n > n, "with the crank still, B fires it as usual")
 end)
 
 SimTest.add("crank gatling: spinning too fast jams it", function()
@@ -300,9 +300,13 @@ SimTest.add("crank siren: the crate drops, and cranking the post calls an airstr
     SimTest.screenshot("crank_07_siren_winding")
     SimTest.waitUntil(function() return firstOf(Airstrike) ~= nil end, 120, "the airstrike")
     SimTest.expectEq(H.countClass(SirenPost), 0, "one use")
-    SimTest.waitFrames(15)
+    SimTest.waitFrames(22)
     SimTest.screenshot("crank_08_airstrike")
-    SimTest.waitUntil(function() return heli.phase == "crash" end, 60, "the helicopter bombed")
+    SimTest.waitFrames(10)
+    SimTest.screenshot("crank_08b_airstrike")
+    SimTest.waitFrames(8)
+    SimTest.expect(H.countClass(StrikeBomb) > 0, "bombs falling from the B-52")
+    SimTest.waitUntil(function() return heli.phase == "crash" or heli.exploded end, 60, "the helicopter bombed")
 end)
 
 SimTest.add("crank siren: slow cranking never calls it; off keeps it out of crates", function()
@@ -320,6 +324,25 @@ SimTest.add("crank siren: slow cranking never calls it; off keeps it out of crat
     SimTest.expect(hasSiren(), "in the crate pool when on")
     Settings.set("siren", "off")
     SimTest.expect(not hasSiren(), "not when off")
+end)
+
+SimTest.add("crank siren: grabbed in mid-air, the post drops to the ground in reach", function()
+    local game = setup()
+    local player = game.player
+    local groundY = player.position.y
+    SimTest.tap(H.A)
+    SimTest.waitUntil(function() return player.vy >= 0 end, 60, "the top of the jump")
+    SimTest.expect(player.position.y < groundY - 20, "well up in the air")
+    game.player.onPickup({itemName = "SIREN", pickUp = function() end} --[[@as any]])
+    local post = firstOf(SirenPost) --[[@as SirenPost]]
+    SimTest.expect(post.falling, "dropping")
+    SimTest.expect(post.y < groundY - 20, "starts where it was grabbed")
+    SimTest.screenshot("crank_09_siren_dropping")
+    SimTest.waitUntil(function() return not post.falling end, 60, "lands")
+    SimTest.expectEq(post.y, groundY, "on the ground")
+    SimTest.waitUntil(function() return player.onGround end, 60, "player lands")
+    H.crank(0, 20)
+    SimTest.waitUntil(function() return firstOf(Airstrike) ~= nil end, 150, "in reach: cranking calls the strike")
 end)
 
 -- -------------------------------------------------------------- crate steer

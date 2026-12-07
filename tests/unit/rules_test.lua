@@ -99,12 +99,12 @@ for level = 1, 40 do
     T.check(d.health >= prev.health, "health never drops (level " .. level .. ")")
     T.check(d.fireIntervalMS <= prev.fireIntervalMS, "fires no slower (level " .. level .. ")")
     T.check(d.bulletSpeed >= prev.bulletSpeed, "bullets no slower (level " .. level .. ")")
-    T.check(d.hoverMS <= prev.hoverMS, "hovers no longer (level " .. level .. ")")
+    T.check(d.hoverMS >= prev.hoverMS, "hovers no shorter (level " .. level .. ")")
     prev = d
 end
 T.eq(prev.health, 400, "health is capped")
 T.eq(prev.fireIntervalMS, 180, "fire rate is capped")
 T.eq(prev.bulletSpeed, 4.5, "bullet speed is capped")
-T.eq(prev.hoverMS, 800, "hover time is capped")
+T.eq(prev.hoverMS, 5000, "hover time is capped")
 
 T.done()

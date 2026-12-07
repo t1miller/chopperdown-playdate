@@ -19,11 +19,11 @@ SimTest.add("rail: hits instantly and leaves a fading flash, not a flying beam",
     H.equip(game, "RAIL")
     SimTest.tap(H.B)
     SimTest.expect(heli.health < 100, "hit on the same frame it fired")
-    SimTest.expectEq(H.countClass(RailFlash), 1, "beam flash")
+    SimTest.expectEq(H.countClass(RailFlash) + H.countClass(RailBeam), 1, "beam flash (classic or new look)")
     SimTest.expectEq(H.countClass(Projectile), 0, "no long beam image flying across the screen")
     SimTest.screenshot("100_rail_flash")
-    SimTest.waitFrames(8)
-    SimTest.expectEq(H.countClass(RailFlash), 0, "flash gone after a few frames")
+    SimTest.waitFrames(12)   -- (the new look's crackling beam lingers a little longer)
+    SimTest.expectEq(H.countClass(RailFlash) + H.countClass(RailBeam), 0, "flash gone after a few frames")
 end)
 
 SimTest.add("rail: walls stop it; a crashing helicopter doesn't", function()
@@ -54,7 +54,11 @@ SimTest.add("physics: rockets launch slowly, accelerate and trail smoke", functi
     local s0 = rocket.speed
     SimTest.waitFrames(8)
     SimTest.expect(rocket.speed > s0 * 2, ("accelerates: %.1f -> %.1f"):format(s0, rocket.speed))
-    SimTest.expect(H.countClass(Smoke) > 0, "smoke trail")
+    local puffs = 0
+    for _, s in ipairs(gfx.sprite.getAllSprites()) do
+        if H.isA(s, TrailPuff) and s:isVisible() then puffs += 1 end
+    end
+    SimTest.expect(H.countClass(Smoke) > 0 or puffs > 0, "smoke trail (classic or new look)")
     SimTest.screenshot("101_rocket")
 end)
 
@@ -126,8 +130,13 @@ SimTest.add("banner: outlined text sliding in, no black slab", function()
     Banner("WAVE 5", "BOSS INCOMING")
     SimTest.waitFrames(12)
     local screen = gfx.getDisplayImage()
-    -- a point in the banner's band, away from the text: not black any more
-    SimTest.expect(screen:sample(10, 90) ~= gfx.kColorBlack, "no black band behind the text")
+    -- along the banner's band, away from the text: mostly not black (the
+    -- scenery shows through)
+    local black = 0
+    for x = 4, 396, 8 do
+        if screen:sample(x, 90) == gfx.kColorBlack then black += 1 end
+    end
+    SimTest.expect(black < 25, "no black band behind the text: " .. black .. " of 50 black")
     SimTest.screenshot("103_banner")
 end)
 
@@ -241,7 +250,8 @@ SimTest.add("damage: the player looks more beaten up in five stages", function()
         p.health = hp
         SimTest.waitFrames(2)
         stages[#stages + 1] = p:damageStage()
-        SimTest.expect(p:getImage() == Player.STAGE_IMAGES[p:damageStage()]:getImage(p.shownFrame), "shows stage " .. p:damageStage())
+        local shown = Player.stageImages(Settings.get("playerOutline"))   -- (outlined, by default)
+        SimTest.expect(p:getImage() == shown[p:damageStage()]:getImage(p.shownFrame), "shows stage " .. p:damageStage())
     end
     SimTest.expectEq(table.concat(stages, ","), "1,2,3,4,5", "five stages")
     -- every stage's frames side by side, for a visual check

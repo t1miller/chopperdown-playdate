@@ -1,0 +1,25 @@
+-- Every song in src/music/tunes/, in the order they come in Music.SONGS
+-- (after the band's first four): the snowfield's, the jungle's, the reef's,
+-- Ember Crags', the Bayou's, Cloud Isles' and the moon's.
+
+import 'music/tunes/mountainking'
+import 'music/tunes/skaters'
+import 'music/tunes/jinglebells'
+import 'music/tunes/ticotico'
+import 'music/tunes/dayo'
+import 'music/tunes/elephant'
+import 'music/tunes/drunkensailor'
+import 'music/tunes/hornpipe'
+import 'music/tunes/aquarium'
+import 'music/tunes/scotland'
+import 'music/tunes/baldmountain'
+import 'music/tunes/dansemacabre'
+import 'music/tunes/saints'
+import 'music/tunes/turkey'
+import 'music/tunes/cottoneyejoe'
+import 'music/tunes/bumblebee'
+import 'music/tunes/valkyries'
+import 'music/tunes/morningmood'
+import 'music/tunes/clairdelune'
+import 'music/tunes/zarathustra'
+import 'music/tunes/heydiddle'
