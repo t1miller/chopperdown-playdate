@@ -17,6 +17,8 @@ Debug = {
     showStats = false,
     perfLogging = true,       -- the performance logger (perf.lua) times every frame
     perfGraph = false,        -- ...and its graph
+    perfDeep = false,         -- ...timing each kind of sprite's update and draw too (costs: tests only)
+    perfPrint = false,        -- ...printing slow frames over USB as they happen (the device bot)
     sky = "auto",             -- or force clear / rain / snow / night
     speed = "1x",
     crateRate = "2x",         -- crates per downed helicopter (Debug.CRATE_RATES)
@@ -76,7 +78,7 @@ function DebugOverlay:draw()
         local soldiers = g and #g.soldiers or 0
         local helis = g and #g.helicopters or 0
         local text = ("fps %d  spr %d  mem %dK  w%d  heli %d  troop %d"):format(
-            playdate.getFPS(), #gfx.sprite.getAllSprites(), math.floor(collectgarbage("count")),
+            playdate.getFPS(), gfx.sprite.spriteCount(), math.floor(collectgarbage("count")),
             g and g.director.wave or 0, helis, soldiers)
         gfx.setFont(SMALL_FONT)
         local w = SMALL_FONT:getTextWidth(text) + 6   -- keep the line under ~48 chars to fit
@@ -163,6 +165,10 @@ function Debug.spawn(what)
         g:spawnSpec({kind = "boss", pattern = "boss"})
     elseif what == "scout" then
         g:spawnSpec({kind = "scout", pattern = "hover"})
+    elseif what == "hind" then
+        g:spawnSpec({kind = "hind", pattern = "rockets"})
+    elseif what == "drones" then
+        g:spawnSpec({kind = "drone", pattern = "swarm"})
     else
         g:spawnSpec({kind = "gunship", pattern = what})
     end

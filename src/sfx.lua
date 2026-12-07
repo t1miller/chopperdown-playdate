@@ -60,6 +60,10 @@ function Sfx.gun(kind)
         play("rail", 1200, 0.3)
     elseif kind == "spear" then
         play("launcher", 320, 0.06)
+    elseif kind == "flame" then
+        play("heavyGun", 90, 0.08)
+    elseif kind == "beam" then
+        play("rail", 260, 0.03)
     end
 end
 

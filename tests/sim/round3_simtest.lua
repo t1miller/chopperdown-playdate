@@ -12,6 +12,19 @@ local function setup(keepShooting)
     return game, H.pinHelicopter(game, keepShooting)
 end
 
+-- (the pilot sits in the original art: the classic helicopter look)
+local function pilotSetup()
+    local game = H.freshGame()
+    Settings.set("heliLook", "classic")
+    for _, h in ipairs(game.helicopters) do h:destroy() end
+    game.helicopters = {}
+    game:spawnSpec({kind = "gunship", pattern = "hover"})
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "player on the ground")
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    return game, H.pinHelicopter(game)
+end
+
 local function enemyBullets()
     local n = 0
     for _, b in ipairs(H.spritesTagged("bullet")) do
@@ -61,6 +74,7 @@ end)
 
 SimTest.add("swooping: the helicopter only shoots while hovering", function()
     local game = H.freshGame()
+    Settings.set("heliStyle", "classic")   -- (the old always-moving patterns)
     Settings.set("heliLeave", "fly off")
     Settings.set("heliHover", 1)
     resetPerks()
@@ -91,7 +105,7 @@ end)
 -- ----------------------------------------------------------------- pilot
 
 SimTest.add("pilot: sits in the cockpit window and faces the same way", function()
-    local _, heli = setup()
+    local _, heli = pilotSetup()
     SimTest.waitFrames(2)
     local pilot = heli.pilot
     SimTest.expect(pilot:isVisible(), "visible while hovering")
@@ -106,7 +120,7 @@ SimTest.add("pilot: sits in the cockpit window and faces the same way", function
 end)
 
 SimTest.add("pilot: waves now and then", function()
-    local _, heli = setup()
+    local _, heli = pilotSetup()
     local pilot = heli.pilot
     pilot.untilWave = 1
     SimTest.waitFrames(3)
@@ -127,7 +141,7 @@ SimTest.add("pilot: waves now and then", function()
 end)
 
 SimTest.add("pilot: hidden on the tilted swoop frames and while crashing", function()
-    local _, heli = setup()
+    local _, heli = pilotSetup()
     heli:exit()
     SimTest.waitFrames(10)
     SimTest.expect(not heli.pilot:isVisible(), "hidden while tilted")

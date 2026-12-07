@@ -97,32 +97,6 @@ SimTest.add("physics: auto-aim lobs grenades and a-bombs in an arc that lands on
     end
 end)
 
--- ------------------------------------------------------------ spotlight
-
-SimTest.add("night: each helicopter has a lamp, and the beam comes from it and stays steady", function()
-    local game, heli = setup()
-    heli:moveTo(game.player.position.x + 20, 0)
-    game.sky:set("night")
-    SimTest.waitFrames(3)
-    local lamp = game.sky.lamps[heli]
-    SimTest.expect(lamp ~= nil, "a lamp on the helicopter")
-    local light = game.sky.overlay.lights[1]
-    SimTest.expect(math.abs(light.x - lamp.x) < 1 and math.abs(light.y - (lamp.y + 2)) < 1, "beam starts at the lamp")
-    local groundY = light.ty
-    SimTest.holdFor(H.A, 10)
-    local steady = true
-    for _ = 1, 15 do
-        if game.sky.overlay.lights[1].ty ~= groundY then steady = false end
-        coroutine.yield()
-    end
-    SimTest.expect(steady, "the pool of light stays on the ground while the player jumps")
-    SimTest.screenshot("102_night_lamp")
-    heli:takeDown()
-    SimTest.waitUntil(function() return heli.exploded end, 60, "crash")
-    SimTest.waitFrames(2)
-    SimTest.expect(game.sky.lamps[heli] == nil, "lamp removed with the helicopter")
-end)
-
 -- ------------------------------------------------------- banner and shake
 
 SimTest.add("banner: outlined text sliding in, no black slab", function()
@@ -173,8 +147,9 @@ SimTest.add("movement: coyote time and jump buffering", function()
     SimTest.expect(p.vy < 0 or not p.onGround, "buffered jump went off on landing")
 end)
 
-SimTest.add("movement: holding A no longer glides on the way down", function()
+SimTest.add("movement: holding A no longer glides on the way down (jetpack boots off)", function()
     local game = setup()
+    Settings.set("jetpack", "off")   -- (with them on, holding A flies: player_simtest)
     local p = game.player
     -- air time of a full jump, counted from the press; A either stays held
     -- all the way down or is let go at the top
@@ -195,6 +170,7 @@ SimTest.add("movement: holding A no longer glides on the way down", function()
     local held = airFrames(true)
     local released = airFrames(false)
     SimTest.expect(math.abs(held - released) <= 2, ("same air time whether A stays held: %d vs %d"):format(held, released))
+    Settings.reset()
 end)
 
 SimTest.add("movement: turning around is snappy", function()

@@ -1,4 +1,4 @@
--- The weather for the current wave: clear, rain or night. Each is an
+-- The weather for the current wave: clear, rain, snow, ash or fog. Each is an
 -- overlay sprite in screen coordinates (it ignores the camera).
 --
 -- Dithers use ditherBlack(coverage) from utils: 0 clear, 1 solid.
@@ -9,37 +9,6 @@ import 'settings'
 local gfx <const> = playdate.graphics
 local rand <const>, floor <const> = math.random, math.floor
 local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
-
--- ------------------------------------------------------------ flashlight
-
-local FLASHLIGHT_RANGE <const> = 320
-local DARK_COVERAGE <const> = 0.8      -- "dark" mode: how black the night is outside the beams
-
--- The player's flashlight at night (Settings "flashlight"): with the crank
--- out it shines where the crank points. Helicopters outside the beam take
--- only Settings.unlitDamage of a hit; in "dark" mode the night is much
--- darker and covers the helicopters too, so you see them only in a beam.
--- Off (everything lit) by day, with the crank docked, or with the setting off.
-Flashlight = {active = false, x = 0, y = 0, angle = 0}
-
--- is (x, y) in the beam? (always true when the flashlight isn't in play)
-function Flashlight.lights(x, y)
-    if not Flashlight.active then return true end
-    local dx, dy = x - Flashlight.x, y - Flashlight.y
-    if dx * dx + dy * dy > FLASHLIGHT_RANGE * FLASHLIGHT_RANGE then return false end
-    local diff = (angleTo(Flashlight.x, Flashlight.y, x, y) - Flashlight.angle + 540) % 360 - 180
-    return math.abs(diff) <= Settings.get("flashlightCone")
-end
-
--- what a player's hit at (x, y) is multiplied by
-function Flashlight.damageScale(x, y)
-    if Flashlight.lights(x, y) then return 1 end
-    return Settings.get("unlitDamage")
-end
-
-function Flashlight.dark()
-    return Flashlight.active and Settings.get("flashlight") == "dark"
-end
 
 -- ------------------------------------------------------------------ rain
 
@@ -70,6 +39,8 @@ function RainOverlay:update()
             d.y, d.x = rand(-20, 0), rand(0, DISPLAY_WIDTH + 40)
         end
     end
+    -- (one redraw of the whole thing: dirtying each drop's spot made the
+    -- Playdate call draw for every spot, 80 times a frame)
     self:markDirty()
 end
 
@@ -138,50 +109,6 @@ function SnowOverlay:draw()
     gfx.setColor(gfx.kColorBlack)
 end
 
--- ----------------------------------------------------------------- night
-
-local LIGHT_SPREAD <const> = 46    -- half-width of a searchlight where it hits the ground
--- where the lamp sits on the helicopter art (facing left, full size): under
--- the chin, just behind the nose
-local LAMP_X <const>, LAMP_Y <const> = 30, 53
-
--- The searchlight lamp itself: a little housing with a bright lens, bolted
--- under the helicopter's chin at night.
-local function lampImage()
-    local img = gfx.image.new(8, 6, gfx.kColorClear)
-    gfx.pushContext(img)
-        gfx.setColor(gfx.kColorBlack)
-        gfx.fillRect(1, 0, 6, 4)
-        gfx.fillRect(3, 4, 2, 2)           -- mount
-        gfx.setColor(gfx.kColorWhite)
-        gfx.fillRect(2, 1, 4, 2)           -- lens
-    gfx.popContext()
-    return img
-end
-local LAMP_IMAGE <const> = lampImage()
-
-class("SearchLamp").extends(gfx.sprite)
-
-function SearchLamp:init()
-    SearchLamp.super.init(self, LAMP_IMAGE)
-    self:setZIndex(Z.HELICOPTER + 4)   -- above the dark-mode night, so lamps give them away
-    self:setCenter(0.5, 0)
-    self:add()
-end
-
--- sits on the helicopter's chin (mirrored when it faces right, scaled
--- with it); returns the lens position, where the beam starts
-function SearchLamp:follow(heli)
-    local scale = heli.scale or 1
-    local x = LAMP_X * scale
-    if not heli.facingLeft then x = heli.width - x end
-    self:moveTo(heli.x + x, heli.y + LAMP_Y * scale)
-    return self.x, self.y + 2
-end
-
--- Darkness over the jungle with a searchlight cone from each helicopter's
--- lamp to the ground under the player. The overlay sits just above the
--- map, so sprites stay visible on top.
 -- ------------------------------------------------------------ fog
 
 -- The Bayou's fog: a white haze over everything but a clear patch round
@@ -231,56 +158,6 @@ function FogOverlay:update()
     if x ~= self.x or y ~= self.y then self:moveTo(x, y) end
 end
 
-class("NightOverlay").extends(gfx.sprite)
-
-function NightOverlay:init()
-    NightOverlay.super.init(self)
-    self.image = gfx.image.new(DISPLAY_WIDTH, DISPLAY_HEIGHT, gfx.kColorClear)
-    self.lights = {}
-    self:setImage(self.image)
-    self:setIgnoresDrawOffset(true)
-    self:setCenter(0, 0)
-    self:moveTo(0, 0)
-    self:setZIndex(Z.SKY)
-    self:add()
-end
-
--- lights: list of {x, y, tx, ty} in world coordinates: lamp to ground
-function NightOverlay:setLights(lights)
-    self.lights = lights
-end
-
--- redrawn every frame so the beams stay locked to the lamps
-function NightOverlay:update()
-    local ox, oy = gfx.getDrawOffset()
-    local img = self.image
-    local dark = Flashlight.dark()
-    -- in dark mode the night covers the helicopters too
-    local z = dark and Z.HELICOPTER + 3 or Z.SKY
-    if z ~= self:getZIndex() then self:setZIndex(z) end
-    img:clear(gfx.kColorClear)
-    gfx.pushContext(img)
-        gfx.setColor(gfx.kColorBlack)
-        ditherBlack(dark and DARK_COVERAGE or 0.45, gfx.image.kDitherTypeBayer8x8)
-        gfx.fillRect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT - Hud.HEIGHT)
-        gfx.setColor(gfx.kColorClear)
-        for _, l in ipairs(self.lights) do
-            local x, y, tx, ty = l.x + ox, l.y + oy, l.tx + ox, l.ty + oy
-            gfx.fillPolygon(x - 2, y, x + 2, y, tx + LIGHT_SPREAD, ty, tx - LIGHT_SPREAD, ty)
-            gfx.fillEllipseInRect(tx - LIGHT_SPREAD, ty - 12, LIGHT_SPREAD * 2, 24)
-        end
-        if Flashlight.active then
-            -- the player's beam: a cone from the flashlight
-            local x, y = Flashlight.x + ox, Flashlight.y + oy
-            local cone = Settings.get("flashlightCone")
-            local a1, a2 = rad(Flashlight.angle - cone), rad(Flashlight.angle + cone)
-            local r = FLASHLIGHT_RANGE
-            gfx.fillPolygon(x, y, x + r * cos(a1), y + r * sin(a1), x + r * cos(a2), y + r * sin(a2))
-        end
-    gfx.popContext()
-    self:markDirty()
-end
-
 -- ------------------------------------------------------------------- sky
 
 class("Sky").extends()
@@ -288,7 +165,6 @@ class("Sky").extends()
 function Sky:init()
     Sky.super.init(self)
     self.kind = "clear"
-    self.lamps = {}   -- helicopter -> SearchLamp, at night
 end
 
 function Sky:set(kind)
@@ -296,8 +172,6 @@ function Sky:set(kind)
     if self.overlay then self.overlay:remove() end
     self.overlay = nil
     self.kind = kind
-    for heli, lamp in pairs(self.lamps) do lamp:remove() end
-    self.lamps = {}
     if kind == "rain" then
         self.overlay = RainOverlay()
     elseif kind == "snow" then
@@ -306,40 +180,9 @@ function Sky:set(kind)
         self.overlay = SnowOverlay(true)
     elseif kind == "fog" then
         self.overlay = FogOverlay()
-    elseif kind == "night" then
-        self.overlay = NightOverlay()
     end
 end
 
--- At night every helicopter carries a lamp, aimed at the ground under the
--- player (groundY stays put while the player jumps, so the pool of light
--- doesn't bob). (lightX, lightY): where the player's flashlight shines from.
-function Sky:update(helicopters, playerX, groundY, lightX, lightY)
-    Flashlight.active = self.kind == "night" and Settings.on("flashlight") and not Crank.docked
-    if Flashlight.active then
-        Flashlight.x, Flashlight.y = lightX or playerX, lightY or groundY - 20
-        Flashlight.angle = Crank.aimAngle()
-    end
-    if self.kind ~= "night" then return end
-    local lights, alive = {}, {}
-    for _, heli in ipairs(helicopters) do
-        if not heli.exploded then
-            alive[heli] = true
-            local lamp = self.lamps[heli]
-            if not lamp then
-                lamp = SearchLamp()
-                self.lamps[heli] = lamp
-            end
-            local x, y = lamp:follow(heli)
-            lights[#lights + 1] = {x = x, y = y, tx = playerX, ty = groundY}
-        end
-    end
-    for heli, lamp in pairs(self.lamps) do
-        if not alive[heli] then
-            lamp:remove()
-            self.lamps[heli] = nil
-        end
-    end
-    local night = self.overlay --[[@as NightOverlay]]
-    night:setLights(lights)
+-- (the weather overlays move themselves; nothing to do each frame)
+function Sky:update()
 end

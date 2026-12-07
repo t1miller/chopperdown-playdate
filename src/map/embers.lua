@@ -35,7 +35,7 @@ end
 function LavaPit:update()
     self.sparkLeft -= 1
     if self.sparkLeft <= 0 then
-        self.sparkLeft = rand(8, 30)
+        self.sparkLeft = rand(20, 50)   -- (each spark is a smoke sprite: kept few)
         Effects.smoke(rand(self.x1 + 4, self.x2 - 4), self.surface - 2, 2, 4)
     end
     if self.cooldown > 0 then
@@ -94,10 +94,10 @@ function HeatVent:update()
     self.t += 1
     if self.t >= VENT_REST + VENT_BLOW then self.t = 0 end
     if not self:blowing() then
-        if self.t % 20 == 0 then Effects.smoke(self.x + rand(-3, 3), self.y - 4, 2, 2) end   -- a wisp
+        if self.t % 40 == 0 then Effects.smoke(self.x + rand(-3, 3), self.y - 4, 2, 2) end   -- a wisp
         return
     end
-    if self.t % 3 == 0 then Effects.smoke(self.x + rand(-6, 6), self.y - 6 - rand(0, 30), 3, 5) end
+    if self.t % 6 == 0 then Effects.smoke(self.x + rand(-6, 6), self.y - 6 - rand(0, 30), 4, 6) end   -- (fewer, bigger puffs)
     local p = Player.current
     if p and not p.vehicle and abs(p.position.x - self.x) < VENT_HALF_W
         and p.position.y <= self.y + 2 and p.position.y > self.y - VENT_REACH then

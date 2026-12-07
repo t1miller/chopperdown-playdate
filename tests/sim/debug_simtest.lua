@@ -102,7 +102,9 @@ SimTest.add("debug panel: give weapons, refill health", function()
     press(panel, "A")
     SimTest.expect(panel.message:find("health", 1, true) ~= nil, "feedback message: " .. panel.message)
     press(panel, "B")
-    SimTest.expectEq(#game.inventory.guns, 8, "all 8 weapons")
+    local all = 0
+    for _ in pairs(GUN_TYPE) do all += 1 end
+    SimTest.expectEq(#game.inventory.guns, all, "every weapon, the map weapons too")
     SimTest.expectEq(game.player:getHealth(), 100, "health refilled")
 end)
 

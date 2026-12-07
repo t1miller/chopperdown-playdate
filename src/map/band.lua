@@ -108,6 +108,9 @@ end
 -- the chamber, and the cracks under the peaks that lead down into it.
 -- `lit`: firelight in the chamber (dark until bigfoot lights the fire).
 local baseCache = {}
+-- (defined further down: the rope everyone climbs)
+local anchor, drawRope, drawKnot
+
 local function baseImage(kind, lit, band)
     local key = kind .. tostring(lit) .. band
     if baseCache[key] then return baseCache[key] end
@@ -180,6 +183,13 @@ local function baseImage(kind, lit, band)
         gfx.setLineWidth(2)
         gfx.drawPolygon(chamberPoly)
         gfx.setLineWidth(1)
+        -- the fixed rope everyone comes down, once the first one's in
+        -- (drawn here, once: its twists cost milliseconds to redraw)
+        if lit then
+            local ax, ay = anchor()
+            drawRope({cx(ax), cy(ay + 2), cx(ax), cy(ROPE_BOTTOM)})
+            drawKnot(cx(ax), cy(ay + 1))
+        end
     gfx.popContext()
     baseCache[key] = img
     return img
@@ -224,9 +234,18 @@ end
 local NOTE_CYCLE <const> = 30      -- frames for a note to rise and go
 local NOTE_RISE <const> = 10       -- px it rises
 
+-- one note, drawn once, for the little note sprites rising in the cave
+local NOTE_IMAGE <const> = (function()
+    local img = gfx.image.new(9, 11, gfx.kColorClear)
+    gfx.pushContext(img)
+        drawNote(1, 1)
+    gfx.popContext()
+    return img
+end)()
+
 -- the fixed rope everyone comes down: from the left peak, through the
 -- crack, down to the floor. Its top, relative to the cave mouth.
-local function anchor()
+anchor = function()
     local outline, hooks = Background.caveOutline()
     return outline[hooks[1]][1], outline[hooks[1]][2]
 end
@@ -235,7 +254,7 @@ end
 -- rock, with twists across it every few px so it reads as rope, not as the
 -- mountain's outline (as the harpoon's line does).
 local TWIST_EVERY <const> = 3
-local function drawRope(p)
+drawRope = function(p)
     gfx.setColor(gfx.kColorWhite)
     gfx.setLineWidth(5)
     for i = 1, #p - 3, 2 do gfx.drawLine(p[i], p[i + 1], p[i + 2], p[i + 3]) end
@@ -261,7 +280,7 @@ local function drawRope(p)
 end
 
 -- the knot round the peak
-local function drawKnot(x, y)
+drawKnot = function(x, y)
     gfx.setColor(gfx.kColorWhite)
     gfx.fillEllipseInRect(x - 3, y - 2, 6, 5)
     gfx.setColor(gfx.kColorBlack)
@@ -299,43 +318,74 @@ local function drawGrapple(x, y, ux, uy)
     gfx.drawCircleAtPoint(x, y, 2)   -- the ring the rope's tied to
 end
 
--- The cave with `members` in it, around the fire if it's lit. `playing`:
--- they play (and sing: notes rise over them).
-local function drawCutaway(img, kind, band, members, playing, tick)
-    img:clear(gfx.kColorClear)
+-- The cave with `members` in it, around the fire, in one pose of their
+-- playing and one flicker of the fire: drawn once and kept (a few of them,
+-- for the band in the cave now), since redrawing the rock, the rope, the
+-- fire and eleven creatures every few frames cost the Playdate 6-14 ms.
+local sceneCache, sceneFor = {}, nil
+-- (the fire's drawn on top, from its own little images: it sits in front
+-- of the back rows and clear of the floor row, so it can)
+local FIRE_W <const>, FIRE_H <const> = 56, 48
+local fireCache = {}
+local function fireImage(band, flicker)
+    local key = band .. flicker
+    if fireCache[key] then return fireCache[key] end
+    local img = gfx.image.new(FIRE_W, FIRE_H, gfx.kColorClear)
+    gfx.pushContext(img)
+        local fire = Bands.get(band).fire or drawCampfire
+        fire(FIRE_W // 2, FIRE_H - 8, flicker)
+    gfx.popContext()
+    fireCache[key] = img
+    return img
+end
+
+local function sceneImage(kind, band, members, playing, pose)
+    local owner = kind .. band .. members
+    if sceneFor ~= owner then sceneCache, sceneFor = {}, owner end
+    local key = (playing and "p" or "r") .. pose
+    if sceneCache[key] then return sceneCache[key] end
     local def = Bands.get(band)
+    local img = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
     gfx.pushContext(img)
         baseImage(kind, members > 0, band):draw(0, 0)
         if members > 0 then
-            -- the fixed rope, behind them all
-            local ax, ay = anchor()
-            drawRope({cx(ax), cy(ay + 2), cx(ax), cy(ROPE_BOTTOM)})
-            drawKnot(cx(ax), cy(ay + 1))
-            -- back row first, the fire in among them, the floor row last
-            local pose = playing and (3 + floor(tick / 6) % 2) or 3
-            local fireDrawn = false
+            -- (the fixed rope's in the base image) back row first, the floor row last
             for _, row in ipairs({-30, -14, 2}) do
-                if row > FIRE_Y and not fireDrawn then
-                    local fire = def.fire or drawCampfire
-                    fire(cx(FIRE_X), cy(FIRE_Y), floor(tick / 5) % 2)
-                    fireDrawn = true
-                end
                 for i = 1, members do
                     local spot = SPOTS[i]
                     if spot[2] == row then
-                        local name = def.members[i]
-                        local creature = Creatures.image(name, (playing and i % 2 == 0) and (7 - pose) or pose)
+                        local creature = Creatures.image(def.members[i], (playing and i % 2 == 0) and (7 - pose) or pose)
                         local w, h = creature:getSize()
-                        local x, y = cx(spot[1]), cy(spot[2])
-                        creature:draw(x - w // 2, y - h, spot[1] > FIRE_X and gfx.kImageFlippedX or gfx.kImageUnflipped)
-                        if playing then
-                            local t = (tick + i * 11) % NOTE_CYCLE
-                            if t < NOTE_CYCLE * 2 // 3 then
-                                local side = spot[1] > FIRE_X and -1 or 1
-                                drawNote(x + side * 6 + (i % 3) - 2, y - h - 6 - t * NOTE_RISE // NOTE_CYCLE)
-                            end
-                        end
+                        creature:draw(cx(spot[1]) - w // 2, cy(spot[2]) - h,
+                            spot[1] > FIRE_X and gfx.kImageFlippedX or gfx.kImageUnflipped)
                     end
+                end
+            end
+        end
+    gfx.popContext()
+    sceneCache[key] = img
+    return img
+end
+
+-- The cave with `members` in it, around the fire if it's lit. `playing`:
+-- they play (and sing: notes rise over them, drawn on the kept scene).
+local function drawCutaway(img, kind, band, members, playing, tick)
+    local def = Bands.get(band)
+    local pose = playing and (3 + floor(tick / 6) % 2) or 3
+    img:clear(gfx.kColorClear)
+    gfx.pushContext(img)
+        sceneImage(kind, band, members, playing, pose):draw(0, 0)
+        if members > 0 then
+            fireImage(band, floor(tick / 5) % 2):draw(cx(FIRE_X) - FIRE_W // 2, cy(FIRE_Y) - (FIRE_H - 8))
+        end
+        if playing then
+            for i = 1, members do
+                local t = (tick + i * 11) % NOTE_CYCLE
+                if t < NOTE_CYCLE * 2 // 3 then
+                    local spot = SPOTS[i]
+                    local _, h = Creatures.size(def.members[i])
+                    local side = spot[1] > FIRE_X and -1 or 1
+                    drawNote(cx(spot[1]) + side * 6 + (i % 3) - 2, cy(spot[2]) - h - 6 - t * NOTE_RISE // NOTE_CYCLE)
                 end
             end
         end
@@ -361,36 +411,94 @@ end
 -- last point, pointing that way. hands: a flat list of points to draw fists
 -- at (gripping the rope); knot: a point to draw the knot round the peak at.
 function BandRope:show(pts, grapple, hands, knot)
-    local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
-    for i = 1, #pts, 2 do
-        left, right = math.min(left, pts[i]), math.max(right, pts[i])
-        top, bottom = math.min(top, pts[i + 1]), math.max(bottom, pts[i + 1])
+    local t = Perf.clock()
+    self:place(pts, grapple, hands, knot)
+    Perf.since("BandRope.show", t)
+end
+
+-- copies list shifted by (-left, -top) into dst (reused, so no garbage);
+-- returns dst (nil for no list) and whether anything differs from before
+local function shiftInto(dst, list, left, top)
+    if not list then
+        local had = #dst > 0
+        for i = #dst, 1, -1 do dst[i] = nil end
+        return nil, had
     end
-    for _, extra in ipairs({hands or {}, knot or {}}) do
-        for i = 1, #extra, 2 do
-            left, right = math.min(left, extra[i]), math.max(right, extra[i])
-            top, bottom = math.min(top, extra[i + 1]), math.max(bottom, extra[i + 1])
+    local changed = #dst ~= #list
+    for i = 1, #list, 2 do
+        local x, y = list[i] - left, list[i + 1] - top
+        if dst[i] ~= x or dst[i + 1] ~= y then
+            changed = true
+            dst[i], dst[i + 1] = x, y
         end
     end
+    for i = #dst, #list + 1, -1 do dst[i] = nil end
+    return dst, changed
+end
+
+local function grow(left, top, right, bottom, list)
+    if not list then return left, top, right, bottom end
+    for i = 1, #list, 2 do
+        local x, y = list[i], list[i + 1]
+        if x < left then left = x end
+        if x > right then right = x end
+        if y < top then top = y end
+        if y > bottom then bottom = y end
+    end
+    return left, top, right, bottom
+end
+
+function BandRope:place(pts, grapple, hands, knot)
+    local left, top, right, bottom = grow(math.huge, math.huge, -math.huge, -math.huge, pts)
+    left, top, right, bottom = grow(left, top, right, bottom, hands)
+    left, top, right, bottom = grow(left, top, right, bottom, knot)
     local pad = grapple and GRAPPLE_LENGTH + 6 or 4
     left, top, right, bottom = floor(left) - pad, floor(top) - pad, right + pad - 4, bottom + pad - 4
-    local function shift(list)
-        if not list then return nil end
-        local out = {}
-        for i = 1, #list, 2 do out[i], out[i + 1] = list[i] - left, list[i + 1] - top end
-        return out
+    -- shifted copies in tables of its own, refilled each time
+    self.pointsBuf = self.pointsBuf or {}
+    self.handsBuf = self.handsBuf or {}
+    self.knotBuf = self.knotBuf or {}
+    local c1, c2, c3
+    self.points, c1 = shiftInto(self.pointsBuf, pts, left, top)
+    self.hands, c2 = shiftInto(self.handsBuf, hands, left, top)
+    self.knot, c3 = shiftInto(self.knotBuf, knot, left, top)
+    local gx, gy = grapple and grapple[1], grapple and grapple[2]
+    local changed = c1 or c2 or c3 or gx ~= self.gx or gy ~= self.gy or not self.image
+    self.gx, self.gy = gx, gy
+    self.grapple = grapple and self.grappleBuf or nil
+    if grapple then
+        self.grappleBuf = self.grappleBuf or {}
+        self.grappleBuf[1], self.grappleBuf[2] = gx, gy
+        self.grapple = self.grappleBuf
     end
-    self.points, self.grapple, self.hands, self.knot = shift(pts), grapple, shift(hands), shift(knot)
-    self:setBounds(left, top, math.ceil(right) - left + 5, math.ceil(bottom) - top + 5)
+    -- drawn into an image only when its shape changes, and into the same
+    -- image while the size stays the same (its bounds are the rope's)
+    if changed then
+        local w, h = math.ceil(right) - left + 5, math.ceil(bottom) - top + 5
+        local img = self.image
+        if not img or self.imageW ~= w or self.imageH ~= h then
+            self.imageW, self.imageH = w, h
+            img = gfx.image.new(w, h, gfx.kColorClear)
+            self.image = img
+        else
+            img:clear(gfx.kColorClear)
+        end
+        gfx.pushContext(img)
+            self:render()
+        gfx.popContext()
+        self:setImage(img)
+        self:markDirty()
+    end
+    self:setCenter(0, 0)
+    self:moveTo(left, top)
     self:setVisible(true)
-    self:markDirty()
 end
 
 function BandRope:hide()
     self:setVisible(false)
 end
 
-function BandRope:draw()
+function BandRope:render()
     local p = self.points or {}
     drawRope(p)
     if self.knot then drawKnot(self.knot[1], self.knot[2]) end
@@ -450,8 +558,18 @@ function Band:init(wave)
     self.ropeSprite = BandRope(Z.BIGFOOT + 1)   -- (in front: the creature holds it)
     self.cutawaySprite = bgSprite(Z.BIGFOOT - 2)
     self.cutawaySprite:setCenter(0, 0)
-    self.cutawayImage = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
     self.cutawayShown = nil
+    -- the fire and the rising notes: little sprites over the cave (so the
+    -- cave picture itself only changes when the band's pose does)
+    self.fireSprite = bgSprite(Z.BIGFOOT - 1)
+    self.fireSprite:setCenter(0, 0)
+    self.noteSprites = {}
+    for i = 1, MEMBERS do
+        local n = bgSprite(Z.BIGFOOT - 1)
+        n:setCenter(0, 0)
+        n:setImage(NOTE_IMAGE)
+        self.noteSprites[i] = n
+    end
     Music.setSong(Band.songFor(self.wave))
     self:playCave()
 end
@@ -526,11 +644,14 @@ end
 -- The climb: from where the creature stands, along the outline to the
 -- peak its rope's over. Points relative to the cave mouth.
 local function climbPath(walker)
+    -- (worked out once per walker: it was rebuilt several times a frame)
+    if walker.path then return walker.path, walker.peak end
     local outline, hooks = Background.caveOutline()
     local foot = walker.dir > 0 and 1 or #outline
     local hook = walker.dir > 0 and hooks[1] or hooks[2]
     local path = {{outline[foot][1] - walker.dir * FOOT_GAP, 0}}
     for i = foot, hook, walker.dir do path[#path + 1] = outline[i] end
+    walker.path, walker.peak = path, outline[hook]
     return path, outline[hook]
 end
 
@@ -629,13 +750,15 @@ function Band:stepWalker(walker, caveX)
         done = walker.t >= SET_FRAMES
     elseif phase == "climb" then
         walker.t += CLIMB_SPEED * pace
-        done = walker.t >= pathLength((climbPath(walker)))
+        walker.climbLength = walker.climbLength or pathLength((climbPath(walker)))
+        done = walker.t >= walker.climbLength
     elseif phase == "top" then
         walker.t += 1
         done = walker.t >= TOP_FRAMES
     elseif phase == "ridge" then
         walker.t += SPEED * pace
-        done = walker.t >= pathLength(ridgePath(walker))
+        walker.ridgeLength = walker.ridgeLength or pathLength(ridgePath(walker))
+        done = walker.t >= walker.ridgeLength
     elseif phase == "tie" then
         walker.t += 1
         done = walker.t >= TIE_FRAMES
@@ -683,6 +806,7 @@ function Band:update(wave)
         self:announce()
     end
     local walker = self.walker
+    local t = Perf.clock()
     if self:isComplete() then
         -- nothing left to do but play
     elseif walker then
@@ -692,7 +816,10 @@ function Band:update(wave)
         self.waitLeft -= 1
         if self.waitLeft <= 0 then self:appear() end
     end
+    Perf.since("Band.step", t)
+    t = Perf.clock()
     self:show()
+    Perf.since("Band.show", t)
 end
 
 -- a new song: says so over the cave, if anyone's there to play it
@@ -836,18 +963,53 @@ function Band:show()
     local cut = self.cutawaySprite
     local open = self.members > 0 or inside
     cut:setVisible(open)
+    local playing = open and Music.isPlaying() and self.members > 0
+    local cutX, cutY = floor(ox) - CUT_LEFT, oy - CUT_TOP
     if open then
-        local playing = Music.isPlaying() and self.members > 0
-        local frame = floor(self.tick / 3)
-        local key = kind .. self.key .. self.members .. (playing and "p" or "r") .. frame
+        -- the kept scene for this pose: set only when the pose changes
+        local pose = playing and (3 + floor(self.tick / 6) % 2) or 3
+        local key = kind .. self.key .. self.members .. (playing and "p" or "r") .. pose
         if key ~= self.cutawayShown then
             self.cutawayShown = key
-            drawCutaway(self.cutawayImage, kind, self.key, self.members, playing, self.tick)
-            cut:setImage(self.cutawayImage)
-            cut:markDirty()
+            cut:setImage(sceneImage(kind, self.key, self.members, playing, pose))
         end
-        cut:moveTo(floor(ox) - CUT_LEFT, oy - CUT_TOP)
+        cut:moveTo(cutX, cutY)
     end
+    -- the fire, flickering
+    local fs = self.fireSprite
+    fs:setVisible(open and self.members > 0)
+    if open and self.members > 0 then
+        local flicker = floor(self.tick / 5) % 2
+        if flicker ~= self.fireShown or self.fireBand ~= self.key then
+            self.fireShown, self.fireBand = flicker, self.key
+            fs:setImage(fireImage(self.key, flicker))
+        end
+        fs:moveTo(cutX + cx(FIRE_X) - FIRE_W // 2, cutY + cy(FIRE_Y) - (FIRE_H - 8))
+    end
+    -- the notes rising over the players (moved every third frame: a pixel
+    -- at a time, so it looks the same, for a third of the work)
+    local def = Bands.get(self.key)
+    for i = 1, (self.tick % 3 == 0 or not playing) and MEMBERS or 0 do
+        local n = self.noteSprites[i]
+        local t = (self.tick + i * 11) % NOTE_CYCLE
+        local show = playing and i <= self.members and t < NOTE_CYCLE * 2 // 3
+        n:setVisible(show)
+        if show then
+            local spot = SPOTS[i]
+            local _, h = Creatures.size(def.members[i])
+            local side = spot[1] > FIRE_X and -1 or 1
+            n:moveTo(cutX + cx(spot[1]) + side * 6 + (i % 3) - 3,
+                cutY + cy(spot[2]) - h - 7 - t * NOTE_RISE // NOTE_CYCLE)
+        end
+    end
+end
+
+-- the cave as one picture, as it looks now (tests' screenshots)
+function Band:caveSnapshot()
+    local img = gfx.image.new(CUT_W, CUT_H, gfx.kColorClear)
+    local kind = Level.current and Level.current.background or "jungle"
+    drawCutaway(img, kind, self.key, self.members, Music.isPlaying() and self.members > 0, self.tick)
+    return img
 end
 
 function Band:destroy()
@@ -855,6 +1017,8 @@ function Band:destroy()
     self.walkerSprite:remove()
     self.ropeSprite:remove()
     self.cutawaySprite:remove()
+    self.fireSprite:remove()
+    for _, n in ipairs(self.noteSprites) do n:remove() end
 end
 
 Band.MEMBERS = MEMBERS

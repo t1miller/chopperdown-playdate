@@ -80,7 +80,22 @@ end
 
 local function drawFrame(self)
 	local state = self.states[self.currentState]
-	self:setImage(self._image, state.flip ~ self.globalFlip, state.xScale, state.yScale)
+	local image = self._image
+	local flip = state.flip ~ self.globalFlip
+	-- (setting the same image again still costs: skip it)
+	if image == self._shownImage and flip == self._shownFlip and not state.xScale and not state.yScale then return end
+	self._shownImage, self._shownFlip = image, flip
+	self:setImage(image, flip, state.xScale, state.yScale)
+end
+
+---Turns the sprite to `angle` degrees (only when it changes: with drawFrame
+---skipping an unchanged image, the rotation isn't redone every tick).
+---(A cache of rotated images was tried: on the Playdate its misses cost
+---more, up to 12 ms a frame, and it ate megabytes.)
+function AnimatedSprite:setTurn(angle)
+	if angle == self.turnAngle then return end
+	self.turnAngle = angle
+	self:setRotation(angle)
 end
 
 local function setImage(self)
@@ -354,14 +369,15 @@ function AnimatedSprite:printAllStates()
 end
 
 ---Function that will procees the animation to the next step without redrawing sprite
+-- (was a closure made on every tick: garbage)
+local function changeFrameOf(self, state, value)
+	value += state.firstFrameIndex
+	self._currentFrame = value
+	state.onFrameChangedEvent(self)
+end
+
 local function processAnimation(self)
 	local state = self.states[self.currentState]
-
-	local function changeFrame(value)
-		value += state.firstFrameIndex
-		self._currentFrame = value
-		state.onFrameChangedEvent(self)
-	end
 
 	local reverse = state.reverse
 	local frame = self._currentFrame - state.firstFrameIndex
@@ -392,27 +408,27 @@ local function processAnimation(self)
 	if (state.yoyo) then
 		if (reverse ~= self._currentYoyoDirection) then
 			if (frame + frameStep + 1 < framesCount) then
-				changeFrame(frame + frameStep)
+				changeFrameOf(self, state, frame + frameStep)
 			else
 				if (frame ~= framesCount - 1) then
 					self._loopsFinished += 1
-					changeFrame(2 * framesCount - frame - frameStep - 2)
+					changeFrameOf(self, state, 2 * framesCount - frame - frameStep - 2)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame(2 * framesCount - frame - frameStep - 2)
+					changeFrameOf(self, state, 2 * framesCount - frame - frameStep - 2)
 				end
 				self._currentYoyoDirection = not self._currentYoyoDirection
 			end
 		else
 			if (frame - frameStep > 0) then
-				changeFrame(frame - frameStep)
+				changeFrameOf(self, state, frame - frameStep)
 			else
 				if (frame ~= 0) then
 					self._loopsFinished += 1
-					changeFrame(frameStep - frame)
+					changeFrameOf(self, state, frameStep - frame)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame(frameStep - frame)
+					changeFrameOf(self, state, frameStep - frame)
 				end
 				self._currentYoyoDirection = not self._currentYoyoDirection
 			end
@@ -420,26 +436,26 @@ local function processAnimation(self)
 	else
 		if (reverse) then
 			if (frame - frameStep > 0) then
-				changeFrame(frame - frameStep)
+				changeFrameOf(self, state, frame - frameStep)
 			else
 				if (frame ~= 0) then
 					self._loopsFinished += 1
-					changeFrame((frame - frameStep) % framesCount)
+					changeFrameOf(self, state, (frame - frameStep) % framesCount)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame((frame - frameStep) % framesCount)
+					changeFrameOf(self, state, (frame - frameStep) % framesCount)
 				end
 			end
 		else
 			if (frame + frameStep + 1 < framesCount) then
-				changeFrame(frame + frameStep)
+				changeFrameOf(self, state, frame + frameStep)
 			else
 				if (frame ~= framesCount - 1) then
 					self._loopsFinished += 1
-					changeFrame((frame + frameStep) % framesCount)
+					changeFrameOf(self, state, (frame + frameStep) % framesCount)
 					state.onLoopFinishedEvent(self)
 				else
-					changeFrame((frame + frameStep) % framesCount)
+					changeFrameOf(self, state, (frame + frameStep) % framesCount)
 				end
 			end
 		end

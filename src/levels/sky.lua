@@ -180,7 +180,7 @@ Levels.sky = {
     songs = {"valkyries", "bumblebee", "morning mood"},
     general = "gyro",                               -- the general's gyrocopter
     band = "sky",                                   -- the winged ones (map/skyband)
-    skies = {"clear", "rain", "night"},
+    skies = {"clear", "rain"},
     setup = function(map)
         map:addSky({
             clouds = {{270, 172, 60, 0}, {760, 164, 56, 22}, {950, 158, 50, 0}, {150, 120, 50, 30}, {620, 110, 56, 0}},

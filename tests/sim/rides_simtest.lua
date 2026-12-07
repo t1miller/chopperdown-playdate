@@ -235,3 +235,48 @@ SimTest.add("rides: in a hijacked car the gatling is your only gun, never runs d
     SimTest.expectEq(game.gun.gun, before, "your own gun back")
     Settings.reset()
 end)
+
+SimTest.add("rides: driving or flying, crates you touch are picked up", function()
+    local game = onLevel("jungle")
+    local jeep = game:spawnJeep(1)
+    jeep.grenadeLeft = math.huge
+    landed(jeep)
+    local ride = hijack(game, jeep)
+    local before = #game.inventory.guns
+    local crate = Crate(ride.x, "SHOTGUN")
+    crate:moveTo(ride.x - crate.width / 2, ride.y - crate.height)
+    SimTest.waitUntil(function() return #game.inventory.guns > before end, 300, "the car picks up the crate")
+    SimTest.expect(game.player.vehicle == ride, "still driving")
+end)
+
+SimTest.add("rides: a crate of a gun you've got adds its ammo, and says so", function()
+    local game = onLevel("jungle")
+    game.inventory:addGun("RPG")
+    local _, rpg = game.inventory:findGun("RPG")
+    local ammo = rpg.ammo
+    local p = game.player.position
+    local crate = Crate(p.x, "RPG")
+    crate:moveTo(p.x - crate.width / 2, p.y - crate.height)
+    SimTest.waitUntil(function() return rpg.ammo > ammo end, 300, "ammo added")
+    SimTest.expectEq(rpg.ammo, ammo + GUN_TYPE.RPG.ammo, "a crate's worth")
+    local said = false
+    for _, s in ipairs(playdate.graphics.sprite.getAllSprites()) do
+        local popup = s --[[@as any]]
+        if H.isA(s, Popup) and popup.lines and table.concat(popup.lines, " "):find("RPG AMMO", 1, true) then said = true end
+    end
+    SimTest.expect(said, "a pop-up says how much")
+end)
+
+SimTest.add("rides: in a hotwired chopper the door minigun is your only gun", function()
+    local game = onLevel("jungle")
+    local p = game.player
+    PlayerHeli(p.position.x, p.position.y, p)
+    SimTest.waitFrames(3)
+    SimTest.expect(game.gun.gun.vehicleOnly and game.gun.gun.label == "minigun", "the chopper's minigun")
+    SimTest.tap(H.UP)
+    SimTest.waitFrames(2)
+    SimTest.expectEq(game.gun.gun.label, "minigun", "up doesn't switch guns")
+    p.vehicle:bailOut(p)
+    SimTest.waitFrames(3)
+    SimTest.expect(not game.gun.gun.vehicleOnly, "your own gun back when you bail out")
+end)

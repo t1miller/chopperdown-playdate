@@ -176,8 +176,10 @@ function RailShot(x, y, angle, ammo, damageScale)
         elseif TARGETS[tag] and (s --[[@as Hittable]]):hit({ammo = ammo, damageScale = damageScale}) then
             endX, endY = info.entryPoint.x, info.entryPoint.y
             Effects.impact(endX, endY)
-            hitSprite = s
-            break
+            hitSprite = hitSprite or s
+            -- (the new balance: it goes on through everything in the line)
+            if not ammo.pierce then break end
+            endX, endY = x2, y2
         end
     end
     if Settings.get("weaponLook") == "new" then

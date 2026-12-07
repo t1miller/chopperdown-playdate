@@ -1,0 +1,1 @@
+AUTOPLAY_OPTIONS = {}

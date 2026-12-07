@@ -40,6 +40,7 @@ SimTest.add("perf: a slow frame is caught with what took the time, and saved", f
     local game = H.freshGame()
     H.pinHelicopter(game)
     Perf.reset()
+    Debug.perfDeep = true   -- (which kinds took the time: off in normal play)
     local slow = {}
     for i = 1, 60 do slow[i] = SlowThing(0.75) end   -- 45 ms between them, the most of any kind
     SimTest.waitFrames(3)
@@ -47,11 +48,15 @@ SimTest.add("perf: a slow frame is caught with what took the time, and saved", f
     SimTest.waitFrames(2)
     local log = Perf.log()
     SimTest.expect(log.slowFrames >= 2, "slow frames caught: " .. log.slowFrames)
+    Perf.printSlow(log.slow[1])   -- (the live line formats without an error)
+    Perf.printSummary()
     SimTest.expect(log.overBudget >= 2, "over the 33 ms budget")
     local e = log.slow[1]
     SimTest.expect(e.workMS > 40, ("its time: %.1f ms"):format(e.workMS))
     SimTest.expect(e.sections["sprites+draw"] > 40, "put down to the sprites' updates")
     SimTest.expect(e.kinds:find("SlowThing", 1, true) ~= nil, "the kinds of sprite about: " .. e.kinds)
+    SimTest.expect(e.classes and e.classes:find("SlowThing:update", 1, true) ~= nil,
+        "and which kinds took the time: " .. tostring(e.classes))
     SimTest.expectEq(e.level, game.levelName, "where it happened")
     SimTest.expect(e.wave ~= nil and e.sprites > 0 and e.memKB > 0, "wave, sprites, memory")
     Perf.save()
@@ -69,4 +74,5 @@ SimTest.add("perf: a slow frame is caught with what took the time, and saved", f
     SimTest.waitFrames(5)
     SimTest.expectEq(Perf.summary().frames, frames, "off: nothing timed")
     Debug.perfLogging = true
+    Debug.perfDeep = false
 end)

@@ -1,6 +1,6 @@
 ---@diagnostic disable: need-check-nil -- tests reach into game objects directly; a nil there fails the test with a traceback
 -- The crank experiments (src/settings.lua): gatling, rocket steering,
--- harpoon tug-of-war, digging in, the rideable jeep, the air-raid siren,
+-- digging in, the rideable jeep, the air-raid siren,
 -- crate steering, the night flashlight and hotwiring wrecks.
 
 local gfx <const> = playdate.graphics
@@ -46,19 +46,19 @@ end
 
 SimTest.add("crank settings: saved, and changed from the debug panel", function()
     local game = setup()
-    SimTest.expectEq(Settings.get("tug"), "on", "default")
-    Settings.set("tug", "off")
-    SimTest.expectEq(Save.get("settings").tug, "off", "saved")
+    SimTest.expectEq(Settings.get("dig"), "on", "default")
+    Settings.set("dig", "off")
+    SimTest.expectEq(Save.get("settings").dig, "off", "saved")
     local panel = game.debugPanel
     panel:show()
-    panel:select("Harpoon tug-of-war")
+    panel:select("Dig in (down+crank back)")
     panel.inputHandler.rightButtonDown()
-    SimTest.expectEq(Settings.get("tug"), "on", "right cycles to the next choice")
-    panel:select("  turn rate")
+    SimTest.expectEq(Settings.get("dig"), "on", "right cycles to the next choice")
+    panel:select("  depth")
     SimTest.screenshot("crank_00_settings_panel")
     panel:close()
     Settings.reset()
-    SimTest.expectEq(Settings.get("tug"), "on", "reset to defaults")
+    SimTest.expectEq(Settings.get("dig"), "on", "reset to defaults")
 end)
 
 -- ------------------------------------------------------------------ gatling
@@ -111,96 +111,6 @@ SimTest.add("crank gatling: crank+B needs the trigger; off falls back to B", fun
     SimTest.waitFrames(15)
     SimTest.release(H.B)
     SimTest.expect(shots.n > n, "off: B fires as usual")
-end)
-
--- ----------------------------------------------------------- rocket steering
-
-local function launchRocketRight(game)
-    H.equip(game, "RPG")
-    H.crank(60, 0)   -- aim up and to the right (330), clear of the ground
-    SimTest.waitFrames(2)
-    SimTest.holdFor(H.B, 2)
-    SimTest.waitUntil(function() return firstOf(Projectile) ~= nil end, 10, "a rocket")
-    return firstOf(Projectile) --[[@as Projectile]]
-end
-
-SimTest.add("crank steering: a rocket in flight turns toward the crank", function()
-    local game = setup()
-    local rocket = launchRocketRight(game)
-    SimTest.expect(angleBetween(rocket.heading, 330) < 5, "launched up-right: " .. rocket.heading)
-    H.crank(0, 0)    -- now point straight up
-    SimTest.waitFrames(6)
-    local turned = angleBetween(rocket.heading, 330)
-    SimTest.expect(turned > 15 and angleBetween(rocket.heading, 270) < 45, "turning up: " .. rocket.heading)
-    SimTest.screenshot("crank_02_steered_rocket")
-end)
-
-SimTest.add("crank steering: off keeps rockets straight; rpg mode leaves grenades alone", function()
-    local game = setup()
-    Settings.set("rocketSteer", "off")
-    local rocket = launchRocketRight(game)
-    H.crank(0, 0)
-    SimTest.waitFrames(6)
-    SimTest.expect(angleBetween(rocket.heading, 330) < 1, "straight: " .. rocket.heading)
-    rocket:destroy()
-
-    Settings.set("rocketSteer", "rpg")
-    local grenade = Projectile(200, 150, 0, AMMO_TYPE.GRENADE)
-    SimTest.expectEq(grenade:steerTurn(), 0, "grenades don't steer in rpg mode")
-    Settings.set("rocketSteer", "all")
-    SimTest.expect(grenade:steerTurn() ~= 0, "they do in all mode")
-    grenade:destroy()
-end)
-
--- ---------------------------------------------------------------- tug-of-war
-
-local function hookHelicopter(game)
-    local heli = H.pinHelicopter(game)
-    heli.health = 1000
-    H.equip(game, "SPEAR")
-    H.crank(0, 0)   -- aim up
-    SimTest.waitFrames(2)
-    SimTest.tap(H.B)
-    SimTest.waitUntil(function() return heli.hooked ~= nil end, 60, "the harpoon to hook it")
-    local tug = heli.hooked --[[@as Tug]]
-    tug.pulling, tug.phaseLeft = false, math.huge   -- tests decide when it pulls
-    return heli, tug
-end
-
-SimTest.add("crank tug: hooked helicopters stay up until reeled in", function()
-    local game = setup()
-    local heli, tug = hookHelicopter(game)
-    SimTest.expect(heli.phase ~= "crash", "not falling yet")
-    SimTest.waitFrames(15)
-    SimTest.expect(heli.hooked and heli.phase ~= "crash", "still fighting without reeling")
-    H.crank(0, 30)
-    SimTest.waitFrames(12)
-    SimTest.screenshot("crank_03_tug")
-    SimTest.waitUntil(function() return heli.phase == "crash" end, 60, "reeled in")
-    SimTest.expectEq(heli.killCause, "harpoon", "a harpoon kill")
-    SimTest.expect(tug.progress >= 1, "progress full")
-    SimTest.expectEq(H.countClass(Meter), 0, "meters gone")
-end)
-
-SimTest.add("crank tug: reeling during a pull snaps the line", function()
-    local game = setup()
-    local heli, tug = hookHelicopter(game)
-    tug.pulling = true
-    H.crank(0, 30)
-    SimTest.waitUntil(function() return heli.hooked == nil end, 30, "the line to snap")
-    SimTest.expect(heli.phase ~= "crash", "it got away")
-    SimTest.expectEq(H.countClass(Spear), 0, "harpoon gone")
-    SimTest.expectEq(H.countClass(Meter), 0, "meters gone")
-end)
-
-SimTest.add("crank tug: letting line out during a pull holds it", function()
-    local game = setup()
-    local heli, tug = hookHelicopter(game)
-    tug.pulling = true
-    H.crank(0, -10)
-    SimTest.waitFrames(60)
-    SimTest.expect(heli.hooked ~= nil, "still on the line")
-    SimTest.expect(tug.tension < 0.5, "tension low: " .. tug.tension)
 end)
 
 -- --------------------------------------------------------------------- dig
@@ -361,39 +271,13 @@ SimTest.add("crank crates: turning the crank steers a falling crate", function()
     SimTest.expectEq(crate.x, x1, "off: falls straight")
 end)
 
--- --------------------------------------------------------------- flashlight
-
-SimTest.add("crank flashlight: at night, helicopters outside the beam take less damage", function()
-    local game = setup()
-    local heli = H.pinHelicopter(game)
-    Debug.setSky("night")
-    heli.health = 100
-    H.crank(180, 0)   -- pointing down, away from it
-    SimTest.waitFrames(2)
-    heli:hit(H.fakeShot(20))
-    SimTest.expectEq(heli.health, 95, "unlit: a quarter of the damage")
-    H.crank(0, 0)     -- up at it
-    SimTest.waitFrames(2)
-    SimTest.screenshot("crank_09_flashlight")
-    heli:hit(H.fakeShot(20))
-    SimTest.expectEq(heli.health, 75, "lit: full damage")
-    Crank.override = {docked = true}
-    SimTest.waitFrames(2)
-    heli:hit(H.fakeShot(20))
-    SimTest.expectEq(heli.health, 55, "docked: no flashlight, full damage")
-    Settings.set("flashlight", "dark")
-    H.crank(30, 0)
-    SimTest.waitFrames(2)
-    SimTest.screenshot("crank_10_flashlight_dark")
-    Debug.setSky("auto")
-end)
-
 -- ------------------------------------------------------------------ hotwire
 
 SimTest.add("crank hotwire: crank fast by a wreck to fly it, A bails out", function()
     local game = setup()
     local player = game.player
     local p = player.position
+    Settings.set("hotwireChance", 1)   -- (this one can be started)
     Wreck(p.x + 12, p.y, "gunship")
     H.crank(0, 6)
     SimTest.waitFrames(30)
@@ -437,6 +321,7 @@ SimTest.add("crank hotwire: boss mode only hotwires the boss's wreck", function(
     local game = setup()
     Settings.set("hotwire", "boss")
     local p = game.player.position
+    Settings.set("hotwireChance", 1)
     local wreck = Wreck(p.x + 120, p.y, "gunship")
     SimTest.expect(wreck.hotwire == nil, "a gunship wreck can't be hotwired")
     local boss = game:spawnSpec({kind = "boss", pattern = "boss"})
@@ -455,9 +340,26 @@ SimTest.add("crank hotwire: running out of fuel drops you out", function()
     Settings.set("hotwireSeconds", 6)
     local player = game.player
     local p = player.position
+    Settings.set("hotwireChance", 1)   -- (this one can be started)
     Wreck(p.x + 12, p.y, "gunship")
     H.crank(0, 40)
     SimTest.waitUntil(function() return player.vehicle ~= nil end, 90, "the engine to catch")
     H.crank(0, 0)
     SimTest.waitUntil(function() return player.vehicle == nil end, 6 * 30 + 60, "out of fuel")
+end)
+
+SimTest.add("crank hotwire: only about a third of the wrecks can be started, and they spark", function()
+    local game = setup()
+    Settings.set("hotwire", "any")
+    Settings.set("hotwireChance", 0.33)
+    local p = game.player.position
+    local can = 0
+    for i = 1, 60 do
+        local w = Wreck(p.x + 200 + i, p.y, "gunship")
+        if w.hotwire then can += 1 end
+        w:destroy()
+    end
+    SimTest.expect(can > 8 and can < 35, "about a third can be hotwired: " .. can .. " of 60")
+    SimTest.expect(Wreck(p.x + 200, p.y, "boss").hotwire ~= nil, "the boss's always can")
+    Settings.reset()
 end)

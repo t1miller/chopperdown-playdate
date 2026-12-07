@@ -198,25 +198,15 @@ SimTest.add("popups: the general's shouts never cover each other; they go side b
     end
 end)
 
-SimTest.add("harpoon: the new gun, a rope that droops and goes taut, and a lock-on aimer", function()
+SimTest.add("harpoon: the new gun, and a rope that droops and goes taut", function()
     local game = setup()
     local heli = H.pinHelicopter(game)
     heli.health = 1000
-    Settings.set("tug", "off")   -- (it just drags them down)
     H.equip(game, "SPEAR")
     local gun = game.gun
     SimTest.expectEq(select(2, gun.imagetable[1]:getSize()), 17, "the new harpoon gun")
     SimTest.expectEq(gun.muzzleDistance, 59 / 2 - 8, "the muzzle's in from the head")
-    -- aim off to the side: the aimer runs out with no lock
-    H.crank(90, 0)
     SimTest.waitFrames(3)
-    SimTest.expect(gun.harpoonAim:isVisible(), "aimer shown")
-    SimTest.expect(gun.harpoonAim.target == nil, "nothing in the way")
-    -- aim at the helicopter: it locks on
-    H.crank(0, 0)
-    SimTest.waitFrames(3)
-    SimTest.expect(gun.harpoonAim.target == heli, "locked on to the helicopter")
-    SimTest.screenshot("155_harpoon_lock")
     heli:moveTo(heli.x, -40)   -- (higher: a longer flight to see the line pay out)
     SimTest.tap(H.B)
     SimTest.waitFrames(12)
@@ -227,22 +217,218 @@ SimTest.add("harpoon: the new gun, a rope that droops and goes taut, and a lock-
     SimTest.expect(spear ~= nil, "harpoon flying")
     SimTest.expectEq(spear:getImage():getSize(), 20, "the new harpoon")
     SimTest.expect(spear.rope.points ~= nil, "the new rope")
-    SimTest.expect(not gun.harpoonAim:isVisible(), "the aimer's away while the line's out")
     SimTest.screenshot("156_harpoon_flying")
     SimTest.waitUntil(function() return spear.hookedHelicopter ~= nil end, 60, "hooked")
     SimTest.waitFrames(4)
     SimTest.screenshot("157_harpoon_hooked")
-    -- docked: auto-aim, no aimer
-    Crank.override = {docked = true}
-    SimTest.waitFrames(2)
-    SimTest.expect(not gun.harpoonAim:isVisible(), "docked: no aimer")
     -- the classic look is still there
     Settings.set("harpoonLook", "classic")
-    Settings.set("harpoonAim", "dashes")
     H.equip(game, "MACHINE_GUN")
     H.equip(game, "SPEAR")
     SimTest.expectEq(select(2, game.gun.imagetable[1]:getSize()), 12, "classic sheet")
     SimTest.expectEq(game.gun.muzzleDistance, 59 / 2, "muzzle at the edge")
-    SimTest.expect(game.gun.harpoonAim == nil, "the dashed aim line instead")
     Settings.reset()
+end)
+
+local function playerShows(game, what)
+    local p = game.player
+    local inList = false
+    for _, s in ipairs(playdate.graphics.sprite.getAllSprites()) do if s == p then inList = true end end
+    local img = p:getImage()
+    local w = img and img:getSize() or 0
+    SimTest.expect(inList, what .. ": the player is in the scene")
+    SimTest.expect(p:isVisible(), what .. ": visible")
+    SimTest.expect(w > 0, what .. ": has a picture")
+    local cx = -playdate.graphics.getDrawOffset()
+    SimTest.expect(p.x > cx and p.x < cx + DISPLAY_WIDTH, what .. ": on screen (" .. p.x .. " vs camera " .. cx .. ")")
+end
+
+SimTest.add("visible: the player shows again after dying and starting over, and after the map changes", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    playerShows(game, "first game")
+    -- some fighting first: blasts, popups
+    Effects.blast(game.player.position.x + 40, game.player.position.y - 40, 20)
+    Popup(game.player.position.x, game.player.position.y - 50, {"+100"})
+    SimTest.waitFrames(10)
+    while not game.player:isDead() do game.player:hit({ammo = {damage = 50}}) end
+    SimTest.waitUntil(function() return not game.playing end, 120, "game over")
+    SimTest.waitFrames(30)
+    game.gameOverScreen.inputHandler.AButtonDown()
+    SimTest.waitFrames(20)
+    playerShows(game, "after dying")
+    SimTest.screenshot("visible_after_death")
+    Effects.blast(game.player.position.x + 40, game.player.position.y - 40, 20)
+    SimTest.waitFrames(5)
+    game:loadLevel("swamp")
+    game.sky:set("fog")
+    SimTest.waitFrames(20)
+    playerShows(game, "after the map changed")
+    SimTest.screenshot("visible_after_map")
+    game:loadLevel("embers")
+    SimTest.waitFrames(20)
+    playerShows(game, "embers")
+end)
+
+-- black pixels in an image (sampled every other pixel)
+local function inked(img)
+    local w, h = img:getSize()
+    local n = 0
+    for y = 0, h - 1, 2 do
+        for x = 0, w - 1, 2 do
+            if img:sample(x, y) == playdate.graphics.kColorBlack then n += 1 end
+        end
+    end
+    return n
+end
+
+SimTest.add("visible: the player's and gun's pictures survive full garbage collections", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    for _, style in ipairs({"off", "black", "black+white"}) do
+        Settings.set("playerOutline", style)
+        SimTest.waitFrames(2)
+        local before = inked(game.player:getImage())
+        for _ = 1, 4 do collectgarbage("collect") end
+        game.player.shownFrame = nil   -- (set the picture again from the tables)
+        SimTest.waitFrames(2)
+        local after = inked(game.player:getImage())
+        SimTest.expect(before > 0 and after >= before * 0.9, ("%s: player inked %d then %d"):format(style, before, after))
+    end
+    game.player.health = game.player.maxHealth * 0.3   -- a damaged stage
+    game.player.shownFrame = nil
+    SimTest.waitFrames(2)
+    for _ = 1, 4 do collectgarbage("collect") end
+    game.player.shownFrame = nil
+    SimTest.waitFrames(2)
+    SimTest.expect(inked(game.player:getImage()) > 0, "damaged: still inked")
+    local gunImg = game.gun:getImage()
+    SimTest.expect(gunImg and inked(gunImg) > 0, "the gun is inked")
+    SimTest.screenshot("visible_after_gc")
+end)
+
+local USER_SETTINGS = {
+    ["carGatling"] = "on",
+    ["airDuck"] = "on",
+    ["bandSpeed"] = 3,
+    ["tugStrength"] = "normal",
+    ["songWaves"] = 1,
+    ["gatlingOverheat"] = 30,
+    ["tug"] = "on",
+    ["jeepSpeed"] = 5,
+    ["vehicleGun"] = 1.5,
+    ["heliHover"] = 3,
+    ["enemyShots"] = "round",
+    ["digDepth"] = 8,
+    ["toucanLook"] = "new",
+    ["playerOutline"] = "black+white",
+    ["hotwire"] = "any",
+    ["harpoonAim"] = "lock-on",
+    ["steerRate"] = 4,
+    ["heliEdge"] = "on",
+    ["weaponLook"] = "new",
+    ["heliFill"] = "white",
+    ["carGatlingRate"] = 2,
+    ["gatlingDegreesPerShot"] = 45,
+    ["vehicleArmor"] = 0.25,
+    ["crateSteerStrength"] = 0.10000000149012,
+    ["harpoonLook"] = "new",
+    ["digDamage"] = 0.5,
+    ["rocketSteer"] = "rpg",
+    ["heliLeave"] = "swing over",
+    ["unlitDamage"] = 0.25,
+    ["crateSteer"] = "on",
+    ["gatling"] = "crank",
+    ["siren"] = "on",
+    ["flashlightCone"] = 20,
+    ["flashlight"] = "damage",
+    ["bandGap"] = 2,
+    ["sirenSeconds"] = 3,
+    ["bullets"] = "outlined",
+    ["dig"] = "on",
+    ["bandSong"] = "hidden past",
+    ["hotwireSeconds"] = 10,
+    ["bandPerMap"] = "on",
+    ["jeepRide"] = "on",
+}
+
+-- the screen where the player is, against the same place with the player moved away
+local function playerOnScreen(game)
+    local gfx = playdate.graphics
+    local p = game.player
+    local ox, oy = gfx.getDrawOffset()
+    local x, y, w, h = p:getBounds()
+    local screen = gfx.getDisplayImage()
+    local n = 0
+    for sy = y + oy, y + oy + h - 1 do
+        for sx = x + ox, x + ox + w - 1 do
+            if sx >= 0 and sx < 400 and sy >= 0 and sy < 240 and screen:sample(sx, sy) == gfx.kColorBlack then n += 1 end
+        end
+    end
+    return n, x + ox, y + oy
+end
+
+SimTest.add("visible: with the user's own settings, the player shows on screen after dying and on a new map", function()
+    local game = H.freshGame()
+    for k, v in pairs(USER_SETTINGS) do
+        if Settings.def and Settings.def(k) or pcall(Settings.get, k) then pcall(Settings.set, k, v) end
+    end
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    SimTest.waitFrames(5)
+    local n0, sx, sy = playerOnScreen(game)
+    SimTest.screenshot("user_01_start")
+    while not game.player:isDead() do game.player:hit({ammo = {damage = 50}}) end
+    SimTest.waitUntil(function() return not game.playing end, 120, "game over")
+    SimTest.waitFrames(30)
+    game.gameOverScreen.inputHandler.AButtonDown()
+    SimTest.waitFrames(30)
+    local n1, sx1, sy1 = playerOnScreen(game)
+    SimTest.screenshot("user_02_after_death")
+    SimTest.expect(n1 > 20, ("after dying: %d black pixels where the player is (%d at the start) at %.0f,%.0f"):format(n1, n0, sx1, sy1))
+    game.director.wave = 3
+    game:loadLevel("jungle")
+    SimTest.waitFrames(30)
+    local n2 = playerOnScreen(game)
+    SimTest.screenshot("user_03_new_map")
+    SimTest.expect(n2 > 20, ("new map: %d black pixels where the player is"):format(n2))
+end)
+
+
+SimTest.add("ground: a new wave (rain, banner, health crate dropped on you) never drops the player through the floor", function()
+    local game = H.freshGame()
+    for k, v in pairs(USER_SETTINGS) do pcall(Settings.set, k, v) end
+    resetPerks()
+    PERKS.INVINCIBLE:activate()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    local rescues = Game.fallRescues
+    local lowest = 0
+    for i = 1, 12 do
+        game.director.wave = i % 2 == 0 and 2 or 3
+        local realRand = math.random
+        math.random = function(a, b) if a == -80 and b == 80 then return (i - 6) * 12 end return realRand(a, b) end
+        game:startWave()
+        math.random = realRand
+        for _ = 1, 60 do
+            SimTest.waitFrames(1)
+            lowest = math.max(lowest, game.player.position.y)
+        end
+        SimTest.holdFor(i % 2 == 0 and H.RIGHT or H.LEFT, 15)
+    end
+    SimTest.expectEq(Game.fallRescues, rescues, ("no falls (lowest %.0f)"):format(lowest))
+    SimTest.expect(lowest < DISPLAY_HEIGHT, ("stayed on the level: lowest %.0f"):format(lowest))
+end)
+
+SimTest.add("ground: a player who drops below the level is put back on the ground", function()
+    local game = H.freshGame()
+    SimTest.waitUntil(function() return game.player.onGround end, 60, "on the ground")
+    local p = game.player
+    local x = p.position.x
+    local rescues = Game.fallRescues
+    p.position.y = 2000
+    p:moveTo(p.position.x, p.position.y)
+    SimTest.waitFrames(2)
+    SimTest.expectEq(Game.fallRescues, rescues + 1, "rescued once")
+    SimTest.expect(p.position.y < DISPLAY_HEIGHT and math.abs(p.position.x - x) < 4, ("back at %.0f,%.0f"):format(p.position.x, p.position.y))
+    SimTest.waitUntil(function() return p.onGround end, 30, "standing on the ground again")
+    SimTest.screenshot("ground_rescued")
 end)

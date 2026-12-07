@@ -149,7 +149,7 @@ SimTest.add("bands: the winged ones, every one, and their cave full", function()
     game.band:setMembers(11)
     SimTest.waitFrames(5)
     if SimTest.outDir and playdate.simulator then
-        playdate.simulator.writeToFile(game.band.cutawayImage:scaledImage(3), SimTest.outDir .. "/sky_10_cave.png")
+        playdate.simulator.writeToFile(game.band:caveSnapshot():scaledImage(3), SimTest.outDir .. "/sky_10_cave.png")
     end
     Bands.resetAll()
     Settings.reset()

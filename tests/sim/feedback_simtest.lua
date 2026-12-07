@@ -136,7 +136,8 @@ SimTest.add("muzzle: helicopter bullets come out of the minigun's barrel tip", f
     -- the bullet may already have moved one step (2 px) when we see it
     SimTest.expect(dist(bullet.x, bullet.y, mx, my) <= 4,
         ("bullet at %.0f,%.0f, barrel tip at %.0f,%.0f"):format(bullet.x, bullet.y, mx, my))
-    SimTest.expect(dist(bullet.x, bullet.y, gun.x, gun.y) >= 18, "not from the middle of the gun")
+    -- (the chin turret pivots at its middle; its barrels reach 15 px out)
+    SimTest.expect(dist(bullet.x, bullet.y, gun.x, gun.y) >= 12, "not from the middle of the gun")
     SimTest.expect(bullet.y > heli.y + 50, "below the helicopter's body, y=" .. bullet.y)
     SimTest.screenshot("21_minigun_muzzle")
 end)

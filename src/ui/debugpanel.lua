@@ -25,10 +25,11 @@ local SECTION_TAB <const> = {
     ["HARPOON (saved)"] = "GUNS",
     ["MAPS (saved)"] = "WORLD",
     ["CREATURES' BAND (saved)"] = "BAND",
+    ["PERFORMANCE (saved)"] = "PERF",
 }
 
-local SPAWNS <const> = {"hover", "strafe", "bomber", "sniper", "scout", "boss", "paratrooper", "jeep"}
-local SKIES <const> = {"auto", "clear", "rain", "snow", "ash", "fog", "night"}
+local SPAWNS <const> = {"hover", "strafe", "bomber", "sniper", "scout", "hind", "drones", "boss", "paratrooper", "jeep"}
+local SKIES <const> = {"auto", "clear", "rain", "snow", "ash", "fog"}
 local SPEEDS <const> = {"0.5x", "1x", "1.7x"}
 local CRANK <const> = {"real", "docked"}
 
@@ -92,6 +93,8 @@ function DebugPanel:init()
         {section = "PERFORMANCE LOGGER (perf.lua)"},
         {label = "Log frame times", toggle = "perfLogging"},
         {label = "Frame graph", toggle = "perfGraph"},
+        {label = "Time each sprite kind", toggle = "perfDeep"},
+        {label = "Print slow frames (USB)", toggle = "perfPrint"},
         {label = "Slow frames so far", action = function() end, done = "", info = function()
             local s = Perf.summary()
             return ("%d of %d (%.1f%%)"):format(s.slowFrames, s.frames, s.slowPercent)

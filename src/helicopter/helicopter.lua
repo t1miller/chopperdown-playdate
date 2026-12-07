@@ -7,6 +7,8 @@ import 'helicopter/wreck'
 import 'helicopter/art'
 import 'helicopter/boatart'
 import 'helicopter/landerart'
+import 'helicopter/hindart'
+import 'helicopter/heliarts'
 import 'difficulty'
 
 local gfx <const> = playdate.graphics
@@ -20,12 +22,29 @@ local OFFSCREEN_X_OFFSET <const> = 600     -- how far past the player it flies w
 local PASS_FRAMES <const> = 50             -- frames to fly in or out
 local CRASH_FRAMES <const> = 30
 local CRASH_DRIFT_X <const> = 60
+local CHILL_FRAMES <const> = 90          -- chilled by the frost cannon this long (3 s)
+local TRACTOR_RISE <const> = 0.6         -- px a frame it climbs back once let go
 
 -- full-size gunship, or a smaller, faster, weaker scout
 local KINDS <const> = {
     gunship = {scale = 1, health = 1, speed = 1, pilot = true},
     scout = {scale = 0.6, health = 0.5, speed = 1.4, pilot = false},
+    -- a heavy rocket gunship (helicopter/hindart): tougher and slower, it
+    -- keeps its distance and fires salvos of rockets (Patterns.rockets)
+    hind = {scale = 1, health = 1.6, speed = 0.8, pilot = false, art = "hind"},
+    -- a small quadcopter, one of a swarm of three (Patterns.swarm): goes
+    -- down in a few machine-gun hits at any level (hp: fixed hit points),
+    -- flies over water and the moon all the same
+    drone = {scale = 0.45, hp = 6, speed = 1.6, pilot = false, art = "drone", alwaysAir = true},
 }
+
+-- the new looks (Settings "heliLook"): by kind, then by attack pattern
+local function newDesign(kindName, kind, pattern)
+    if kind.art then return kind.art end
+    if pattern == "bomber" then return "lifter" end
+    if pattern == "sniper" then return "recon" end
+    return kindName == "scout" and "hornet" or "viper"
+end
 
 -- frames in images/helicopter (art faces left; right is the flipped image)
 --   1-4 rotor spin, 5 hit flash, 7-11 tilting nose-up, 12 crashing
@@ -51,16 +70,25 @@ function Helicopter:init(opts)
     self.kind = opts.kind or "gunship"
     local kind = KINDS[self.kind]
     self.scale = kind.scale
-    self.isBoat = opts.boat or false
-    self.isLander = (opts.lander and not self.isBoat) or false
+    self.isBoat = (opts.boat and not kind.alwaysAir) or false
+    self.isLander = (opts.lander and not self.isBoat and not kind.alwaysAir) or false
     self.craft = self.isBoat and "boat" or (self.isLander and "lander" or "helicopter")
+    -- the design drawn (HeliArts), nil for the original helicopter art
+    self.design = nil
+    if self.craft == "helicopter" and kind.art ~= "hind"
+        and (kind.art or Settings.get("heliLook") == "new") then
+        self.design = newDesign(self.kind, kind, opts.pattern)
+    end
     local art = self.isBoat and BoatArt.imagetable(kind.scale)
-        or (self.isLander and LanderArt.imagetable(kind.scale) or HeliArt.imagetable(kind.scale))
+        or (self.isLander and LanderArt.imagetable(kind.scale))
+        or (kind.art == "hind" and HindArt.imagetable(kind.scale))
+        or (self.design and HeliArts.imagetable(self.design, kind.scale))
+        or HeliArt.imagetable(kind.scale)
     Helicopter.super.init(self, art)
 
     local difficulty = Difficulty.forLevel(opts.level or 0)
     self.tag = "helicopter"
-    self.health = difficulty.health * kind.health
+    self.health = kind.hp or difficulty.health * kind.health
     self.speed = kind.speed
     self.hoverFrames = difficulty.hoverMS / FRAME_MS
     self.exploded = false
@@ -72,21 +100,36 @@ function Helicopter:init(opts)
     self.onDropTrooper = nil
     ---@type AimLine? the sniper's warning line
     self.aimLine = nil
+    ---@type any the recon's scope glint, a sprite (patterns.lua)
+    self.glint = nil
+    self.swarmIndex = opts.swarmIndex or 0   -- (a drone's place in its swarm)
+    -- the map weapons' hold on it: chilled by the frost cannon (the next
+    -- hit does double), dragged down by the tractor beam
+    self.chilledLeft, self.tractorLeft, self.tractorDrop, self.tractorPull = 0, 0, 0, 0
+    ---@type any snowflakes on it while chilled (weapons/mapweapons.lua)
+    self.frostMark = nil
     ---@type Crate? what the gun aims at instead of the player (a crate it's shooting)
     self.gunTarget = nil
     -- countdowns and counters the attack patterns use (patterns.lua)
     self.hoverLeft, self.snipeLeft, self.waitLeft, self.bombLeft = 0, 0, 0, 0
-    self.aimLeft, self.coolLeft, self.shots = 0, 0, 0
+    self.aimLeft, self.coolLeft, self.shots, self.troopsLeft, self.ringAngle = 0, 0, 0, 0, 0
     self.playerX, self.playerY = opts.playerX or PLAYER_START_X, opts.playerY or PLAYER_START_Y
 
-    self:addState("fly_left", 1, 4, {loop = true})
-    self:addState("fly_right", 1, 4, {loop = true, flip = gfx.kImageFlippedX})
+    -- (the rotor turns every other frame: a new 136 x 75 image each frame
+    -- made the Playdate redraw all of it 30 times a second)
+    self:addState("fly_left", 1, 4, {loop = true, tickStep = 2})
+    self:addState("fly_right", 1, 4, {loop = true, flip = gfx.kImageFlippedX, tickStep = 2})
     self:addState("hit_left", nil, nil, {frames = {5,5,5}, nextAnimation = "fly_left"})
     self:addState("hit_right", nil, nil, {frames = {5,5,5}, nextAnimation = "fly_right", flip = gfx.kImageFlippedX})
     self:addState("exit_left", 7, 11, {loop = false})
     self:addState("exit_right", 7, 11, {loop = false, flip = gfx.kImageFlippedX})
     self:addState("enter_left", nil, nil, {frames = LEVEL_IN_LEFT, reverse = true, nextAnimation = "fly_left"})
     self:addState("enter_right", nil, nil, {frames = LEVEL_IN_RIGHT, reverse = true, nextAnimation = "fly_right", flip = gfx.kImageFlippedX})
+    if kind.art == "hind" and self.craft == "helicopter" then
+        -- its rocket pods lit, about to fire (HindArt frames 13-16)
+        self:addState("lit_left", 13, 16, {loop = true, tickStep = 2})
+        self:addState("lit_right", 13, 16, {loop = true, flip = gfx.kImageFlippedX, tickStep = 2})
+    end
     self:addState("crash_left", 12, 12, {loop = true})
     self:addState("crash_right", 12, 12, {loop = true, flip = gfx.kImageFlippedX})
 
@@ -101,8 +144,12 @@ function Helicopter:init(opts)
     self:moveTo(-200, OFFSCREEN_Y)
 
     local bullet = {damage = AMMO_TYPE.MINIGUN_BULLET.damage, speed = difficulty.bulletSpeed, isPlayerShooting = false}
-    self.gun = MiniGun(difficulty.fireIntervalMS, bullet, self.scale, self.isBoat and BoatArt.MOUNT or nil)
-    self.pilot = (kind.pilot and self.craft == "helicopter") and Pilot() or nil
+    local mount = self.isBoat and BoatArt.MOUNT or (self.design and HeliArts.MOUNTS[self.design]) or nil
+    self.gun = MiniGun(difficulty.fireIntervalMS, bullet, self.scale, mount)
+    -- (the pilot sits in the original art's cockpit; the new designs draw their own)
+    ---@type Pilot?
+    self.pilot = nil
+    if kind.pilot and self.craft == "helicopter" and not self.design then self.pilot = Pilot() end
 
     self.patternName = opts.pattern or "hover"
     self.pattern = Patterns[self.patternName]
@@ -170,55 +217,6 @@ end
 
 -- ------------------------------------------------------ harpoon tug-of-war
 
-local HOOK_DROP <const> = 90         -- reeled all the way in, it's this much lower
-local PULL_DX <const>, PULL_DY <const> = 1.6, 0.8
-
--- On the end of a harpoon line, fighting it (ammo/tug.lua). Its attack
--- pattern stops; the gun keeps shooting.
-function Helicopter:hook(tug)
-    self.hooked = tug
-    self.hookY = self.y
-    self:stopFlying()
-    if self.aimLine then self.aimLine:hide() end
-end
-
--- off the line: `escaped` (the line snapped) flies off and comes back
--- around; otherwise it's about to crash
-function Helicopter:unhook(escaped)
-    if not self.hooked then return end
-    self.hooked = nil
-    if escaped and self.phase ~= "crash" and not self.exploded then
-        self:exit(function() self.pattern.start(self) end)
-    end
-end
-
-function Helicopter:updateHooked()
-    local tug = self.hooked
-    local scale = enemyTimeScale()
-    local away = self:centerX() >= self.playerX and 1 or -1
-    local x = self.x
-    if tug.pulling then
-        x += away * PULL_DX * scale
-        self.hookY = math.max(self.hookY - PULL_DY * scale, -20)
-    end
-    -- reeled in: lower, and dragged back toward the player
-    local goalY = self.hookY + tug.progress * HOOK_DROP
-    local y = self.y + (goalY - self.y) * 0.15
-    local half = self.width / 2
-    x = clamp(x, self.playerX - 240 - half, self.playerX + 240 - half)
-    if self.isBoat then y = self:waterY() end   -- dragged along the surface
-    self:moveTo(x, y)
-end
-
--- Speeds up a harpooned helicopter's fall (cranking the harpoon in).
--- `frames` extra progress this frame, capped so it still reads as a fall.
-function Helicopter:reel(frames)
-    local f = self.flight
-    if f and self.phase == "crash" and self.killCause == "harpoon" then
-        f.t = min(f.t + min(frames, 3), f.frames)
-    end
-end
-
 -- average pixels per frame along the current flight (for things it drops)
 function Helicopter:velocity()
     local f = self.flight
@@ -252,7 +250,6 @@ function Helicopter:takeDown(cause)
         return false
     end
     self.phase = "crash"
-    self.hooked = nil
     self.killCause = cause or "shot"
     self.gun:stopShooting()
     self.gun:setVisible(false)
@@ -281,8 +278,14 @@ function Helicopter:hit(shot)
 
     local damage = shot.ammo.damage * (shot.damageScale or 1)
     damage *= playerDamageScale()
-    if not shot.lit then   -- in the dark? (an airstrike doesn't care)
-        damage *= Flashlight.damageScale(self:centerX(), self.y + self.height / 2)
+    -- the frost cannon chills it: the next other hit does double
+    if shot.ammo.chill then
+        self.chilledLeft = CHILL_FRAMES
+        self.frostMark = self.frostMark or FrostMark(self)
+    elseif self.chilledLeft > 0 then
+        damage *= 2
+        self.chilledLeft = 0
+        Popup(self:centerX(), self.y, {"SHATTER!"})
     end
     self.health -= damage
     Sfx.heliHit()
@@ -327,6 +330,7 @@ function Helicopter:removeParts()
     self.gun:remove()
     if self.pilot then self.pilot:remove() end
     if self.aimLine then self.aimLine:remove() end
+    if self.glint then self.glint:remove() end
     self:remove()
 end
 
@@ -338,18 +342,49 @@ function Helicopter:isFrozen()
     return self.frozenFrames > 0
 end
 
+-- Dragged down by the tractor beam (or climbing back up once let go: the
+-- drop is added to wherever its flight puts it). Brought down to the
+-- ground, it's wrecked. Returns true when that took it down.
+function Helicopter:updateTractor()
+    local delta
+    if self.tractorLeft > 0 then
+        self.tractorLeft -= 1
+        delta = self.tractorPull
+        if self.ageFrames % 6 == 0 then Effects.smoke(self:centerX() + math.random(-20, 20), self.y + self.height, 1, 3) end
+    else
+        delta = -math.min(self.tractorDrop, TRACTOR_RISE)
+    end
+    self.tractorDrop += delta
+    if not self:isFlying() then self:moveTo(self.x, self.y + delta) end
+    local ground = Map.current and Map.current:groundY(self:centerX()) or DISPLAY_HEIGHT - 16
+    if self.y + self.height * 0.75 >= ground then
+        self.tractorLeft, self.tractorDrop = 0, 0
+        self:takeDown("tractor")
+        Effects.blast(self:centerX(), self.y + self.height * 0.6, 20)
+        return true
+    end
+    return false
+end
+
+-- the tractor beam has it (TractorBeam:tick, each tick it's held on it):
+-- pulled down `pull` px a frame for a moment
+function Helicopter:tractor(pull)
+    if self.phase == "crash" or self.exploded then return end
+    self.tractorLeft, self.tractorPull = 4, pull
+end
+
 function Helicopter:update()
+    if self.chilledLeft > 0 then self.chilledLeft -= 1 end
     -- stunned: hang in the air, rotor and gun stopped
-    self.gun.paused = self.frozenFrames > 0
+    self.gun.paused = self.frozenFrames > 0 or self.tractorLeft > 0
     if self.frozenFrames > 0 then
         self.frozenFrames -= 1
         return
     end
     self.ageFrames += 1
 
-    if self.hooked then
-        self:updateHooked()
-    elseif self:isFlying() then
+    local t = Perf.clock()
+    if self:isFlying() then
         local x, y = self:advanceFlight()
         if self.exploded then return end   -- the crash finished this frame
         if self.phase == "crash" then
@@ -364,31 +399,42 @@ function Helicopter:update()
                 end
             end
         else
-            self:moveTo(x, y)
+            self:moveTo(x, y + self.tractorDrop)
         end
     end
+    if self.phase ~= "crash" and (self.tractorLeft > 0 or self.tractorDrop > 0) and self:updateTractor() then
+        return
+    end
 
-    if self.phase ~= "crash" and not self.hooked then
+    Perf.since("Helicopter.flight", t)
+    t = Perf.clock()
+    if self.phase ~= "crash" then
         self.pattern.update(self)
     end
+    Perf.since("Helicopter.pattern", t)
     if self.exploded then return end
 
     -- the gun aims at the player unless the pattern picked something else
     local tx, ty = self.playerX, self.playerY
     if self.gunTarget then tx, ty = self.gunTarget.x, self.gunTarget.y end
+    t = Perf.clock()
     self.gun:track(self.x, self.y, self.facingLeft, self.phase == "exit", tx, ty)
+    Perf.since("Helicopter.gunAim", t)
+    t = Perf.clock()
     updateEnemyAnimation(self)
+    Perf.since("Helicopter.anim", t)
+    t = Perf.clock()
     if self.pilot then
         -- the pilot only fits the level art (frames 1-5), not the tilted swoops
         -- (frame 0 means a one-shot animation ended and left its last, tilted frame up)
         local frame = self:getCurrentFrameIndex()
         self.pilot:follow(self, self.phase ~= "crash" and frame ~= nil and frame >= 1 and frame <= 5)
     end
+    Perf.since("Helicopter.pilot", t)
 end
 
-function Helicopter:collisionResponse()
-    return gfx.sprite.kCollisionTypeOverlap
-end
+-- a constant, not a function: no Lua call for each thing it touches
+Helicopter.collisionResponse = gfx.sprite.kCollisionTypeOverlap
 
 -- removes the helicopter without exploding (used when restarting)
 function Helicopter:destroy()

@@ -6,13 +6,14 @@ Score.__index = Score
 
 Score.MAX_COMBO = 5
 -- points per kill before bonuses
-Score.BASE = {gunship = 100, scout = 150, paratrooper = 25, gunner = 150, jeep = 300, boss = 2000}
+Score.BASE = {gunship = 100, scout = 150, hind = 250, drone = 50, paratrooper = 25, gunner = 150, jeep = 300, boss = 2000}
 -- bonus points, shown as pop-ups ("+250 AIRBORNE")
 Score.BONUS = {
     FAST = 100,       -- downed within FAST_FRAMES of arriving
     AIRBORNE = 250,   -- the player was in the air at the time
     HARPOON = 200,    -- dragged down with the harpoon
     CRASH = 300,      -- hit by another helicopter's crash
+    ["BEAMED DOWN"] = 200,   -- dragged to the ground by the tractor beam
 }
 Score.FAST_FRAMES = 8 * 30
 

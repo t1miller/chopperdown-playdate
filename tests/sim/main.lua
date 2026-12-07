@@ -47,6 +47,9 @@ import 'simtests/swamp_simtest'
 import 'simtests/sky_simtest'
 import 'simtests/moon_simtest'
 import 'simtests/perf_simtest'
+import 'simtests/crateart_simtest'
+import 'simtests/mapweapons_simtest'
+import 'simtests/gunart_simtest'
 
 playdate.display.setRefreshRate(30)
 math.randomseed(1234)   -- repeatable runs

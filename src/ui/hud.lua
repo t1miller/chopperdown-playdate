@@ -21,7 +21,7 @@ local AMMO_X <const> = 208
 local RELOAD_X <const>, RELOAD_W <const> = 244, 34
 local COMBO_RIGHT <const> = 330
 local SCORE_RIGHT <const> = WIDTH - 3
-local PROGRESS_STEP <const> = 5                -- redraw the reload bar every 5%
+local PROGRESS_STEP <const> = 20               -- redraw the reload bar every 20% (each redraw is all the text)
 
 class("Hud").extends(gfx.sprite)
 
@@ -43,37 +43,40 @@ function Hud:init()
     -- behind it redraws (every frame while the camera scrolls or shakes)
     self.image = gfx.image.new(WIDTH, HEIGHT, gfx.kColorClear)
     self:setImage(self.image)
+    self:setOpaque(true)   -- (a solid bar: nothing under it needs drawing)
     self:setZIndex(Z.HUD)
     self:moveTo(0, DISPLAY_HEIGHT - HEIGHT)
     self:add()
 end
 
 -- s: {health, gun (inventory entry), reload (0 when ready), wave, score, combo}
+local KEYS <const> = {"health", "maxHealth", "wave", "score", "combo", "ammo", "gunImage", "progress", "perkText"}
+local scratch = {}   -- (this frame's values: reused, not a new table every frame)
+
 function Hud:show(s)
     local perk = activePerk()
     local gun = s.gun
-    local new = {
-        health = s.health,
-        maxHealth = s.maxHealth or 100,
-        wave = s.wave,
-        score = s.score,
-        combo = s.combo,
-        ammo = (gun.infinite or PERKS.INFINITE_AMMO:isActive()) and "inf" or gun.ammo,
-        gunImage = (gunLook(gun)),
-        progress = floor(s.reload / PROGRESS_STEP) * PROGRESS_STEP,
-        perkText = perk and Hud.perkText(perk.label, perk:secondsLeft()) or nil,
-    }
+    local new = scratch
+    new.health = s.health
+    new.maxHealth = s.maxHealth or 100
+    new.wave = s.wave
+    new.score = s.score
+    new.combo = s.combo
+    new.ammo = (gun.infinite or PERKS.INFINITE_AMMO:isActive()) and "inf" or floor(gun.ammo)
+    new.gunImage = gunIcon(gun)
+    new.progress = floor(s.reload / PROGRESS_STEP) * PROGRESS_STEP
+    new.perkText = perk and Hud.perkText(perk.label, perk:secondsLeft()) or nil
     local v = self.values
     local changed = false
-    for k, value in pairs(new) do
-        if v[k] ~= value then changed = true end
+    for _, k in ipairs(KEYS) do
+        if v[k] ~= new[k] then changed = true break end
     end
     if not changed then return end
-
     if v.gunImage ~= new.gunImage then
-        self.gunImage = Assets.image(new.gunImage)
+        self.gunImage = new.gunImage
     end
-    self.values = new
+    -- (copied into the shown values' own table: no new one each change)
+    for _, k in ipairs(KEYS) do v[k] = scratch[k] end
     self.image:clear(gfx.kColorClear)
     gfx.pushContext(self.image)
         self:render()
@@ -124,9 +127,9 @@ function Hud:render()
 
     -- combo and score
     if v.combo > 1 then
-        gfx.drawTextAligned("x" .. v.combo, COMBO_RIGHT, TEXT_Y, kTextAlignment.right)
+        drawTextAt("x" .. v.combo, COMBO_RIGHT, TEXT_Y, kTextAlignment.right, FONT)
     end
-    gfx.drawTextAligned(Score.format(v.score), SCORE_RIGHT, TEXT_Y, kTextAlignment.right)
+    drawTextAt(Score.format(v.score), SCORE_RIGHT, TEXT_Y, kTextAlignment.right, FONT)
 
     gfx.popContext()
 end

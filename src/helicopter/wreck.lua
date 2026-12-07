@@ -40,7 +40,9 @@ function Wreck:init(centerX, groundY, kind)
     self.lifeLeft = LIFETIME_FRAMES
     ---@type Meter? shown while the player hotwires it
     self.meter = nil
-    if Hotwire.allowed(kind or "gunship") then
+    -- only some gunship wrecks can be hotwired (Settings "hotwireChance");
+    -- those throw off sparks so you can tell
+    if Hotwire.allowed(kind or "gunship") and (kind == "boss" or rand() < Settings.get("hotwireChance")) then
         self.hotwire = 0   -- 0..1 toward getting it running
         if kind == "boss" then self.lifeLeft *= 2 end
     end
@@ -68,6 +70,10 @@ function Wreck:update()
         return
     end
     self.lifeLeft -= 1
+    if self.hotwire and self.lifeLeft % 20 == 0 and self.lifeLeft > FADE_FRAMES then
+        -- sparks: this one can be started
+        Effects.impact(self.x + rand(-10, 10), self.y - self.height + rand(4, 10))
+    end
     if self.lifeLeft % SMOKE_EVERY == 0 and self.lifeLeft > FADE_FRAMES then
         Effects.smoke(self.x + rand(-12, 12), self.y - self.height + 4, rand(3, 6))
     end
