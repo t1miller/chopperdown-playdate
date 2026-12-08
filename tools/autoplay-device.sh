@@ -32,6 +32,7 @@ fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/chopperdown-autoplay-device.XXXXXX")
 cp -R src "$WORK/src"
 cp tests/autoplay/main.lua "$WORK/src/main.lua"
+cp tests/autoplay/autoplay_bot.lua "$WORK/src/autoplay_bot.lua"
 OPTS=${AUTOPLAY_OPTIONS:-"invincible = true, allguns = true, tour = true"}
 echo "AUTOPLAY_OPTIONS = {$OPTS}" > "$WORK/src/autoplay_options.lua"
 sed -i '' -e "s/^bundleID=.*/bundleID=$BUNDLE_ID/" -e "s/^name=.*/name=Chopper Down Autoplay/" "$WORK/src/pdxinfo"
