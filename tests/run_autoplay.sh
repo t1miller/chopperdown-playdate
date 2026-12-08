@@ -30,6 +30,7 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/chopperdown-autoplay.XXXXXX")
 cp -R src "$WORK/src"
 cp tests/autoplay/main.lua "$WORK/src/main.lua"
 cp tests/autoplay/autoplay_options.lua "$WORK/src/autoplay_options.lua"
+cp tests/autoplay/autoplay_bot.lua "$WORK/src/autoplay_bot.lua"
 sed -i '' -e "s/^bundleID=.*/bundleID=$BUNDLE_ID/" -e "s/^name=.*/name=Chopper Down Autoplay/" "$WORK/src/pdxinfo"
 
 if ! "$PDC" -k "$WORK/src" "$WORK/ChopperDownAutoplay.pdx" > "$WORK/pdc.log" 2>&1; then

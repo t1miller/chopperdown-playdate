@@ -1,5 +1,7 @@
 # Chopper Down
 
+![A tour of the game: every map, the bosses, a hijacked jeep, map weapons and the creatures' band](docs/media/showcase.gif)
+
 A side-scrolling arcade shooter for the [Playdate](https://play.date). You're on foot (in the jungle, a snowfield, on a coral reef, in the dragons' Ember Crags, in the Bayou, on the Cloud Isles and on the moon); attack helicopters keep coming, each one tougher than the last. Shoot them down, grab the crates they drop, and see how many you can take out.
 
 ## Controls
@@ -132,6 +134,17 @@ The game-over screen shows how the run went, then the loadout for the next one:
   - **Moon: tractor beam.** Hold it on a helicopter to drag it down; when it hits the ground it's wrecked ("BEAMED DOWN"). Bosses just take damage.
 - **Power-ups:** health, shield, 3x damage, slow-mo (slows enemies) and infinite ammo. Timed power-ups count down in the HUD.
 
+## Screenshots
+
+| | | |
+|---|---|---|
+| <img src="docs/media/screenshots/combo.png" width="260" alt="A run at a x5 combo"><br>A run at a x5 combo | <img src="docs/media/screenshots/jungle-outpost.png" width="260" alt="The jungle's enemy outpost"><br>The jungle's enemy outpost | <img src="docs/media/screenshots/snowfield.png" width="260" alt="The snowfield"><br>The snowfield |
+| <img src="docs/media/screenshots/reef.png" width="260" alt="Under the coral reef"><br>Under the coral reef | <img src="docs/media/screenshots/ember-crags.png" width="260" alt="Lava pits in Ember Crags"><br>Lava pits in Ember Crags | <img src="docs/media/screenshots/bayou.png" width="260" alt="The Bayou's boardwalk"><br>The Bayou's boardwalk |
+| <img src="docs/media/screenshots/cloud-isles.png" width="260" alt="Caught by a cloud on Cloud Isles"><br>Caught by a cloud on Cloud Isles | <img src="docs/media/screenshots/moon.png" width="260" alt="The moon base"><br>The moon base | <img src="docs/media/screenshots/hind.png" width="260" alt="A Hind's rocket salvo"><br>A Hind's rocket salvo |
+| <img src="docs/media/screenshots/boss.png" width="260" alt="The boss gunship"><br>The boss gunship | <img src="docs/media/screenshots/boss-core.png" width="260" alt="Its core exposed"><br>Its core exposed | <img src="docs/media/screenshots/battleship.png" width="260" alt="The reef's boss: a battleship"><br>The reef's boss: a battleship |
+| <img src="docs/media/screenshots/hijacked-jeep.png" width="260" alt="A hijacked jeep's gatling"><br>A hijacked jeep's gatling | <img src="docs/media/screenshots/rescue-chopper.png" width="260" alt="Flying your own rescue chopper"><br>Flying your own rescue chopper | <img src="docs/media/screenshots/storm-caller.png" width="260" alt="Cloud Isles' storm caller"><br>Cloud Isles' storm caller |
+| <img src="docs/media/screenshots/band.png" width="260" alt="The creatures' band in its cave"><br>The creatures' band in its cave | <img src="docs/media/screenshots/dragon-band.png" width="260" alt="The dragons' band in Ember Crags"><br>The dragons' band in Ember Crags | <img src="docs/media/screenshots/loadout.png" width="260" alt="Game over: the next run's loadout"><br>Game over: the next run's loadout |
+
 ## Building
 
 Requires the [Playdate SDK](https://play.date/dev/).
@@ -155,6 +168,8 @@ SIM_TEST_FILTER=boss tests/run_sim_tests.sh   # only Simulator tests whose name 
 SIM_BUNDLE_ID=com.example.mine tests/run_sim_tests.sh   # run beside another checkout's tests
 tests/run_autoplay.sh [invincible] [allguns]   # watch a bot play forever
 ```
+
+`tools/make_showcase.sh` records the GIF at the top (`docs/media/showcase.gif`, needs ffmpeg): the autoplay bot plays a scripted tour of the game (`tests/showcase/showcase_main.lua`) in the Simulator. The screenshots in `docs/media/screenshots` are from `tests/run_sim_tests.sh`.
 
 ## Releases
 
@@ -200,7 +215,7 @@ To fix a release when `main` already has unreleased changes, branch `release/X.Y
 | `src/weapons/` | The weapon balance (new/classic), blast and burn damage, the map weapons |
 | `src/map/` | Tilemap, crates (drawn in code: crateart.lua), toucans, the air-raid siren |
 | `src/ui/` | HUD strip and the game-over/loadout screen |
-| `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun (`harpoon_art.py`), the new guns and their shots (`weapon_art.py`); `install.sh`, and the release scripts `build_release.sh` and `cut_release.sh` |
+| `tools/` | Art generators (Pillow): the helicopter fill mask, the new harpoon gun (`harpoon_art.py`), the new guns and their shots (`weapon_art.py`); `install.sh`, the release scripts `build_release.sh` and `cut_release.sh`, and `make_showcase.sh` (the README's GIF) |
 
 ## Credits
 
