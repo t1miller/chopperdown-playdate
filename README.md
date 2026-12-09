@@ -1,4 +1,6 @@
-# Chopper Down
+# Chopper Down 
+
+**Heavily Inspired by Heli Attack 2 on miniclip.com**
 
 ![A tour of the game: every map, the bosses, a hijacked jeep, map weapons and the creatures' band](docs/media/showcase.gif)
 
